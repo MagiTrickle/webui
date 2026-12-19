@@ -31,7 +31,7 @@ export default defineConfig({
     // Local development can still use Vite's dev server without a build step.
     command: process.env.PW_PREVIEW_DIR
       ? 'bun --bun run preview --host 127.0.0.1 --port 5173 --strictPort --outDir "$PW_PREVIEW_DIR"'
-      : "bun --bun run dev:frontend --host 127.0.0.1 --port 5173 --strictPort",
+      : "bun --bun run vite --host 127.0.0.1 --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: false,
   },
