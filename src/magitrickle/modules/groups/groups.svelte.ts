@@ -879,10 +879,14 @@ export class GroupsStore {
       this.forceVisibleGroup(group.id);
     }
     await this.addRuleToGroup(0, defaultRule(), false);
-    await this.revealPanel?.(group.id);
     await tick();
-    const el = document.querySelector(`.group-header[data-group-index="0"]`);
-    el?.querySelector<HTMLInputElement>("input.group-name")?.focus();
+    const selector = '.group-header[data-group-index="0"] input.group-name';
+    let name = document.querySelector<HTMLInputElement>(selector);
+    if (!name) {
+      await this.revealPanel?.(group.id);
+      name = document.querySelector<HTMLInputElement>(selector);
+    }
+    name?.focus();
   }
 
   deleteGroup = (index: number, confirmed = false) => {
