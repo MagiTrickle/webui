@@ -9,6 +9,7 @@ download_frontend: $(WEBUI_ARCHIVE)
 
 ifneq ($(WEBUI_OFFLINE),1)
 $(WEBUI_ARCHIVE) redownload_frontend:
+	@test -n "$(WEBUI_VERSION)" || { echo "Set WEBUI_VERSION to a published release" >&2; exit 1; }
 	@mkdir -p "$(dir $(WEBUI_ARCHIVE))"
 	@tmp=$$(mktemp "$(WEBUI_ARCHIVE).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; \
 	curl -fsSL "$(WEBUI_URL)" -o "$$tmp" && mv "$$tmp" "$(WEBUI_ARCHIVE)"

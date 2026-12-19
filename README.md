@@ -36,6 +36,4 @@ bun run test:e2e
 bun run build:all
 ```
 
-Сборки лежат в `dist/magitrickle/`, `dist/mt-c/` и `dist/mt-c-keenetic/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
-
 [Схема сборки и подключение к бэкендам](integrations/README.md)

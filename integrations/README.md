@@ -4,45 +4,34 @@
 flowchart TD
   shared["src/shared"] --> c["src/mt-c"]
   shared --> go["src/magitrickle"]
-  c --> regular["mt-c"]
+  c --> std["mt-c"]
   c --> kn["mt-c-keenetic"]
   go --> mt["magitrickle"]
-  regular --> e2e["Playwright"]
-  kn --> e2e
-  mt --> e2e
-  e2e --> release["GitHub Release по тегу"]
+  std --> pw["Playwright"]
+  kn --> pw
+  mt --> pw
+  pw --> release["GitHub Release"]
   checks["Типы и модульные тесты"] --> release
+  release -->|webui-mt-c.tar.gz| ordinary["OpenWrt и Entware"]
+  release -->|webui-mt-c-keenetic.tar.gz| keenetic["Entware _kn"]
+  release -->|webui-magitrickle.tar.gz| magi["MagiTrickle"]
 ```
 
-## mt-c · сабмодуль
+## Выпуск
 
-В [PR #92](https://github.com/MagiTrickle/mt-c/pull/92) версия WebUI закреплена коммитом в `src/frontend`. Команда `make build_frontend` собирает вариант для выбранной платформы. CI собирает оба варианта по одному разу и передаёт их в задания сборки пакетов.
+Опубликуйте [релиз](https://github.com/MagiTrickle/webui/releases/new) с тегом вида `0.9.3`. После тестов CI прикрепит три архива. Для предварительного выпуска отметьте **Set as a pre-release**.
 
-```mermaid
-flowchart TD
-  source["src/frontend"] --> generic["mt-c"]
-  source --> kn["mt-c-keenetic"]
-  version["Версия пакета"] --> generic
-  version --> kn
-  generic --> ow["OpenWrt"]
-  generic --> ent["Entware"]
-  kn --> keenetic["Entware _kn"]
-```
+## Сборка пакета
 
-## Подключение по тегу
+В [mt-c](https://github.com/MagiTrickle/mt-c/pull/92) версия закреплена в `WEBUI_VERSION` в Makefile. Для Entware `_kn` выбирается `mt-c-keenetic`, для остальных сборок — `mt-c`. Сабмодуль `src/frontend` нужен для разработки и теста обновления в эмуляторе.
 
-Каждый [релиз](https://github.com/MagiTrickle/webui/releases) содержит три архива `webui-<вариант>.tar.gz`. Для подключения скопируйте [webui.mk](webui.mk) в `tools/` бэкенда. Для MagiTrickle укажите в Makefile тег нужного релиза вместо `v1.0.0`.
+Для подключения MagiTrickle скопируйте [webui.mk](webui.mk) в `tools/` и подключите его в Makefile.
 
 ```make
-WEBUI_VERSION := v1.0.0
+WEBUI_VERSION := 0.9.3
 WEBUI_TARGET := magitrickle
 FRONTEND_OUT_DIR := $(abspath ./src/frontend/dist)
 include tools/webui.mk
 ```
 
-`make build_frontend` скачивает выбранный архив в `.build/webui/<тег>/` и подставляет версию бэкенда в `index.html`. В CI кэш можно передать между заданиями.
-
-```sh
-make download_frontend
-make build_frontend WEBUI_OFFLINE=1
-```
+`make build_frontend` скачивает архив в `.build/webui/<версия>/`, распаковывает его и подставляет версию бэкенда в `index.html`. Если архива нет ни в кэше, ни в релизе, сборка завершится ошибкой.
