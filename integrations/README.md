@@ -29,6 +29,17 @@ flowchart TD
   version -->|mt-c-keenetic| keenetic["Entware _kn"]
 ```
 
+В GitHub Actions после checkout с `submodules: true` вызовите действие из сабмодуля.
+
+```yaml
+- uses: ./src/frontend
+  with:
+    target: mt-c
+    reuse: true
+```
+
+Вариант собирается в `dist/mt-c/`. Для подстановки версии пакета используйте `sh src/frontend/tools/set-version.sh src/frontend/dist/mt-c` с переменными `PKG_VERSION_DISPLAY` и `PKG_VERSION_PRERELEASE`.
+
 Локально `make build_frontend` собирает интерфейс из исходников. Для обновления в репозитории `mt-c` задайте `WEBUI_COMMIT` и зафиксируйте изменение сабмодуля.
 
 ```sh

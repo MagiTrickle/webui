@@ -9,7 +9,7 @@
     "build:mt": "WEBUI_TARGET=magitrickle vite build",
     "build:mtc": "WEBUI_TARGET=mt-c vite build",
     "build:mtc:kn": "WEBUI_TARGET=mt-c-keenetic vite build",
-    "build:all": "bun run tools/build-all.ts",
+    "build:all": "bun run tools/build.ts",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.tools.json",
     "format:check": "prettier --check \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",

@@ -1,0 +1,58 @@
+name: WebUI
+description: Install WebUI tooling or prepare one product's dist directory
+inputs:
+  target:
+    description: Build mt-c, mt-c-keenetic or magitrickle. Omit to install dependencies only.
+    required: false
+  reuse:
+    description: Try the successful WebUI workflow for the checked-out commit first
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch tested WebUI
+      if: inputs.reuse == 'true' && inputs.target != ''
+      id: fetch
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: MagiTrickle/webui
+        TARGET: ${{ inputs.target }}
+      run: |
+        sha=$(git rev-parse HEAD)
+        if run=$(gh run list --workflow webui.yml --branch main --event push --commit "$sha" \
+             --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty') &&
+           [[ -n "$run" ]] &&
+           gh run download "$run" --name "webui-$TARGET" --dir "dist/$TARGET"; then
+          echo "Using webui-$TARGET from $GH_REPO run $run ($sha)"
+          echo 'hit=true' >> "$GITHUB_OUTPUT"
+        else
+          echo "Building webui-$TARGET from $sha"
+        fi
+
+    - uses: oven-sh/setup-bun@v2
+      if: steps.fetch.outputs.hit != 'true'
+      with:
+        bun-version-file: ${{ github.action_path }}/package.json
+
+    - uses: actions/cache@v4
+      if: steps.fetch.outputs.hit != 'true'
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock') }}
+
+    - name: Install dependencies
+      if: steps.fetch.outputs.hit != 'true'
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: bun install --frozen-lockfile
+
+    - name: Build WebUI
+      if: inputs.target != '' && steps.fetch.outputs.hit != 'true'
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        TARGET: ${{ inputs.target }}
+      run: bun run tools/build.ts "$TARGET"
