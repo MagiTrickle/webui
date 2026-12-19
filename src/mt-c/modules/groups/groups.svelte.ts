@@ -8,7 +8,7 @@ import { searchHighlights } from "../../../shared/modules/groups/highlights";
 import { captureRuleMove } from "../../../shared/modules/groups/rule-motion";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
-import { VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
+import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
 import { type Group, type Rule } from "../../types";
 import { isAcceptedRegex } from "../../utils/accepted-regex";
 import { appliedGroups } from "../../utils/applied-save";
@@ -120,7 +120,11 @@ export class GroupsStore {
   );
   data = $derived.by(() => this.tracker.data);
   dataRevision = $state(0);
-  valid_rules = $state(true);
+  invalidRulePanels = $state.raw(new Set<string>());
+  get valid_rules() {
+    return this.invalidRulePanels.size === 0;
+  }
+
   #validatedRevision = $state(-1);
   validationPending = $derived(this.#validatedRevision !== this.dataRevision);
   valid_priorities = $derived(this.data.every((group) => isValidPriority(group.priority)));
@@ -135,7 +139,7 @@ export class GroupsStore {
     for (const group of this.data) {
       if (!group.name.trim()) yield { panelId: group.id, field: "name" };
       if (!isValidPriority(group.priority)) yield { panelId: group.id, field: "priority" };
-      if (!this.valid_rules) {
+      if (this.invalidRulePanels.has(group.id)) {
         for (const rule of group.rules) {
           if (!this.isRuleValid(group.id, rule))
             yield { panelId: group.id, field: "rule", ruleId: rule.id };
@@ -393,11 +397,14 @@ export class GroupsStore {
       }
       savedRules.set(group.id, rules);
     }
-    let validRules = true;
+    const invalidPanels = new Set<string>();
     for (const group of next) {
       for (let index = 0; index < group.rules.length; index++) {
         const rule = group.rules[index];
-        if (!isGroupRuleValid(rule, savedRules.get(group.id))) validRules = false;
+        if (!isGroupRuleValid(rule, savedRules.get(group.id))) {
+          invalidPanels.add(group.id);
+          break;
+        }
         if (index % 256 === 0 && performance.now() >= deadline) {
           await this.#yieldToMain();
           deadline = performance.now() + 4;
@@ -431,7 +438,7 @@ export class GroupsStore {
         this.tracker = tracker;
         this.fetchError = false;
         this.dataLoaded = true;
-        this.valid_rules = validRules;
+        this.invalidRulePanels = invalidPanels;
         this.markDataRevision();
         this.#validatedRevision = this.dataRevision;
         if (this.#duplicateRuleIdsTimer) {
@@ -783,21 +790,19 @@ export class GroupsStore {
   checkRulesValidityState = () => {
     this.#validationGeneration++;
     this.#validatedRevision = this.dataRevision;
-    this.valid_rules = this.data.every((group) =>
-      group.rules.every((rule) => this.isRuleValid(group.id, rule)),
-    );
+    this.invalidRulePanels = invalidRulePanels(this.data, this.isRuleValid);
   };
 
   async #checkRulesValidityAsync() {
     const generation = ++this.#validationGeneration;
     const revision = this.dataRevision;
     const budget = new CooperativeBudget();
-    let valid = true;
+    const invalidPanels = new Set<string>();
     try {
       for (const group of this.data) {
         for (const rule of group.rules) {
           if (!this.isRuleValid(group.id, rule)) {
-            valid = false;
+            invalidPanels.add(group.id);
             break;
           }
           const pause = budget.checkpoint();
@@ -806,10 +811,9 @@ export class GroupsStore {
             if (generation !== this.#validationGeneration || revision !== this.dataRevision) return;
           }
         }
-        if (!valid) break;
       }
       if (generation === this.#validationGeneration && revision === this.dataRevision) {
-        this.valid_rules = valid;
+        this.invalidRulePanels = invalidPanels;
         this.#validatedRevision = revision;
       }
     } finally {
@@ -1108,7 +1112,7 @@ export class GroupsStore {
     group.rules.unshift(rule);
     this.markDataRevision();
     if (!this.isRuleValid(group.id, rule)) {
-      this.valid_rules = false;
+      this.invalidRulePanels = new Set(this.invalidRulePanels).add(group.id);
     }
     if (this.searchActive) {
       this.forceVisibleRule(group.id, rule.id);

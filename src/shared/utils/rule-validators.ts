@@ -72,3 +72,14 @@ export function isValidRule(rule: { rule: string; type: string }): boolean {
   const validator = VALIDATOR_MAP[rule.type];
   return validator ? validator(rule.rule) : true;
 }
+
+export function invalidRulePanels<R>(
+  panels: readonly { id: string; rules: readonly R[] }[],
+  isValid: (panelId: string, rule: R) => boolean,
+): Set<string> {
+  const invalid = new Set<string>();
+  for (const panel of panels) {
+    if (panel.rules.some((rule) => !isValid(panel.id, rule))) invalid.add(panel.id);
+  }
+  return invalid;
+}

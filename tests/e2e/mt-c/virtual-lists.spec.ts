@@ -477,6 +477,8 @@ test("yellow Save cycles through invalid rules in collapsed groups outside the s
   await expect(firstError).toBeFocused();
   await expect(firstError).toBeInViewport();
   await expect(firstError).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator(".rule-invalid-indicator")).toBeVisible();
+  await expect(page.locator(".group-invalid-indicator")).toBeVisible();
   await expect(firstError).toHaveCSS("animation-name", "save-error-underline");
   await expect(search).toHaveValue("Dirty draft");
 
@@ -504,6 +506,8 @@ test("yellow Save focuses an invalid rule at the end of a large subscription on 
   await backend(page, [], [sub]);
   await page.goto("/");
   await openTab(page, "Subscriptions");
+  const panelAlert = page.locator(".subscription-invalid-indicator .alert-indicator.error");
+  await expect(panelAlert).toBeVisible();
   const url = page.locator(".subscription-url-input");
   await url.fill("invalid URL");
   const save = page.locator("#save-subscriptions");
@@ -516,16 +520,21 @@ test("yellow Save focuses an invalid rule at the end of a large subscription on 
   const invalidRow = page.locator('.subscription-rule[data-index="99999"]');
   const type = invalidRow.locator("[data-select-trigger]");
   await expect(invalidRow).toHaveCount(0);
+  await expect(panelAlert).toBeVisible();
   await save.click();
   await expect(type).toBeFocused();
   await expect(type).toBeInViewport();
   await expect(type).toHaveAttribute("aria-invalid", "true");
   await expect(type).toHaveCSS("background-size", "100% 1px");
   await expect(type).toHaveCSS("animation-name", "none");
+  await expect(invalidRow.locator(".rule-invalid-indicator")).toBeVisible();
+  await expect(invalidRow.locator(".pattern-value")).toHaveCSS("border-bottom-width", "0px");
   await expect(invalidRow.locator(".pattern-value")).toHaveText("invalid-offscreen-subnet");
   await expect.poll(() => page.locator(".subscription-rule").count()).toBeLessThan(250);
   await type.click();
   await page.getByRole("option", { name: "Regex", exact: true }).click();
+  await expect(panelAlert).toHaveCount(0);
+  await expect(invalidRow.locator(".rule-invalid-indicator")).toHaveCount(0);
   await expect(save).not.toHaveAttribute("data-save-blocked");
   await expect(save).toBeEnabled();
 });

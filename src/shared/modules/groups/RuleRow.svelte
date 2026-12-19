@@ -6,6 +6,7 @@
   import Switch from "../../components/ui/Switch.svelte";
   import Tooltip from "../../components/ui/Tooltip.svelte";
   import { t } from "../../data/locale.svelte";
+  import RulePattern from "../RulePattern.svelte";
 
   import { Delete, Grip } from "../../components/ui/icons";
   import { createDragPreview, dnd_state, draggable, droppable } from "../../lib/dnd";
@@ -30,6 +31,7 @@
         target: string,
         edge: "before" | "after",
       ): void;
+      isRuleDuplicate: (id: string) => boolean;
       isRuleHighlighted: (id: string) => boolean;
     };
     invalid: boolean;
@@ -39,7 +41,6 @@
     ruleTypes?: typeof RULE_TYPES;
     style: string;
     columns: Snippet<[Snippet, Snippet, Snippet]>;
-    status?: Snippet;
   };
   let {
     rule,
@@ -54,7 +55,6 @@
     ruleTypes = RULE_TYPES,
     style,
     columns,
-    status,
   }: Props = $props();
   const rule_id = $derived(rule.id);
   const patternHighlightParts = $derived(
@@ -135,29 +135,31 @@
   </div>
 {/snippet}
 {#snippet pattern()}
-  <div class="search-highlight-field">
-    <input
-      type="text"
-      placeholder={t("rule pattern...")}
-      class="table-input pattern-input"
-      class:search-text-hidden={!!patternHighlightParts}
-      bind:value={rule.rule}
-      class:invalid
-      aria-invalid={invalid}
-      oninput={store.markDataRevision}
-    />
-    {#if patternHighlightParts}
-      <div class="search-highlight-overlay" aria-hidden="true">
-        {#each patternHighlightParts as part}
-          {#if part.matched}
-            <mark>{part.text}</mark>
-          {:else}
-            {part.text}
-          {/if}
-        {/each}
-      </div>
-    {/if}
-  </div>
+  <RulePattern {invalid} duplicate={store.isRuleDuplicate(rule_id)}>
+    <div class="search-highlight-field">
+      <input
+        type="text"
+        placeholder={t("rule pattern...")}
+        class="table-input pattern-input"
+        class:search-text-hidden={!!patternHighlightParts}
+        bind:value={rule.rule}
+        class:invalid
+        aria-invalid={invalid}
+        oninput={store.markDataRevision}
+      />
+      {#if patternHighlightParts}
+        <div class="search-highlight-overlay" aria-hidden="true">
+          {#each patternHighlightParts as part}
+            {#if part.matched}
+              <mark>{part.text}</mark>
+            {:else}
+              {part.text}
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </RulePattern>
 {/snippet}
 <div
   class="rule no-native-dnd"
@@ -199,7 +201,6 @@
   >
     {@render columns(grip, typeCell, pattern)}
     <div class="actions">
-      {@render status?.()}
       <Switch
         tooltip={t(rule.enable ? "Disable Rule" : "Enable Rule")}
         bind:checked={rule.enable}

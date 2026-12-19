@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, getContext, untrack } from "svelte";
 
-  import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import GroupDuplicateMenu from "../../../../shared/modules/groups/GroupDuplicateMenu.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
@@ -51,7 +50,6 @@
     store.dataRevision;
     return group ? group.rules.some((rule) => !isValidRule(rule)) : false;
   });
-  let hasWarnings = $derived(duplicateConflicts.length > 0 || hasInvalidRules);
 
   function toggleOpen() {
     if (!group) return;
@@ -132,25 +130,20 @@
       store.addRuleToGroup(group_index, defaultRule(), true);
       store.open_state[group.id] = true;
     }}
-    warning={hasWarnings}
+    hasDuplicates={duplicateConflicts.length > 0}
+    {hasInvalidRules}
     toggleLabel={t(effectiveOpen ? "Collapse" : "Expand")}
   >
     {#snippet destination()}
       <InterfaceSelect bind:interface={group.interface} />
     {/snippet}
     {#snippet indicator()}
-      {#if hasInvalidRules}
-        <div class="group-invalid-indicator">
-          <AlertIndicator tooltip={t("Invalid rules")} />
-        </div>
-      {:else if duplicateConflicts.length > 0}
-        <GroupDuplicateMenu
-          title={t("Duplicate rules")}
-          getConflicts={() => duplicateConflicts}
-          isRuleHighlighted={store.isRuleHighlighted}
-          onConflictClick={handleDuplicateConflictClick}
-        />
-      {/if}
+      <GroupDuplicateMenu
+        title={t("Duplicate rules")}
+        getConflicts={() => duplicateConflicts}
+        isRuleHighlighted={store.isRuleHighlighted}
+        onConflictClick={handleDuplicateConflictClick}
+      />
     {/snippet}
     <RuleList
       kind="group"
@@ -161,8 +154,6 @@
       onSortPattern={handleSortPattern}
     >
       {#snippet children(rule, originalIndex, i)}
-        {@const isPatternInvalid = !isValidRule(rule)}
-        {@const isDuplicate = store.isRuleDuplicate(rule.id)}
         <RuleRow
           {store}
           {rule}
@@ -171,7 +162,7 @@
           rule_index={originalIndex}
           style={i % 2 ? "" : "background-color: var(--bg-light)"}
           dragLabel={rule.rule}
-          invalid={isPatternInvalid}
+          invalid={!isValidRule(rule)}
           highlight={store.searchMatchedRuleIds.has(rule.id) ? store.normalizedSearch : undefined}
         >
           {#snippet columns(grip, typeCell, pattern)}
@@ -180,19 +171,7 @@
             </div>
             <div class="pattern">
               <div class="label">{t("Pattern")}</div>
-              <div class="pattern-field">
-                {@render pattern()}
-                <AlertIndicator
-                  reserveSpace
-                  tooltip={isPatternInvalid
-                    ? t("Invalid rule")
-                    : isDuplicate
-                      ? t("Duplicate rule")
-                      : ""}
-                  variant={isPatternInvalid ? "error" : "warning"}
-                  class={isPatternInvalid ? "rule-invalid-indicator" : "duplicate-indicator"}
-                />
-              </div>
+              {@render pattern()}
             </div>
             {@render typeCell()}
           {/snippet}

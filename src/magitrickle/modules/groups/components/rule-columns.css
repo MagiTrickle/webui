@@ -1,11 +1,4 @@
 .rule-row {
-  & .pattern-field {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    width: 100%;
-    min-width: 0;
-  }
   & .rule-index {
     display: grid;
     grid-template-columns: 1.1rem minmax(0, 1fr);

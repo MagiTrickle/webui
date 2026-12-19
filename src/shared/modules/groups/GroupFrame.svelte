@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import AlertIndicator from "../../components/ui/AlertIndicator.svelte";
   import Button from "../../components/ui/Button.svelte";
   import DropdownMenu from "../../components/ui/DropdownMenu.svelte";
   import PanelToggle from "../../components/ui/PanelToggle.svelte";
@@ -21,7 +22,8 @@
     toggleOpen: () => void;
     toggleLabel: string;
     highlight?: string;
-    warning: boolean;
+    hasDuplicates: boolean;
+    hasInvalidRules: boolean;
     selectionActive: boolean;
     selected: boolean;
     ontoggleSelection?: () => void;
@@ -44,7 +46,8 @@
     toggleOpen,
     toggleLabel,
     highlight,
-    warning,
+    hasDuplicates,
+    hasInvalidRules,
     selectionActive,
     selected,
     ontoggleSelection,
@@ -130,13 +133,13 @@
             class="group-name"
             aria-invalid={!group.name.trim()}
             class:search-text-hidden={!!groupNameHighlightParts}
-            class:has-warning={warning}
+            class:has-warning={hasDuplicates || hasInvalidRules}
             bind:value={group.name}
           />
           {#if groupNameHighlightParts}
             <div
               class="search-highlight-overlay group-name-search-overlay"
-              class:has-warning={warning}
+              class:has-warning={hasDuplicates || hasInvalidRules}
               aria-hidden="true"
             >
               {#each groupNameHighlightParts as part}
@@ -149,7 +152,13 @@
             </div>
           {/if}
         </div>
-        {@render indicator()}
+        {#if hasInvalidRules}
+          <div class="group-invalid-indicator">
+            <AlertIndicator tooltip={t("Invalid rules")} />
+          </div>
+        {:else if hasDuplicates}
+          {@render indicator()}
+        {/if}
       </div>
     </div>
     <div class="group-actions" class:no-destination={!destination}>
@@ -332,7 +341,7 @@
   }
 
   .group-name-wrap :global([data-dropdown-menu-trigger]),
-  .group-name-wrap :global(.group-invalid-indicator) {
+  .group-name-wrap .group-invalid-indicator {
     position: absolute;
     right: 0;
     top: 0;

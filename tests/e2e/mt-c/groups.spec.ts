@@ -117,6 +117,10 @@ test.describe("Groups Management", () => {
     const blank = (await groupsPage.getRule(0, 0)).locator(".pattern input");
     const missing = (await groupsPage.getRule(0, 1)).locator(".pattern input");
     await expect(blank).toHaveAttribute("aria-invalid", "false");
+    await expect((await groupsPage.getRule(0, 0)).locator(".rule-invalid-indicator")).toHaveCount(
+      0,
+    );
+    await expect((await groupsPage.getRule(0, 1)).locator(".rule-invalid-indicator")).toBeVisible();
     await expect(groupsPage.saveButton).toHaveAttribute("data-save-blocked");
     await groupsPage.saveButton.click();
     await expect(missing).toBeFocused();
@@ -146,13 +150,21 @@ test.describe("Groups Management", () => {
     await groupsPage.setRuleName(0, 0, "IPv6 Rule");
     await groupsPage.setRulePattern(0, 0, "2001:db8::1");
 
+    const rule = await groupsPage.getRule(0, 0);
+    const groupAlert = page.locator(".group-invalid-indicator .alert-indicator.error");
+    const ruleAlert = rule.locator(".pattern .rule-invalid-indicator");
     await expect(groupsPage.saveButton).toHaveAttribute("data-save-blocked");
-
-    await groupsPage.setRuleType(0, 0, "IPv6 subnet");
-
-    await expect((await groupsPage.getRule(0, 0)).locator(".pattern input")).not.toHaveClass(
-      /invalid/,
+    await expect(groupAlert).toBeVisible();
+    await expect(ruleAlert).toBeVisible();
+    await expect(ruleAlert).toHaveCSS("color", "rgb(248, 81, 73)");
+    await expect(rule.locator(".pattern input")).not.toHaveCSS(
+      "border-bottom-color",
+      "rgb(248, 81, 73)",
     );
+    await groupsPage.setRuleType(0, 0, "IPv6 subnet");
+    await expect(rule.locator(".pattern input")).not.toHaveClass(/invalid/);
+    await expect(groupAlert).toHaveCount(0);
+    await expect(ruleAlert).toHaveCount(0);
     await expect(groupsPage.saveButton).not.toHaveClass(/inactive/);
   });
 
