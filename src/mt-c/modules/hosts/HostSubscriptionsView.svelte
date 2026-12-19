@@ -3,13 +3,16 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import {
+    SizeEstimate,
+    type VirtualMeasurement,
+  } from "../../../shared/lib/virtual/size-estimate.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import { intervals } from "../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
-  import VirtualList from "../../components/ui/VirtualList.svelte";
-  import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
   import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "../subscriptions/components/SubscriptionPanel.svelte";
   import SubscriptionSearch from "../subscriptions/components/SubscriptionSearch.svelte";

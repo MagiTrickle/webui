@@ -5,12 +5,15 @@
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import {
+    SizeEstimate,
+    type VirtualMeasurement,
+  } from "../../../shared/lib/virtual/size-estimate.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
-  import VirtualList from "../../components/ui/VirtualList.svelte";
-  import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
   import Search from "./components/Search.svelte";
   import ImportRulesDialog from "./dialogs/ImportRulesDialog.svelte";

@@ -3,14 +3,14 @@
   import { createEventDispatcher, getContext, onMount, tick, untrack, type Snippet } from "svelte";
 
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
+  import VirtualList from "../../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import type { VirtualMeasurement } from "../../../../shared/lib/virtual/size-estimate.svelte";
   import GroupDuplicateMenu from "../../../../shared/modules/groups/GroupDuplicateMenu.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
   import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
   import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
-  import VirtualList from "../../../components/ui/VirtualList.svelte";
-  import type { VirtualMeasurement } from "../../../lib/virtual/size-estimate.svelte";
   import {
     GROUPS_STORE_CONTEXT,
     RULE_SEARCH_MATCH_NAME,
@@ -238,18 +238,6 @@
           title={t("Contains duplicate rules")}
           fallback={t("Unnamed rule")}
         >
-          {#snippet list(conflicts, scrollElement, row)}
-            <VirtualList
-              count={conflicts.length}
-              getKey={(index) => conflicts[index].ruleId}
-              estimateSize={70}
-              {scrollElement}
-            >
-              {#snippet children(index)}
-                <div class="duplicate-conflict-row">{@render row(conflicts[index])}</div>
-              {/snippet}
-            </VirtualList>
-          {/snippet}
           {#snippet detail(conflict)}
             {#if conflict.ruleName.trim()}<span class="duplicate-conflict-rule-name"
                 >{conflict.ruleName.trim()}</span
@@ -416,9 +404,6 @@
 {/if}
 
 <style>
-  .duplicate-conflict-row {
-    padding-bottom: 0.1rem;
-  }
   .duplicate-conflict-rule-name {
     font-size: 0.78rem;
     color: var(--text-2);

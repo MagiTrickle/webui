@@ -87,7 +87,7 @@ test.describe("Duplicate Indicators", () => {
     await groupsPage.goto();
   });
 
-  test("should show duplicate markers across groups and paginated rules", async ({ page }) => {
+  test("should show duplicate markers across groups and virtualized rules", async ({ page }) => {
     const groupHeaders = page.locator(".group-header");
     await expect(groupHeaders).toHaveCount(3);
 
@@ -97,7 +97,6 @@ test.describe("Duplicate Indicators", () => {
 
     await groupHeaders.nth(0).locator("[data-collapsible-trigger]").click();
     const largeGroup = page.locator(".group-wrapper").nth(0);
-    await expect(largeGroup.locator(".rule")).toHaveCount(50);
 
     await expect(
       largeGroup.locator('.rule[data-group-index="0"][data-index="0"] .duplicate-indicator'),
@@ -106,8 +105,7 @@ test.describe("Duplicate Indicators", () => {
       largeGroup.locator('.rule[data-group-index="0"][data-index="1"] .duplicate-indicator'),
     ).toHaveCount(0);
 
-    await largeGroup.getByTitle("Next Page").click();
-    await expect(largeGroup.locator(".rule")).toHaveCount(10);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(
       largeGroup.locator('.rule[data-group-index="0"][data-index="55"] .duplicate-indicator'),
     ).toBeVisible();
@@ -117,6 +115,18 @@ test.describe("Duplicate Indicators", () => {
     await expect(
       secondGroup.locator('.rule[data-group-index="1"][data-index="0"] .duplicate-indicator'),
     ).toBeVisible();
+  });
+
+  test("jumps to a duplicate outside the rendered rule window", async ({ page }) => {
+    await page.locator(".group-header").nth(1).locator(".group-duplicate-indicator").click();
+    await page
+      .locator(".duplicate-conflict-button")
+      .filter({ hasText: "Large Group" })
+      .last()
+      .click();
+    const rule = page.locator('.rule[data-group-uuid="g-large"][data-index="55"]');
+    await expect(rule).toBeInViewport();
+    await expect(rule).toHaveAttribute("data-duplicate-highlighted", "true");
   });
 
   test("should render duplicate conflict menu and focus selected conflict", async ({ page }) => {

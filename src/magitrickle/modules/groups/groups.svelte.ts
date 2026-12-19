@@ -77,6 +77,8 @@ type GroupsStoreOptions = {
   onRenderComplete?: () => void;
 };
 
+type GroupSort = { sortDirection: SortDirection | null; initialOrderIds: string[] | null };
+
 export class GroupsStore {
   onRenderComplete?: () => void;
 
@@ -93,6 +95,16 @@ export class GroupsStore {
     this.dataRevision;
     const raw = this.tracker.rawData;
     return untrack(() => raw.every((group) => group.rules.every(isValidRule)));
+  }
+
+  // Sorting must survive unmounting a panel that scrolled out of view.
+  #sorting = new WeakMap<Group, GroupSort>();
+  sortingFor(group: Group) {
+    const previous = this.#sorting.get(group);
+    if (previous) return previous;
+    const state = $state<GroupSort>({ sortDirection: null, initialOrderIds: null });
+    this.#sorting.set(group, state);
+    return state;
   }
 
   open_state = $state<Record<string, boolean>>({});
@@ -119,14 +131,10 @@ export class GroupsStore {
     this.searchActive && !this.searchPending && this.visibleGroups.length === 0,
   );
 
-  finishedGroupsCount = $state(0);
   fetchError = $state(false);
   dataLoaded = $state(false);
 
-  isAllRendered = $derived(
-    this.dataLoaded &&
-      (this.data.length === 0 || this.finishedGroupsCount >= this.data.length || this.searchActive),
-  );
+  revealPanel?: (id: string) => Promise<void>;
 
   isEmptyData = $derived(
     this.dataLoaded &&
@@ -141,9 +149,6 @@ export class GroupsStore {
   /** Rule highlighted after a jump from another tab; unlike highlightedRuleId it needs no duplicate. */
   focusedRuleId = $state<string | null>(null);
   duplicateFocusRequest = $state<DuplicateRuleFocusRequest | null>(null);
-
-  renderGroupsLimit = $state(1);
-  renderGroupsTimeout: number | null = null;
 
   #forcedGroupIds = new Set<string>();
   #forcedRuleIdsByGroup = new Map<string, Set<string>>();
@@ -199,24 +204,7 @@ export class GroupsStore {
       });
 
       $effect(() => {
-        if (this.searchActive) {
-          this.renderGroupsLimit = this.data.length;
-          if (this.renderGroupsTimeout) {
-            clearTimeout(this.renderGroupsTimeout);
-            this.renderGroupsTimeout = null;
-          }
-        } else {
-          this.scheduleGroupsNext();
-        }
-      });
-
-      $effect(() => {
-        this.data.length;
-        this.scheduleGroupsNext();
-      });
-
-      $effect(() => {
-        if (this.isAllRendered) {
+        if (this.dataLoaded) {
           this.onRenderComplete?.();
         }
       });
@@ -241,11 +229,6 @@ export class GroupsStore {
           clearTimeout(this.#focusedRuleTimer);
           this.#focusedRuleTimer = null;
         }
-
-        if (this.renderGroupsTimeout) {
-          clearTimeout(this.renderGroupsTimeout);
-          this.renderGroupsTimeout = null;
-        }
       };
     });
   }
@@ -258,7 +241,6 @@ export class GroupsStore {
   }
 
   mount = async () => {
-    this.finishedGroupsCount = 0;
     this.fetchError = false;
     try {
       const fetched =
@@ -749,7 +731,6 @@ export class GroupsStore {
       this.performSearch();
     }
 
-    this.renderGroupsLimit = Math.max(this.renderGroupsLimit, groupIndex + 1);
     this.open_state[groupId] = true;
 
     const nonce = (this.duplicateFocusRequest?.nonce ?? 0) + 1;
@@ -898,6 +879,7 @@ export class GroupsStore {
       this.forceVisibleGroup(group.id);
     }
     await this.addRuleToGroup(0, defaultRule(), false);
+    await this.revealPanel?.(group.id);
     await tick();
     const el = document.querySelector(`.group-header[data-group-index="0"]`);
     el?.querySelector<HTMLInputElement>("input.group-name")?.focus();
@@ -960,8 +942,6 @@ export class GroupsStore {
   }
 
   async overwriteGroups(groups: Group[]) {
-    this.finishedGroupsCount = 0;
-    this.renderGroupsLimit = 1;
     this.data.splice(0, this.data.length);
     this.open_state = {};
     await this.addGroups(groups);
@@ -989,25 +969,5 @@ export class GroupsStore {
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, 0);
     });
-  }
-
-  handleGroupFinished = () => {
-    this.finishedGroupsCount += 1;
-  };
-
-  scheduleGroupsNext() {
-    if (typeof window === "undefined") return;
-    if (this.renderGroupsTimeout) return;
-    if (this.renderGroupsLimit >= this.data.length) return;
-
-    this.renderGroupsTimeout = window.setTimeout(() => {
-      this.renderGroupsTimeout = null;
-      if (this.searchActive) {
-        this.renderGroupsLimit = this.data.length;
-        return;
-      }
-      this.renderGroupsLimit = Math.min(this.renderGroupsLimit + 2, this.data.length);
-      this.scheduleGroupsNext();
-    }, 15);
   }
 }

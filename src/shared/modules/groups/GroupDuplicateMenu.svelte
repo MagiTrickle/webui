@@ -4,6 +4,7 @@
   import Button from "../../components/ui/Button.svelte";
   import DropdownMenu from "../../components/ui/DropdownMenu.svelte";
   import Tooltip from "../../components/ui/Tooltip.svelte";
+  import VirtualList from "../../components/ui/VirtualList.svelte";
   import { t } from "../../data/locale.svelte";
 
   import { TriangleAlert } from "../../components/ui/icons";
@@ -15,7 +16,6 @@
     fallback?: string;
     isRuleHighlighted: (ruleId: string) => boolean;
     onConflictClick: (groupId: string, ruleId: string) => void;
-    list?: Snippet<[Conflict[], HTMLElement | undefined, Snippet<[Conflict]>]>;
     detail?: Snippet<[Conflict]>;
   };
   let {
@@ -24,7 +24,6 @@
     fallback = "",
     isRuleHighlighted,
     onConflictClick,
-    list,
     detail,
   }: Props = $props();
   let scrollElement = $state<HTMLElement>();
@@ -82,16 +81,25 @@
   {#snippet item1()}
     {@const conflicts = getConflicts()}
     <div class="group-duplicate-menu-list" bind:this={scrollElement}>
-      {#if list}
-        {@render list(conflicts, scrollElement, row)}
-      {:else}
-        {#each conflicts as conflict (conflict.ruleId)}{@render row(conflict)}{/each}
-      {/if}
+      <VirtualList
+        count={conflicts.length}
+        getKey={(index) => conflicts[index].ruleId}
+        estimateSize={70}
+        {scrollElement}
+      >
+        {#snippet children(index)}
+          <div class="duplicate-conflict-row">{@render row(conflicts[index])}</div>
+        {/snippet}
+      </VirtualList>
     </div>
   {/snippet}
 </DropdownMenu>
 
 <style>
+  .duplicate-conflict-row {
+    padding-bottom: 0.1rem;
+  }
+
   :global(.group-duplicate-indicator) {
     color: var(--yellow);
     display: inline-flex;

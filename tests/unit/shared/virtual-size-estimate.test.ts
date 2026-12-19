@@ -6,7 +6,7 @@ import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";
 // These checks cover size selection only. Browser tests cover real observers,
 // reactive rendering and scroll anchoring.
 installSvelteRunesMocks();
-const { SizeEstimate } = await import("../../../src/mt-c/lib/virtual/size-estimate.svelte");
+const { SizeEstimate } = await import("../../../src/shared/lib/virtual/size-estimate.svelte");
 
 const rows = (...sizes: number[]) => sizes.map((size, index) => ({ index, size }));
 

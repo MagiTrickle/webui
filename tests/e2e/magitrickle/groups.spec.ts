@@ -429,58 +429,73 @@ test.describe("Groups Management", () => {
       .toBe("previous clipboard value");
   });
 
-  test("should paginate rules", async ({ page }) => {
-    // Generate 60 rules
-    const rules = Array.from({ length: 60 }, (_, i) => ({
-      id: (10000000 + i).toString(), // 8 digit decimal string is mostly valid? Hex is safer.
-      // 10000000 is 8 chars.
-      rule: `rule${i}`,
+  test("virtualizes a large rule list and keeps the focused editor mounted", async ({ page }) => {
+    const rules = Array.from({ length: 1000 }, (_, i) => ({
+      id: String(10000000 + i),
+      rule: "rule" + i + ".example.com",
       type: "namespace",
       enable: true,
     }));
-
-    // Override mock
-    await page.route("**/groups?with_rules=true", async (route) => {
-      await route.fulfill({
+    await page.route("**/groups?with_rules=true", (route) =>
+      route.fulfill({
         json: {
           groups: [
             {
               id: "12345678",
               name: "Large Group",
-              rules: rules,
+              rules,
               color: "#000000",
               enable: true,
               interface: "",
             },
           ],
         },
-      });
-    });
+      }),
+    );
+    await groupsPage.goto();
+    await page.locator(".group-header [data-collapsible-trigger]").click();
+    await expect(page.locator(".group-rules-header-column.total")).toHaveText("#1000");
+    await expect(page.locator(".pagination")).toHaveCount(0);
 
-    await groupsPage.goto(); // Reload to get new mock
+    const first = page.locator('.rule[data-index="0"] .pattern-input');
+    const last = page.locator('.rule[data-index="999"] .pattern-input');
+    await first.fill("edited.example.com");
+    await expect(last).toHaveCount(0);
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(last).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
+    await expect(last).toHaveValue("rule999.example.com");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveValue("edited.example.com");
+    expect(await page.locator(".rule").count()).toBeLessThan(100);
+    await last.focus();
+    await expect(first).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(first).toHaveValue("edited.example.com");
+  });
 
-    // Ensure group is expanded (fetched groups are closed by default)
-    const groupRules = page.locator(".group-rules");
-    if (!(await groupRules.isVisible())) {
-      await page.locator("[data-collapsible-trigger]").first().click();
-    }
-    await expect(groupRules).toBeVisible();
-
-    // Check total count header
-    await expect(page.locator(".group-rules-header-column.total")).toHaveText("#60");
-
-    // Check visible rules (first page 50)
-    await expect(page.locator(".rule")).toHaveCount(50);
-
-    // Check pagination controls
-    // Button uses title attribute "Next Page"
-    await expect(page.getByTitle("Next Page")).toBeVisible();
-
-    // Go to next page
-    await page.getByTitle("Next Page").click();
-
-    // Check remaining 10
-    await expect(page.locator(".rule")).toHaveCount(10);
+  test("keeps only nearby group panels mounted", async ({ page }) => {
+    const groups = Array.from({ length: 200 }, (_, i) => ({
+      id: String(20000000 + i),
+      name: "Group " + i,
+      rules: [],
+      color: "#000000",
+      enable: true,
+      interface: "",
+    }));
+    await page.route("**/groups?with_rules=true", (route) => route.fulfill({ json: { groups } }));
+    await groupsPage.goto();
+    const first = page.locator('.group[data-uuid="20000000"]');
+    const last = page.locator('.group[data-uuid="20000199"]');
+    await expect(first).toBeVisible();
+    await expect(last).toHaveCount(0);
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(last).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
+    await expect(first).toHaveCount(0);
+    expect(await page.locator(".group-wrapper").count()).toBeLessThan(60);
   });
 
   test("should toggle rule enabled state", async () => {

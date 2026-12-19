@@ -9,6 +9,7 @@
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import PageSearch from "../../components/layout/PageSearch.svelte";
+  import PanelList from "../../components/layout/PanelList.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
@@ -36,6 +37,9 @@
   setContext(SUBSCRIPTIONS_STORE_CONTEXT, store);
   navigation.subscriptions = store;
 
+  let panels: PanelList;
+  store.revealPanel = (id) => panels.reveal(id);
+
   const selection = new BulkSelection(store, (index) => store.deleteSubscription(index, true));
 
   let addSubscriptionModal = $state(false);
@@ -57,6 +61,7 @@
   });
 
   onDestroy(() => {
+    store.revealPanel = undefined;
     if (navigation.subscriptions === store) navigation.subscriptions = null;
     store.destroy();
   });
@@ -90,7 +95,7 @@
     <Placeholder variant="error" minHeight="auto" subtitle={t("Check connection or try again")}>
       {t("Failed to load subscriptions")}
     </Placeholder>
-  {:else if !store.isAllRendered}
+  {:else if !store.dataLoaded}
     <Placeholder variant="loading" minHeight="auto">
       {t("Loading subscriptions...")}
     </Placeholder>
@@ -110,47 +115,53 @@
 
   <div
     class="subscription-list"
-    class:visible={store.isAllRendered}
-    style={store.isAllRendered ? "" : "display: none;"}
+    class:visible={store.dataLoaded}
+    style={store.dataLoaded ? "" : "display: none;"}
     oninput={store.markDataRevision}
     onchange={store.markDataRevision}
   >
-    {#each store.data.slice(0, store.renderSubscriptionsLimit) as sub, sub_index (sub.id)}
-      {@const isVisible = !store.searchActive || store.visibilityMap.has(sub_index)}
+    <PanelList
+      {store}
+      kind="subscription"
+      focusId={store.focusRequest?.subscriptionId}
+      bind:this={panels}
+    >
+      {#snippet children(sub_index)}
+        {@const sub = store.data[sub_index]}
+        <div class="subscription-wrapper">
+          {#if sub_index === store.firstVisibleSubscriptionIndex}
+            <div
+              class="subscription-drop-slot subscription-drop-slot--top"
+              aria-hidden="true"
+              use:droppable={{
+                data: { group_index: sub_index, insert: "before" } as SubscriptionDropSlotData,
+                scope: "subscription",
+                canDrop: (source: SubscriptionDragData, target: SubscriptionDropSlotData) =>
+                  source.group_index !== target.group_index,
+                dropEffect: "move",
+                onDrop: store.handleSubscriptionSlotDrop,
+              }}
+            ></div>
+          {/if}
 
-      <div class="subscription-wrapper" class:is-hidden={!isVisible}>
-        {#if sub_index === store.firstVisibleSubscriptionIndex}
+          <SelectionFrame {selection} item={sub}>
+            <SubscriptionPanel subscription_index={sub_index} />
+          </SelectionFrame>
+
           <div
-            class="subscription-drop-slot subscription-drop-slot--top"
+            class="subscription-drop-slot subscription-drop-slot--bottom"
             aria-hidden="true"
             use:droppable={{
-              data: { group_index: sub_index, insert: "before" } as SubscriptionDropSlotData,
+              data: { group_index: sub_index, insert: "after" } as SubscriptionDropSlotData,
               scope: "subscription",
-              canDrop: (source: SubscriptionDragData, target: SubscriptionDropSlotData) =>
-                source.group_index !== target.group_index,
+              canDrop: () => true,
               dropEffect: "move",
               onDrop: store.handleSubscriptionSlotDrop,
             }}
           ></div>
-        {/if}
-
-        <SelectionFrame {selection} item={sub}>
-          <SubscriptionPanel subscription_index={sub_index} />
-        </SelectionFrame>
-
-        <div
-          class="subscription-drop-slot subscription-drop-slot--bottom"
-          aria-hidden="true"
-          use:droppable={{
-            data: { group_index: sub_index, insert: "after" } as SubscriptionDropSlotData,
-            scope: "subscription",
-            canDrop: () => true,
-            dropEffect: "move",
-            onDrop: store.handleSubscriptionSlotDrop,
-          }}
-        ></div>
-      </div>
-    {/each}
+        </div>
+      {/snippet}
+    </PanelList>
   </div>
 </div>
 
@@ -171,6 +182,7 @@
 
 <style>
   .subscription-list {
+    padding-top: 1rem;
     min-height: 1px;
     opacity: 0;
   }
@@ -181,11 +193,7 @@
 
   .subscription-wrapper {
     position: relative;
-    margin: 1rem 0;
-  }
-
-  .subscription-wrapper.is-hidden {
-    display: none;
+    margin: 0 0 1rem;
   }
 
   .subscription-drop-slot {

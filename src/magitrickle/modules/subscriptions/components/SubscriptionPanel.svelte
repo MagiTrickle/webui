@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Collapsible } from "bits-ui";
-  import { getContext, tick } from "svelte";
+  import { getContext } from "svelte";
 
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Button from "../../../../shared/components/ui/Button.svelte";
@@ -9,7 +9,7 @@
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
-  import PagedRules, { pageForRule } from "../../../components/layout/PagedRules.svelte";
+  import RuleList from "../../../components/layout/RuleList.svelte";
   import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
@@ -38,7 +38,7 @@
     throw new Error("SubscriptionsStore context is missing");
   }
 
-  let currentPage = $state(1);
+  let ruleList = $state<RuleList>();
 
   let client_width = $state<number>(Infinity);
   let is_desktop = $derived(client_width > 668);
@@ -67,29 +67,18 @@
   }
 
   $effect(() => {
-    if (!subscription) return;
+    const list = ruleList;
+    if (!subscription || !list) return;
     const request = store.focusRequest;
     if (!request || request.subscriptionId !== subscription.id) return;
 
-    const page = pageForRule(subscription.rules, visibleRuleIndices, request.ruleId);
-    if (page) currentPage = page;
-    store.consumeFocusRequest(request.nonce);
-
-    void tick().then(() =>
+    void list.reveal(request.ruleId).then(() => {
       scrollToRule(
         `.subscription-rule[data-subscription-uuid="${subscription.id}"][data-uuid="${request.ruleId}"]`,
         `.subscription-panel[data-uuid="${subscription.id}"]`,
-      ),
-    );
-  });
-
-  let reportedFinished = false;
-  $effect(() => {
-    if (searchActive) return;
-    if (!reportedFinished && subscription) {
-      reportedFinished = true;
-      store.handleSubscriptionFinished();
-    }
+      );
+      store.consumeFocusRequest(request.nonce);
+    });
   });
 
   type SubscriptionDnD = {
@@ -223,12 +212,11 @@
         </div>
       </div>
 
-      <PagedRules
+      <RuleList
         kind="subscription"
         rules={subscription.rules}
         indices={visibleRuleIndices}
-        {searchActive}
-        bind:currentPage
+        bind:this={ruleList}
       >
         {#snippet children(rule, originalIndex, i)}
           <SubscriptionRuleRow
@@ -242,7 +230,7 @@
             style={i % 2 ? "" : "background-color: var(--bg-light)"}
           />
         {/snippet}
-      </PagedRules>
+      </RuleList>
     </Collapsible.Root>
   </div>
 {/if}
