@@ -1,9 +1,7 @@
 <script lang="ts">
   import { Collapsible } from "bits-ui";
   import { getContext, tick } from "svelte";
-  import { slide } from "svelte/transition";
 
-  import Pagination from "../../../../shared/components/Pagination.svelte";
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
@@ -11,7 +9,7 @@
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
-  import RulesHeader from "../../../components/layout/RulesHeader.svelte";
+  import PagedRules, { pageForRule } from "../../../components/layout/PagedRules.svelte";
   import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
@@ -26,8 +24,8 @@
     Refresh,
   } from "../../../../shared/components/ui/icons";
   import { createDragPreview, draggable } from "../../../../shared/lib/dnd";
+  import { scrollToRule } from "../../../../shared/modules/groups/rule-motion";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
-  import { type SubscriptionRule } from "../../../types";
 
   type Props = {
     subscription_index: number;
@@ -40,7 +38,6 @@
     throw new Error("SubscriptionsStore context is missing");
   }
 
-  const PAGE_SIZE = 50;
   let currentPage = $state(1);
 
   let client_width = $state<number>(Infinity);
@@ -48,7 +45,9 @@
 
   let subscription = $derived(store.data[subscription_index]);
   let searchActive = $derived(store.searchActive);
-  let visibleRuleIndices = $derived(store.visibilityMap.get(subscription_index));
+  let visibleRuleIndices = $derived(
+    searchActive ? store.visibilityMap.get(subscription_index) : undefined,
+  );
   let effectiveOpen = $derived(subscription ? (store.open_state[subscription.id] ?? false) : false);
   let urlError = $derived(subscription ? store.subscriptionUrlErrors.get(subscription.id) : null);
   let hasInvalidRules = $derived.by(() => {
@@ -67,80 +66,20 @@
     store.open_state[subscription.id] = !effectiveOpen;
   }
 
-  function slideParams() {
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    return searchActive || reduced ? { duration: 0 } : {};
-  }
-
-  let totalRulesCount = $derived(
-    subscription && searchActive && Array.isArray(visibleRuleIndices)
-      ? visibleRuleIndices.length
-      : (subscription?.rules.length ?? 0),
-  );
-
-  let usePagination = $derived(totalRulesCount > PAGE_SIZE);
-
-  $effect(() => {
-    if (searchActive && visibleRuleIndices) {
-      currentPage = 1;
-    }
-  });
-
-  $effect(() => {
-    const maxPage = Math.ceil(totalRulesCount / PAGE_SIZE);
-    if (currentPage > maxPage && maxPage > 0) {
-      currentPage = 1;
-    }
-  });
-
-  let displayedRules = $derived.by(() => {
-    if (!subscription || !effectiveOpen) return [];
-    const filtered = searchActive && Array.isArray(visibleRuleIndices) ? visibleRuleIndices : null;
-    const total = filtered ? filtered.length : subscription.rules.length;
-    const startIndex = usePagination ? (currentPage - 1) * PAGE_SIZE : 0;
-    const endIndex = usePagination ? Math.min(startIndex + PAGE_SIZE, total) : total;
-
-    const rulesToRender: { rule: SubscriptionRule; originalIndex: number }[] = [];
-    for (let i = startIndex; i < endIndex; i++) {
-      const idx = filtered ? filtered[i] : i;
-      const rule = subscription.rules[idx];
-      if (rule) rulesToRender.push({ rule, originalIndex: idx });
-    }
-    return rulesToRender;
-  });
-
   $effect(() => {
     if (!subscription) return;
     const request = store.focusRequest;
     if (!request || request.subscriptionId !== subscription.id) return;
 
-    const sourceIndices =
-      searchActive && Array.isArray(visibleRuleIndices)
-        ? visibleRuleIndices
-        : subscription.rules.map((_, index) => index);
-    const position = sourceIndices.findIndex(
-      (idx) => subscription.rules[idx]?.id === request.ruleId,
-    );
-    if (position >= 0) currentPage = Math.floor(position / PAGE_SIZE) + 1;
+    const page = pageForRule(subscription.rules, visibleRuleIndices, request.ruleId);
+    if (page) currentPage = page;
     store.consumeFocusRequest(request.nonce);
 
     void tick().then(() =>
-      requestAnimationFrame(() => {
-        const target =
-          document.querySelector<HTMLElement>(
-            `.subscription-rule[data-subscription-uuid="${subscription.id}"][data-uuid="${request.ruleId}"]`,
-          ) ??
-          document.querySelector<HTMLElement>(
-            `.subscription-panel[data-uuid="${subscription.id}"]`,
-          );
-        if (!target) return;
-        const rect = target.getBoundingClientRect();
-        if (rect.top < 0 || rect.bottom > window.innerHeight) {
-          target.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      }),
+      scrollToRule(
+        `.subscription-rule[data-subscription-uuid="${subscription.id}"][data-uuid="${request.ruleId}"]`,
+        `.subscription-panel[data-uuid="${subscription.id}"]`,
+      ),
     );
   });
 
@@ -284,40 +223,26 @@
         </div>
       </div>
 
-      <Collapsible.Content forceMount>
-        {#snippet child({ props, open })}
-          {#if open}
-            <div {...props} transition:slide={slideParams()}>
-              {#if totalRulesCount > 0}
-                <RulesHeader
-                  total={totalRulesCount}
-                  class="subscription-rules-header"
-                  columnClass="subscription-rules-header-column"
-                />
-              {/if}
-              <div class="subscription-rules">
-                {#if totalRulesCount > 0}
-                  {#each displayedRules as { rule, originalIndex }, i (rule.id)}
-                    <SubscriptionRuleRow
-                      key={rule.id}
-                      data-uuid={rule.id}
-                      data-subscription-uuid={subscription.id}
-                      data-focused={store.focusedRuleId === rule.id ? "true" : undefined}
-                      bind:rule={subscription.rules[originalIndex]}
-                      rule_index={originalIndex}
-                      {subscription_index}
-                      style={i % 2 ? "" : "background-color: var(--bg-light)"}
-                    />
-                  {/each}
-                {/if}
-              </div>
-              {#if usePagination}
-                <Pagination totalItems={totalRulesCount} pageSize={PAGE_SIZE} bind:currentPage />
-              {/if}
-            </div>
-          {/if}
+      <PagedRules
+        kind="subscription"
+        rules={subscription.rules}
+        indices={visibleRuleIndices}
+        {searchActive}
+        bind:currentPage
+      >
+        {#snippet children(rule, originalIndex, i)}
+          <SubscriptionRuleRow
+            key={rule.id}
+            data-uuid={rule.id}
+            data-subscription-uuid={subscription.id}
+            data-focused={store.focusedRuleId === rule.id ? "true" : undefined}
+            bind:rule={subscription.rules[originalIndex]}
+            rule_index={originalIndex}
+            {subscription_index}
+            style={i % 2 ? "" : "background-color: var(--bg-light)"}
+          />
         {/snippet}
-      </Collapsible.Content>
+      </PagedRules>
     </Collapsible.Root>
   </div>
 {/if}
@@ -420,8 +345,6 @@
   .subscription-panel :global(.update-interval .selected-description) {
     display: none;
   }
-
-
 
   @media (max-width: 700px) {
     .subscription-header {

@@ -19,6 +19,7 @@
   } from "../groups.svelte";
 
   import { TriangleAlert } from "../../../../shared/components/ui/icons";
+  import { scrollToRule } from "../../../../shared/modules/groups/rule-motion";
 
   import "./rule-columns.css";
 
@@ -173,31 +174,10 @@
       if (rulePosition >= 0) await ruleList?.scrollToIndex(rulePosition, "center");
       await tick();
 
-      if (typeof window !== "undefined") {
-        requestAnimationFrame(() => {
-          const row = document.querySelector<HTMLElement>(
-            `.rule[data-group-uuid="${group.id}"][data-uuid="${request.ruleId}"]`,
-          );
-          if (row) {
-            const rect = row.getBoundingClientRect();
-            const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
-            if (!inView) {
-              row.scrollIntoView({ behavior: "smooth", block: "center" });
-            }
-          } else {
-            const targetGroup = document.querySelector<HTMLElement>(
-              `.group[data-uuid="${group.id}"]`,
-            );
-            if (targetGroup) {
-              const rect = targetGroup.getBoundingClientRect();
-              const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
-              if (!inView) {
-                targetGroup.scrollIntoView({ behavior: "smooth", block: "center" });
-              }
-            }
-          }
-        });
-      }
+      scrollToRule(
+        `.rule[data-group-uuid="${group.id}"][data-uuid="${request.ruleId}"]`,
+        `.group[data-uuid="${group.id}"]`,
+      );
 
       store.consumeDuplicateRuleFocus(request.groupId, request.ruleId, request.nonce);
     })();
