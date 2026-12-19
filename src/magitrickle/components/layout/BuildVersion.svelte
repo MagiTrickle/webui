@@ -1,14 +1,9 @@
 <script lang="ts">
-  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
-  import { t } from "../../../shared/data/locale.svelte";
-
   import { isDev, version } from "../../../shared/build";
 </script>
 
 <div class="version">
-  <Tooltip value={`${t("build")}: ${version}`}>
-    <span class="version-text">{version}</span>
-  </Tooltip>
+  <span class="version-text">{version}</span>
   {#if isDev}
     <div class="under-construction">dev</div>
   {/if}
@@ -35,13 +30,8 @@
     min-width: 0;
   }
 
-  .version :global(> *:first-child) {
-    min-width: 0;
-    display: block;
-    overflow: hidden;
-  }
-
   .version-text {
+    min-width: 0;
     display: block;
     font-size: smaller;
     color: var(--text-2);

@@ -4,7 +4,6 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Switch from "../../../shared/components/ui/Switch.svelte";
-  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import {
     checkUpdates,
@@ -19,7 +18,6 @@
 
   onMount(mountUpdates);
 
-  const commit = version.match(/(?:\(|~git\d{14}\.)([a-f0-9]{7,40})\)?$/i)?.[1] ?? "";
   const displayVersion = version.replace(/\s*\([a-f0-9]{7,40}\)$|~git\d{14}\.[a-f0-9]{7,40}$/i, "");
   const isMobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -51,14 +49,6 @@
     !busy && !completed && !updates.checking && !updates.error && !!choice.asset && !choice.reason,
   );
   const canRetry = $derived(!busy && !updates.checking && !!updates.error);
-  const buildHint = $derived(
-    choice.newer
-      ? t("New version available")
-      : isDev
-        ? t("dev-build")
-        : `${t("build")}: ${version}`,
-  );
-  const hint = $derived(commit ? `${buildHint} · ${commit}` : buildHint);
   const statusText = $derived(
     {
       idle: "Ready to update",
@@ -83,17 +73,15 @@
       if (open) void checkUpdates();
     }}
   >
-    <Tooltip value={hint}>
-      <Popover.Trigger
-        class="version-trigger"
-        aria-label={`${t("Software update")}: ${version}. ${hint}`}
-      >
-        <span class="version-text">{displayVersion}</span>
-        {#if choice.newer || isDev}
-          <span class="version-dot" class:available={choice.newer} aria-hidden="true"></span>
-        {/if}
-      </Popover.Trigger>
-    </Tooltip>
+    <Popover.Trigger
+      class="version-trigger"
+      aria-label={`${t("Software update")}: ${displayVersion}${choice.newer ? `. ${t("New version available")}` : ""}`}
+    >
+      <span class="version-text">{displayVersion}</span>
+      {#if choice.newer || isDev}
+        <span class="version-dot" class:available={choice.newer} aria-hidden="true"></span>
+      {/if}
+    </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content
         class="update-popover"
@@ -176,10 +164,8 @@
   .version {
     min-width: 0;
   }
-  .version :global([data-tooltip-trigger]) {
-    max-width: 100%;
-  }
   :global(.version-trigger) {
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
