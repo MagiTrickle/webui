@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-import config from "./playwright.config";
+process.env.WEBUI_TARGET ??= "mt-c";
+const { default: config } = await import("./playwright.config");
 
 // run_e2e_diff.sh starts the C daemon and serves the production bundle.
 // Each browser test owns its API mocks; the shared daemon serves static files.

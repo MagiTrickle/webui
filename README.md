@@ -1,6 +1,6 @@
 # MagiTrickle WebUI
 
-Веб-интерфейс для [mt-c](https://github.com/MagiTrickle/mt-c) и [MagiTrickle](https://github.com/MagiTrickle/MagiTrickle).
+Веб-интерфейс для [MagiTrickle](https://github.com/MagiTrickle/MagiTrickle) и [mt-c](https://github.com/MagiTrickle/mt-c).
 
 ## Запуск
 
@@ -8,37 +8,37 @@ Bun 1.4.5.
 
 ```sh
 bun install --frozen-lockfile
-bun run dev:frontend
+bun run dev
 ```
 
-По умолчанию `bun run dev:frontend` и `bun run dev:backend` запускают MagiTrickle.
-Если на `localhost:6969` нет бэкенда, запустите мок в отдельном терминале.
+`dev` запускает Vite и мок API. Логин и пароль мока — `root` и `keenetic`. Ctrl+C останавливает оба сервера.
 
-| `WEBUI_TARGET`  | Платформа                 | Веб-интерфейс                 | Мок API                   |
-| --------------- | ------------------------- | ----------------------------- | ------------------------- |
-| `magitrickle`   | Все платформы MagiTrickle | `bun run dev:frontend:mt`     | `bun run dev:backend:mt`  |
-| `mt-c`          | OpenWrt, Entware          | `bun run dev:frontend:mtc`    | `bun run dev:backend:mtc` |
-| `mt-c-keenetic` | Entware `_kn`             | `bun run dev:frontend:mtc:kn` | `bun run dev:backend:mtc` |
+| Платформа                  | Запуск               | Сборка                 | Playwright                |
+| -------------------------- | -------------------- | ---------------------- | ------------------------- |
+| MagiTrickle                | `bun run dev:mt`     | `bun run build:mt`     | `bun run test:e2e:mt`     |
+| mt-c для OpenWrt и Entware | `bun run dev:mtc`    | `bun run build:mtc`    | `bun run test:e2e:mtc`    |
+| mt-c для Entware `_kn`     | `bun run dev:mtc:kn` | `bun run build:mtc:kn` | `bun run test:e2e:mtc:kn` |
 
-## Сборка
+Без суффикса запускается MagiTrickle. Для отдельных процессов есть `dev:frontend` с теми же суффиксами и `dev:backend:mt` или `dev:backend:mtc`. Оба варианта mt-c используют один мок. По умолчанию отдельный мок слушает порт 6969.
+
+## Работа с роутером
 
 ```sh
-WEBUI_TARGET=magitrickle bun run build  # один вариант
-bun run build:all                      # все три
+API_URL=http://192.168.1.1:6969 bun run dev:frontend:mtc
 ```
 
-Сборки лежат в `dist/<target>/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
+Укажите адрес без `/api/v1`. Vite слушает только локальный адрес и проксирует запросы к API, включая потоки событий. Изменения сохраняются на роутере.
 
-[Схема сборки и подключение к бэкендам](integrations/README.md)
-
-## Тесты
+## Сборка и тесты
 
 ```sh
 bun run check
 bun run test:unit
-
 bun x --bun --no-install playwright install chromium
-WEBUI_TARGET=mt-c bun run test:e2e --grep-invert @entware_kn
-WEBUI_TARGET=mt-c-keenetic bun run test:e2e --grep @entware_kn
-WEBUI_TARGET=magitrickle bun run test:e2e
+bun run test:e2e
+bun run build:all
 ```
+
+Сборки лежат в `dist/magitrickle/`, `dist/mt-c/` и `dist/mt-c-keenetic/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
+
+[Схема сборки и подключение к бэкендам](integrations/README.md)

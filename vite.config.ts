@@ -38,7 +38,19 @@ function boundaries(): Plugin {
   };
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
+  server:
+    command === "serve" && !isPreview
+      ? {
+          host: process.env.API_URL ? "127.0.0.1" : true,
+          proxy: {
+            "/api/v1": {
+              target: process.env.API_URL || "http://127.0.0.1:" + (process.env.MOCK_PORT ?? 6969),
+              changeOrigin: true,
+            },
+          },
+        }
+      : undefined,
   publicDir,
   define: {
     "import.meta.env.VITE_WEBUI_VERSION": JSON.stringify(version),

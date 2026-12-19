@@ -4,8 +4,7 @@ import { t } from "../data/locale.svelte";
 import { toast } from "./events";
 import { HttpError } from "./http-error";
 
-const viteEnv = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env;
-export const API_BASE = viteEnv?.DEV ? "http://localhost:6969/api/v1" : "/api/v1";
+export const API_BASE = "/api/v1";
 
 export type FetchOptions = RequestInit & {
   silent?: boolean;
