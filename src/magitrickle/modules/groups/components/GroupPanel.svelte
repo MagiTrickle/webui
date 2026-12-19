@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { createEventDispatcher, getContext, tick } from "svelte";
+  import { createEventDispatcher, getContext, untrack } from "svelte";
 
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import GroupDuplicateMenu from "../../../../shared/modules/groups/GroupDuplicateMenu.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
   import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
-  import PagedRules, { pageForRule } from "../../../components/layout/PagedRules.svelte";
+  import RuleList from "../../../components/layout/RuleList.svelte";
   import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupsStore } from "../groups.svelte";
 
@@ -17,7 +17,6 @@
   import { copyRulePatternsToClipboard } from "../../../../shared/utils/copy-rule-patterns";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
   import { defaultRule } from "../../../utils/defaults";
-  import { type SortDirection } from "../../../utils/rule-sorter";
 
   type Props = {
     group_index: number;
@@ -39,7 +38,7 @@
   }
   const dispatch = createEventDispatcher();
 
-  let currentPage = $state(1);
+  let ruleList = $state<RuleList>();
 
   let group = $derived(store.data[group_index]);
   let searchActive = $derived(store.searchActive);
@@ -63,35 +62,25 @@
     if (group) copyRulePatternsToClipboard(group.rules);
   }
 
-  let reportedFinished = false;
-  $effect(() => {
-    if (searchActive) return;
-    if (!reportedFinished && group) {
-      reportedFinished = true;
-      store.handleGroupFinished();
-    }
-  });
-
-  let sortDirection = $state<SortDirection | null>(null);
-  let initialOrderIds = $state<string[] | null>(null);
+  const sorting = store.sortingFor(untrack(() => store.data[group_index]));
 
   function handleSortPattern() {
     if (!group) return;
-    if (!initialOrderIds) {
-      initialOrderIds = group.rules.map((rule) => rule.id);
+    if (!sorting.initialOrderIds) {
+      sorting.initialOrderIds = group.rules.map((rule) => rule.id);
     }
 
-    if (sortDirection === "desc") {
-      sortDirection = null;
+    if (sorting.sortDirection === "desc") {
+      sorting.sortDirection = null;
 
-      if (initialOrderIds) {
-        store.restoreGroupRulesOrder(group_index, initialOrderIds);
+      if (sorting.initialOrderIds) {
+        store.restoreGroupRulesOrder(group_index, sorting.initialOrderIds);
       }
       return;
     }
 
-    sortDirection = sortDirection === "asc" ? "desc" : "asc";
-    store.sortGroupRules(group_index, sortDirection);
+    sorting.sortDirection = sorting.sortDirection === "asc" ? "desc" : "asc";
+    store.sortGroupRules(group_index, sorting.sortDirection);
   }
 
   function handleDuplicateConflictClick(groupId: string, ruleId: string) {
@@ -101,17 +90,13 @@
   }
 
   $effect(() => {
-    if (!group) return;
+    const list = ruleList;
+    if (!group || !list) return;
     const request = store.duplicateFocusRequest;
     if (!request || request.groupId !== group.id) return;
 
     void (async () => {
-      const page = pageForRule(group.rules, visibleRuleIndices, request.ruleId);
-      if (page) currentPage = page;
-      store.open_state[group.id] = true;
-
-      await tick();
-
+      await list.reveal(request.ruleId);
       scrollToRule(
         `.rule[data-group-uuid="${group.id}"][data-uuid="${request.ruleId}"]`,
         `.group[data-uuid="${group.id}"]`,
@@ -123,8 +108,8 @@
 
   $effect(() => {
     group?.rules.length;
-    if (sortDirection === null) {
-      initialOrderIds = null;
+    if (sorting.sortDirection === null) {
+      sorting.initialOrderIds = null;
     }
   });
 </script>
@@ -167,13 +152,12 @@
         />
       {/if}
     {/snippet}
-    <PagedRules
+    <RuleList
       kind="group"
       rules={group.rules}
       indices={visibleRuleIndices}
-      {searchActive}
-      bind:currentPage
-      {sortDirection}
+      bind:this={ruleList}
+      sortDirection={sorting.sortDirection}
       onSortPattern={handleSortPattern}
     >
       {#snippet children(rule, originalIndex, i)}
@@ -214,7 +198,7 @@
           {/snippet}
         </RuleRow>
       {/snippet}
-    </PagedRules>
+    </RuleList>
   </GroupFrame>
 {/if}
 

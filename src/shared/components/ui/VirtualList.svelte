@@ -26,6 +26,8 @@
     children: Snippet<[number]>;
     active?: boolean;
     revision?: unknown;
+    /** Mount a jump destination before its nested list can scroll to the requested rule. */
+    pinnedIndex?: number;
     recycle?: boolean;
     scrollElement?: HTMLElement;
     measurementKey?: object;
@@ -38,6 +40,7 @@
     children,
     active = true,
     revision,
+    pinnedIndex,
     recycle = false,
     scrollElement,
     measurementKey,
@@ -241,6 +244,8 @@
     void version;
     const indices = new Set(retained.filter((i) => i < count));
     for (let i = range.start; i < Math.min(count, range.end); i++) indices.add(i);
+    if (pinnedIndex !== undefined && pinnedIndex >= 0 && pinnedIndex < count)
+      indices.add(pinnedIndex);
     const all = [...indices].sort((a, b) => a - b);
     const keys = all.map(getKey);
     const assigned = recycle ? pool.assign(keys, canRecycle) : [];

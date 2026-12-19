@@ -291,14 +291,10 @@ describe("GroupsStore mutations and validation", () => {
     assert.strictEqual(store.open_state.g2, undefined);
 
     store.open_state.g1 = true;
-    store.renderGroupsLimit = 5;
-    store.finishedGroupsCount = 9;
     await store.overwriteGroups([makeGroup("new1")]);
     assert.deepStrictEqual(groupIds(store), ["new1"]);
     assert.strictEqual("g1" in store.open_state, false);
     assert.strictEqual(store.open_state.new1, undefined);
-    assert.strictEqual(store.renderGroupsLimit, 1);
-    assert.strictEqual(store.finishedGroupsCount, 0);
   });
 
   it("addRulesToGroup prepends rules and no-ops for empty or invalid target", async () => {
@@ -449,8 +445,6 @@ describe("SubscriptionsStore config import/export", () => {
       assert.strictEqual(replaceFailed, 0);
       assert.strictEqual(store.data.length, 1);
       assert.strictEqual(store.data[0].rules[0].rule, "replaced.example.com");
-      assert.strictEqual(store.finishedSubscriptionsCount, 0);
-      assert.strictEqual(store.renderSubscriptionsLimit, 1);
     });
   });
 

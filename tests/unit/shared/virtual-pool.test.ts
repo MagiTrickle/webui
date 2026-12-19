@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "bun:test";
 
-import { VirtualRowPool } from "../../../src/mt-c/lib/virtual/pool";
+import { VirtualRowPool } from "../../../src/shared/lib/virtual/pool";
 
 test("virtual row pool preserves logical slots and reuses departed rows", () => {
   const pool = new VirtualRowPool();

@@ -3,11 +3,14 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import {
+    SizeEstimate,
+    type VirtualMeasurement,
+  } from "../../../shared/lib/virtual/size-estimate.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
-  import VirtualList from "../../components/ui/VirtualList.svelte";
-  import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
   import GroupPanel from "../groups/components/GroupPanel.svelte";
   import Search from "../groups/components/Search.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupDropSlotData } from "../groups/groups.svelte";

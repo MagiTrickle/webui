@@ -70,8 +70,6 @@
   "Download via": "Загружать через",
   "Interface to download the list through": "Через какой интерфейс скачивать список",
   "Scroll to top": "Наверх",
-  "Previous Page": "Предыдущая страница",
-  "Next Page": "Следующая страница",
   "Search": "Поиск",
   "Failed to import config": "Ошибка импорта конфига",
   "Failed to import rules": "Ошибка импорта правил",

@@ -104,9 +104,9 @@ async function setupSubscriptions(page: Page, data: Subscription[]) {
 }
 
 test.describe("Subscriptions", () => {
-  test("saves a rule on the second page at its original index", async ({ page }) => {
+  test("saves a virtualized rule at its original index", async ({ page }) => {
     const sub = makeSubscription("a1b2c3d4", "https://example.com/list.txt");
-    sub.rules = Array.from({ length: 51 }, (_, i) => ({
+    sub.rules = Array.from({ length: 500 }, (_, i) => ({
       ...sub.rules[0],
       id: String(10000000 + i),
       rule: "rule" + i + ".example.com",
@@ -115,16 +115,22 @@ test.describe("Subscriptions", () => {
     const panel = page.locator(".subscription-panel");
     await panel.locator("[data-collapsible-trigger]").click();
     const rows = panel.locator(".subscription-rule");
-    await expect(rows).toHaveCount(50);
-    await panel.getByTitle("Next Page").click();
-    await expect(rows).toHaveCount(1);
-    await expect(rows.locator(".subscription-rule-number")).toHaveText("51");
-    await rows.locator("[data-switch-root]").click();
+    await expect(rows.first()).toBeVisible();
+    await expect(panel.locator(".pagination")).toHaveCount(0);
+    const last = panel.locator('.subscription-rule[data-index="499"]');
+    await expect(last).toHaveCount(0);
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(last).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
+    expect(await rows.count()).toBeLessThan(100);
+    await expect(last.locator(".subscription-rule-number")).toHaveText("500");
+    await last.locator("[data-switch-root]").click();
     await page.locator("#save-subscriptions").click();
     await expect(page.getByText("Saved")).toBeVisible();
     const saved = state.savedBody?.subscriptions[0].rules;
     expect(saved?.filter((rule) => !rule.enable).map((rule) => rule.id)).toEqual([
-      sub.rules[50].id,
+      sub.rules[499].id,
     ]);
   });
 

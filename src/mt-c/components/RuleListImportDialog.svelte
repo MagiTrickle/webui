@@ -6,8 +6,8 @@
   import Button from "../../shared/components/ui/Button.svelte";
   import GenericDialog from "../../shared/components/ui/GenericDialog.svelte";
   import Select from "../../shared/components/ui/Select.svelte";
+  import VirtualList from "../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../shared/data/locale.svelte";
-  import VirtualList from "./ui/VirtualList.svelte";
 
   import { Dots } from "../../shared/components/ui/icons";
   import { toast } from "../../shared/utils/events";

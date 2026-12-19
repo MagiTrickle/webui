@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "bun:test";
 
-import { VirtualLayout } from "../../../src/mt-c/lib/virtual/layout";
+import { VirtualLayout } from "../../../src/shared/lib/virtual/layout";
 
 test("virtual layout resolves measured offsets and exact boundaries", () => {
   const layout = new VirtualLayout([30, 50, 70]);

@@ -1,4 +1,4 @@
-import { tick, untrack } from "svelte";
+import { untrack } from "svelte";
 
 import { t } from "../../../shared/data/locale.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
@@ -104,14 +104,8 @@ export class SubscriptionsStore {
 
   fetchError = $state(false);
   dataLoaded = $state(false);
-  finishedSubscriptionsCount = $state(0);
 
-  isAllRendered = $derived(
-    this.dataLoaded &&
-      (this.data.length === 0 ||
-        this.finishedSubscriptionsCount >= this.data.length ||
-        this.searchActive),
-  );
+  revealPanel?: (id: string) => Promise<void>;
 
   isEmptyData = $derived(
     this.dataLoaded &&
@@ -121,11 +115,9 @@ export class SubscriptionsStore {
       this.data.length === 0,
   );
 
-  renderSubscriptionsLimit = $state(1);
   focusRequest = $state<{ subscriptionId: string; ruleId: string; nonce: number } | null>(null);
   focusedRuleId = $state<string | null>(null);
   #focusedRuleTimer: number | null = null;
-  renderSubscriptionsTimeout: number | null = null;
 
   #forcedSubscriptionIds = new Set<string>();
   #forcedRuleIdsBySubscription = new Map<string, Set<string>>();
@@ -170,24 +162,7 @@ export class SubscriptionsStore {
       });
 
       $effect(() => {
-        if (this.searchActive) {
-          this.renderSubscriptionsLimit = this.data.length;
-          if (this.renderSubscriptionsTimeout) {
-            clearTimeout(this.renderSubscriptionsTimeout);
-            this.renderSubscriptionsTimeout = null;
-          }
-        } else {
-          this.scheduleSubscriptionsNext();
-        }
-      });
-
-      $effect(() => {
-        this.data.length;
-        this.scheduleSubscriptionsNext();
-      });
-
-      $effect(() => {
-        if (this.isAllRendered) {
+        if (this.dataLoaded) {
           this.onRenderComplete?.();
         }
       });
@@ -196,11 +171,6 @@ export class SubscriptionsStore {
         if (this.#debounceTimer) {
           clearTimeout(this.#debounceTimer);
           this.#debounceTimer = null;
-        }
-
-        if (this.renderSubscriptionsTimeout) {
-          clearTimeout(this.renderSubscriptionsTimeout);
-          this.renderSubscriptionsTimeout = null;
         }
 
         if (this.#focusedRuleTimer) {
@@ -219,7 +189,6 @@ export class SubscriptionsStore {
   }
 
   mount = async () => {
-    this.finishedSubscriptionsCount = 0;
     this.fetchError = false;
     try {
       const fetched =
@@ -282,7 +251,7 @@ export class SubscriptionsStore {
         subscription.id === subscriptionId && subscription.rules.some((rule) => rule.id === ruleId),
     );
 
-  /** Opens the subscription, turns to the rule's page, scrolls to it and highlights it for a moment. */
+  /** Opens the subscription, scrolls to it and highlights it for a moment. */
   focusRule = (subscriptionId: string, ruleId: string, durationMs = 2200) => {
     const index = this.data.findIndex((subscription) => subscription.id === subscriptionId);
     if (index < 0) return false;
@@ -291,7 +260,6 @@ export class SubscriptionsStore {
       this.forceVisibleRule(subscriptionId, ruleId);
       this.performSearch();
     }
-    this.renderSubscriptionsLimit = Math.max(this.renderSubscriptionsLimit, index + 1);
     this.open_state[subscriptionId] = true;
     this.focusRequest = { subscriptionId, ruleId, nonce: (this.focusRequest?.nonce ?? 0) + 1 };
 
@@ -465,8 +433,6 @@ export class SubscriptionsStore {
     );
 
     if (replace) {
-      this.finishedSubscriptionsCount = 0;
-      this.renderSubscriptionsLimit = 1;
       this.data.splice(0, this.data.length);
       this.open_state = {};
     }
@@ -570,7 +536,6 @@ export class SubscriptionsStore {
       await fetcher.post("/subscriptions", nextSubscription, { silent: true });
       this.data.push(nextSubscription);
       this.tracker.acknowledgeNewItem(this.data, nextSubscription, "end");
-      this.renderSubscriptionsLimit = Math.max(this.renderSubscriptionsLimit, this.data.length);
       this.open_state[nextSubscription.id] = true;
       if (this.searchActive) {
         this.forceVisibleGroup(nextSubscription.id);
@@ -578,21 +543,7 @@ export class SubscriptionsStore {
       }
       this.markDataRevision();
       toast.success(t("Added"));
-      if (typeof window !== "undefined") {
-        await tick();
-        requestAnimationFrame(() => {
-          const target = document.querySelector<HTMLElement>(
-            `.subscription-panel[data-uuid="${nextSubscription.id}"]`,
-          );
-          if (!target) return;
-          const header = target.querySelector<HTMLElement>(".subscription-header") ?? target;
-          const rect = header.getBoundingClientRect();
-          if (rect.top < 0 || rect.bottom > window.innerHeight) {
-            const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-            target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-          }
-        });
-      }
+      await this.revealPanel?.(nextSubscription.id);
     } catch (error) {
       console.error(error);
       if (!(error instanceof Error && error.message === "Unauthorized")) {
@@ -630,24 +581,4 @@ export class SubscriptionsStore {
     const { group_index: to_index, insert } = target;
     this.changeSubscriptionIndex(from_index, to_index, insert);
   };
-
-  handleSubscriptionFinished = () => {
-    this.finishedSubscriptionsCount += 1;
-  };
-
-  scheduleSubscriptionsNext() {
-    if (typeof window === "undefined") return;
-    if (this.renderSubscriptionsTimeout) return;
-    if (this.renderSubscriptionsLimit >= this.data.length) return;
-
-    this.renderSubscriptionsTimeout = window.setTimeout(() => {
-      this.renderSubscriptionsTimeout = null;
-      if (this.searchActive) {
-        this.renderSubscriptionsLimit = this.data.length;
-        return;
-      }
-      this.renderSubscriptionsLimit = Math.min(this.renderSubscriptionsLimit + 2, this.data.length);
-      this.scheduleSubscriptionsNext();
-    }, 15);
-  }
 }

@@ -6,13 +6,13 @@
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
+  import VirtualList from "../../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import type { VirtualMeasurement } from "../../../../shared/lib/virtual/size-estimate.svelte";
   import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
   import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
-  import VirtualList from "../../../components/ui/VirtualList.svelte";
-  import type { VirtualMeasurement } from "../../../lib/virtual/size-estimate.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import SubscriptionRuleRow from "./SubscriptionRuleRow.svelte";
@@ -487,8 +487,6 @@
   .has-address .subscription-rules-header-column {
     font-size: 0.9rem;
   }
-
-
 
   @media (min-width: 701px) {
     .subscription-panel :global(.update-line) {

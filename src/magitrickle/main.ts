@@ -8,11 +8,12 @@ import "../shared/assets/fonts.css";
 
 import App from "./App.svelte";
 
-import { initOverlayScrollbar } from "./utils/overlay-scrollbar";
+import { initOverlayScrollbar } from "../shared/utils/overlay-scrollbar";
 
 const app = mount(App, { target: document.getElementById("app")! });
 
 initOverlayScrollbar({
+  headerSelector: "[data-tabs-content][data-state='active'] .page-controls",
   targetSelector:
     "[data-tabs-content][data-state='active'] .group-list, [data-tabs-content][data-state='active'] .subscription-list",
 });

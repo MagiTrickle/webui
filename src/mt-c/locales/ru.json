@@ -331,5 +331,9 @@
   "Configuration changed while importing rules": "Конфигурация изменилась во время импорта. Повторите импорт.",
   "Subscription changed on the server": "Подписка обновилась на сервере",
   "Reload the latest data; your edits are kept": "Загрузите актуальные данные. Ваши правки сохранятся.",
-  "Imported rules": "Импортировано правил"
+  "Imported rules": "Импортировано правил",
+  "Previous Page": "Предыдущая страница",
+  "Next Page": "Следующая страница",
+  "Showing": "Показано",
+  "of": "из"
 }

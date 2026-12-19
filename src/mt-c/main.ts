@@ -7,7 +7,7 @@ import "../shared/assets/fonts.css";
 
 import App from "./App.svelte";
 
-import { initOverlayScrollbar } from "./utils/overlay-scrollbar";
+import { initOverlayScrollbar } from "../shared/utils/overlay-scrollbar";
 
 const app = mount(App, { target: document.getElementById("app")! });
 
