@@ -11,7 +11,7 @@ bun install --frozen-lockfile
 bun run dev:frontend
 ```
 
-По умолчанию запускается `mt-c`.
+По умолчанию `bun run dev:frontend` запускает `mt-c`.
 Если на `localhost:6969` нет бэкенда, запустите мок в отдельном терминале.
 
 | `WEBUI_TARGET` | Платформа | Мок API |
@@ -19,6 +19,8 @@ bun run dev:frontend
 | `mt-c` | OpenWrt, Entware | `bun run dev:backend:mtc` |
 | `mt-c-keenetic` | Entware `_kn` | `bun run dev:backend:mtc` |
 | `magitrickle` | Все платформы MagiTrickle | `bun run dev:backend:mt` |
+
+`bun run dev:backend` — сокращение для `bun run dev:backend:mt`.
 
 ## Сборка
 
