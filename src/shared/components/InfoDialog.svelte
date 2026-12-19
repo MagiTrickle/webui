@@ -3,7 +3,7 @@
   import GenericDialog from "./ui/GenericDialog.svelte";
   import GenericIcon from "./ui/GenericIcon.svelte";
 
-  import { repository, version, webuiVersion } from "../build";
+  import { repository, version } from "../build";
   import { Bug, Github, Globe } from "./ui/icons";
 
   type Props = {
@@ -61,7 +61,7 @@
       </div>
     </div>
     <div class="build">
-      {t("Build")}: {version} · WebUI {webuiVersion}
+      {t("Build")}: {version}
     </div>
   </div>
 </GenericDialog>
