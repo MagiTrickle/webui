@@ -1,0 +1,84 @@
+.rule-row {
+  & .name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.1rem;
+  }
+  & .invalid,
+  & .invalid:focus-visible {
+    border-bottom-color: var(--red);
+  }
+  & .duplicate-indicator-slot {
+    flex: 0 0 1.9rem;
+    width: 1.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  & .duplicate-indicator-slot.is-empty {
+    pointer-events: none;
+  }
+
+  & .duplicate-indicator {
+    color: var(--yellow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.4rem;
+    border-radius: 8px;
+    cursor: help;
+    transition:
+      background-color 0.12s ease,
+      box-shadow 0.12s ease;
+  }
+
+  @media (min-width: 701px) {
+    grid-template-columns: 1.1rem 2.5fr 1fr 3fr 1fr;
+    padding: 0.1rem;
+    & .type,
+    & .pattern {
+      padding: 0.1rem;
+    }
+    & .actions {
+      justify-content: end;
+      gap: 0.5rem;
+    }
+  }
+  @media (max-width: 700px) {
+    & .name {
+      display: grid;
+      grid-template-columns: 3.2rem minmax(0, 1fr);
+      gap: 0.35rem;
+      padding: 0.05rem 0;
+      grid-column: 1;
+    }
+    & .grip {
+      display: none;
+    }
+    & .actions {
+      grid-row: 1 / span 3;
+    }
+  }
+}
+.wide-name-column .rule-row {
+  & .name,
+  & .name .table-input {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  @media (min-width: 701px) {
+    grid-template-columns: 2.5rem var(--rule-name-min-width) 7rem minmax(12rem, 1fr) 7.5rem;
+  }
+  @media (max-width: 700px) {
+    & .name,
+    & .type,
+    & .pattern {
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+    }
+    & .label {
+      width: 4.5rem;
+    }
+  }
+}

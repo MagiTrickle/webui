@@ -1,36 +1,76 @@
-<script lang="ts">
-  import Button from "../../../../shared/components/ui/Button.svelte";
-  import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
-  import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
-  import { t } from "../../../../shared/data/locale.svelte";
-  import VirtualList from "../../../components/ui/VirtualList.svelte";
-  import type { GroupDuplicateConflict } from "../groups.svelte";
+<script lang="ts" generics="Conflict extends DuplicateConflict">
+  import type { Snippet } from "svelte";
 
-  import { TriangleAlert } from "../../../../shared/components/ui/icons";
+  import Button from "../../components/ui/Button.svelte";
+  import DropdownMenu from "../../components/ui/DropdownMenu.svelte";
+  import Tooltip from "../../components/ui/Tooltip.svelte";
+  import { t } from "../../data/locale.svelte";
+
+  import { TriangleAlert } from "../../components/ui/icons";
+  import type { DuplicateConflict } from "./duplicates";
 
   type Props = {
-    getConflicts: () => GroupDuplicateConflict[];
+    getConflicts: () => Conflict[];
+    title: string;
+    fallback?: string;
     isRuleHighlighted: (ruleId: string) => boolean;
     onConflictClick: (groupId: string, ruleId: string) => void;
+    list?: Snippet<[Conflict[], HTMLElement | undefined, Snippet<[Conflict]>]>;
+    detail?: Snippet<[Conflict]>;
   };
-
-  let { getConflicts, isRuleHighlighted, onConflictClick }: Props = $props();
+  let {
+    getConflicts,
+    title,
+    fallback = "",
+    isRuleHighlighted,
+    onConflictClick,
+    list,
+    detail,
+  }: Props = $props();
   let scrollElement = $state<HTMLElement>();
-
-  function duplicateConflictGroupTitle(conflict: GroupDuplicateConflict) {
+  function duplicateConflictGroupTitle(conflict: Conflict) {
     const normalizedName = conflict.groupName.trim();
     if (normalizedName) return normalizedName;
     return t("Unnamed group");
   }
 
-  function duplicateConflictGroupColor(conflict: GroupDuplicateConflict) {
+  function duplicateConflictGroupColor(conflict: Conflict) {
     return conflict.groupColor || "var(--bg-light-extra)";
   }
 </script>
 
+{#snippet row(conflict: Conflict)}
+  <Button
+    general
+    class={isRuleHighlighted(conflict.ruleId)
+      ? "duplicate-conflict-button active"
+      : "duplicate-conflict-button"}
+    onclick={() => onConflictClick(conflict.groupId, conflict.ruleId)}
+  >
+    <div class="dd-label duplicate-conflict-label">
+      <div class="duplicate-conflict-title">
+        <span class="duplicate-conflict-type">{conflict.ruleType}</span>
+        <span class="duplicate-conflict-pattern-title">{conflict.rulePattern || fallback}</span>
+      </div>
+      <div class="duplicate-conflict-subtitle">
+        <span class="duplicate-conflict-group">
+          <span
+            class="group-color-dot"
+            style="background-color: {duplicateConflictGroupColor(conflict)}"
+          ></span>
+          {duplicateConflictGroupTitle(conflict)}
+        </span>
+        {@render detail?.(conflict)}
+      </div>
+    </div>
+    <div class="duplicate-conflict-count">
+      x{conflict.totalRulesWithSameKey}
+    </div>
+  </Button>
+{/snippet}
 <DropdownMenu>
   {#snippet trigger()}
-    <Tooltip value={t("Contains duplicate rules")}>
+    <Tooltip value={title}>
       <span
         aria-label={t("Show duplicate conflicts")}
         class="group-duplicate-indicator group-duplicate-menu-trigger"
@@ -42,57 +82,16 @@
   {#snippet item1()}
     {@const conflicts = getConflicts()}
     <div class="group-duplicate-menu-list" bind:this={scrollElement}>
-      <VirtualList
-        count={conflicts.length}
-        getKey={(index) => conflicts[index].ruleId}
-        estimateSize={70}
-        {scrollElement}
-      >
-        {#snippet children(index)}
-          {@const conflict = conflicts[index]}
-          <div class="duplicate-conflict-row">
-            <Button
-              general
-              class={isRuleHighlighted(conflict.ruleId)
-                ? "duplicate-conflict-button active"
-                : "duplicate-conflict-button"}
-              onclick={() => onConflictClick(conflict.groupId, conflict.ruleId)}
-            >
-              <div class="dd-label duplicate-conflict-label">
-                <div class="duplicate-conflict-title">
-                  <span class="duplicate-conflict-type">{conflict.ruleType}</span>
-                  <span class="duplicate-conflict-pattern-title"
-                    >{conflict.rulePattern || t("Unnamed rule")}</span
-                  >
-                </div>
-                <div class="duplicate-conflict-subtitle">
-                  <span class="duplicate-conflict-group">
-                    <span
-                      class="group-color-dot"
-                      style="background-color: {duplicateConflictGroupColor(conflict)}"
-                    ></span>
-                    {duplicateConflictGroupTitle(conflict)}
-                  </span>
-                  {#if conflict.ruleName.trim()}
-                    <span class="duplicate-conflict-rule-name">{conflict.ruleName.trim()}</span>
-                  {/if}
-                </div>
-              </div>
-              <div class="duplicate-conflict-count">
-                x{conflict.totalRulesWithSameKey}
-              </div>
-            </Button>
-          </div>
-        {/snippet}
-      </VirtualList>
+      {#if list}
+        {@render list(conflicts, scrollElement, row)}
+      {:else}
+        {#each conflicts as conflict (conflict.ruleId)}{@render row(conflict)}{/each}
+      {/if}
     </div>
   {/snippet}
 </DropdownMenu>
 
 <style>
-  .duplicate-conflict-row {
-    padding-bottom: 0.1rem;
-  }
   :global(.group-duplicate-indicator) {
     color: var(--yellow);
     display: inline-flex;
@@ -197,16 +196,6 @@
     color: var(--text-2);
     white-space: nowrap;
     flex-shrink: 0;
-  }
-
-  :global(.duplicate-conflict-rule-name) {
-    font-size: 0.78rem;
-    color: var(--text-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex-shrink: 1;
-    min-width: 0;
   }
 
   :global(.duplicate-conflict-count) {

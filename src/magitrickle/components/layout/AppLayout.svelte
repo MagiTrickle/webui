@@ -8,7 +8,7 @@
   import HeaderSettings from "../../../shared/components/layout/HeaderSettings.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import { navigation } from "../../data/navigation.svelte";
-  import ImportConfigDialog from "../../modules/groups/dialogs/ImportConfigDialog.svelte";
+  import ImportItems from "../../modules/groups/dialogs/ImportItems.svelte";
   import GroupsView from "../../modules/groups/GroupsView.svelte";
   import JournalView from "../../modules/journal/JournalView.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
@@ -277,7 +277,7 @@
   </Tabs.Root>
 </main>
 
-<ImportConfigDialog
+<ImportItems
   open={importConfigModal.open}
   groups={importedGroups}
   subscriptions={importedSubscriptions}

@@ -9,11 +9,13 @@
     value?: string;
     disabled?: boolean;
     class?: string;
+    id?: string;
   };
   let {
     value = $bindable<string | undefined>(),
     disabled = false,
     class: className,
+    id,
   }: Props = $props();
 
   const options = $derived([
@@ -29,6 +31,7 @@
 </script>
 
 <Select
+  {id}
   {options}
   selected={value ? `interface/${value}` : "system"}
   onValueChange={(selected) => {

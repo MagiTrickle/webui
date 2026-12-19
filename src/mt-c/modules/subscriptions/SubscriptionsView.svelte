@@ -6,14 +6,15 @@
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import VirtualList from "../../components/ui/VirtualList.svelte";
   import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
+  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
   import SubscriptionSearch from "./components/SubscriptionSearch.svelte";
-  import AddSubscriptionDialog from "./dialogs/AddSubscriptionDialog.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
     SubscriptionsStore,
@@ -22,6 +23,7 @@
   } from "./subscriptions.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
+  import { fetcher } from "../../../shared/utils/fetcher";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     focusSaveValidationField,
@@ -33,15 +35,6 @@
     navigation?: Snippet;
     active?: boolean;
     onRenderComplete?: () => void;
-  };
-
-  type AddSubscriptionEvent = {
-    url: string;
-    name: string;
-    interface: string;
-    profile?: string;
-    fetchInterface?: string;
-    interval: number;
   };
 
   let { active = true, onRenderComplete, navigation }: Props = $props();
@@ -137,9 +130,12 @@
 
   let addSubscriptionModal = $state(false);
 
-  async function handleAdd(event: CustomEvent<AddSubscriptionEvent>) {
-    await store.addSubscription(event.detail);
-    await list?.scrollToIndex(0, "start");
+  function loadPreview(url: string, signal: AbortSignal, fetchInterface: string) {
+    const query = new URLSearchParams({ url, summary: "true", fetchInterface });
+    return fetcher.get<{ count: number; types: Record<string, number> }>(
+      "/subscriptions/rules?" + query,
+      { signal, silent: true },
+    );
   }
 
   onMount(() => {
@@ -275,8 +271,15 @@
 <AddSubscriptionDialog
   open={addSubscriptionModal}
   existingUrls={store.data.map((subscription) => subscription.url)}
-  on:close={() => (addSubscriptionModal = false)}
-  on:add={handleAdd}
+  onclose={() => (addSubscriptionModal = false)}
+  {FetchInterfaceSelect}
+  {loadPreview}
+  {RouteSelect}
+  routeLabel={t("Route")}
+  onadd={async (fields) => {
+    await store.addSubscription(fields);
+    await list?.scrollToIndex(0, "start");
+  }}
 />
 
 {#if selection.items.length}

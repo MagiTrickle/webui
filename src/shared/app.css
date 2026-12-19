@@ -185,3 +185,21 @@ body.has-overlay-scrollbar::-webkit-scrollbar {
     border: 1px solid ButtonText;
   }
 }
+
+[data-collapsible-trigger] {
+  color: var(--text-2);
+  background-color: transparent;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--bg-dark);
+    color: var(--text);
+    border: 1px solid var(--bg-light-extra);
+  }
+}

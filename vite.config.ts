@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, normalizePath, type Plugin } from "vite";
@@ -8,6 +8,13 @@ import { buildTarget } from "./tools/target";
 
 const { target, product, keenetic } = buildTarget();
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+// A stable, unique scope per component keeps repeated selectors short in router packages.
+const scopes = new Map(
+  readdirSync(root("src"), { recursive: true })
+    .filter((file) => file.endsWith(".svelte"))
+    .sort()
+    .map((file, i) => [normalizePath("src/" + file), "s" + i.toString(36)]),
+);
 const isGo = product === "magitrickle";
 const publicDir = `static/${product}`;
 const manifest = JSON.parse(readFileSync(root(`${publicDir}/manifest.json`), "utf8"));
@@ -73,7 +80,10 @@ export default defineConfig(({ command }) => ({
     svelte({
       compilerOptions:
         command === "build"
-          ? { cssHash: ({ hash, filename, css }) => `s-${hash(filename ?? css)}` }
+          ? {
+              cssHash: ({ hash, filename, css }) =>
+                (filename && scopes.get(filename)) || `s-${hash(filename ?? css)}`,
+            }
           : {},
       onwarn(warning, defaultHandler) {
         if (warning.code === "a11y_interactive_supports_focus") return;

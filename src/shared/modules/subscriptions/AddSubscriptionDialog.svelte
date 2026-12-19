@@ -1,19 +1,11 @@
-<script lang="ts">
-  import { createEventDispatcher } from "svelte";
+<script lang="ts" generics="Preview extends { count: number; types: Record<string, number> }">
+  import { onDestroy, type Component } from "svelte";
 
-  import Button from "../../../../shared/components/ui/Button.svelte";
-  import GenericDialog from "../../../../shared/components/ui/GenericDialog.svelte";
-  import Select from "../../../../shared/components/ui/Select.svelte";
-  import { interfaces } from "../../../../shared/data/interfaces.svelte";
-  import { t } from "../../../../shared/data/locale.svelte";
-  import { handleIntervalChange, intervals } from "../components/SubscriptionPanel.svelte";
-  import {
-    fetchInterfaceOptions,
-    fromFetchSelect,
-    normalizeSubscriptionUrl,
-    toFetchSelect,
-    validateSubscriptionUrl,
-  } from "../subscriptions.svelte";
+  import Button from "../../components/ui/Button.svelte";
+  import GenericDialog from "../../components/ui/GenericDialog.svelte";
+  import { interfaces } from "../../data/interfaces.svelte";
+  import { t } from "../../data/locale.svelte";
+  import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
   import {
     CloudSync,
@@ -23,141 +15,138 @@
     Network,
     Refresh,
     Type,
-  } from "../../../../shared/components/ui/icons";
-  import { fetcher } from "../../../../shared/utils/fetcher";
-  import type { SubscriptionRule } from "../../../types";
+  } from "../../components/ui/icons";
+  import { normalizeSubscriptionUrl, validateSubscriptionUrl } from "./urls";
 
-  type DialogProps = {
+  type Route = { interface: string };
+  type Props = {
     open: boolean;
-    existingUrls?: string[];
+    existingUrls: string[];
+    intervalOptions?: Interval[];
+    validateUrl?: (url: string) => boolean;
+    validateName?: (name: string) => boolean;
+    FetchInterfaceSelect: Component<{
+      value?: string;
+      disabled?: boolean;
+      class?: string;
+      id?: string;
+    }>;
+    RouteSelect?: Component<{
+      interface?: string;
+      id?: string;
+      class?: string;
+      ariaLabel?: string;
+      onChange: (choice: Route) => void;
+    }>;
+    routeLabel?: string;
+    loadPreview: (url: string, signal: AbortSignal, fetchInterface: string) => Promise<Preview>;
+    onadd: (
+      fields: Route & { url: string; name: string; fetchInterface: string; interval: number },
+      preview: Preview,
+    ) => void;
+    onclose: () => void;
   };
+  let {
+    open,
+    existingUrls,
+    intervalOptions,
+    validateUrl = validateSubscriptionUrl,
+    validateName,
+    FetchInterfaceSelect,
+    RouteSelect,
+    routeLabel,
+    loadPreview,
+    onadd,
+    onclose,
+  }: Props = $props();
 
-  let { open, existingUrls = [] }: DialogProps = $props();
-
-  const dispatch = createEventDispatcher();
-
-  let step = $state(1);
   let url = $state("");
   let name = $state("");
-  let selectedInterface = $state("");
+  let route = $state.raw<Route>({ interface: "" });
   let fetchInterface = $state("");
   let selectedInterval = $state(86400);
-  let rules = $state<SubscriptionRule[]>([]);
-  let isLoading = $state(false);
-  let error = $state<string | null>(null);
+  let preview = $state.raw<Preview>();
+  let pending = $state.raw<AbortController>();
   let fetchError = $state(false);
   let urlTouched = $state(false);
-
-  let typeBreakdown = $derived.by(() => {
-    const counts: Record<string, number> = {};
-    rules.forEach((r) => {
-      counts[r.type] = (counts[r.type] || 0) + 1;
-    });
-    return Object.entries(counts)
-      .filter(([_, count]) => count > 0)
-      .map(([type, count]) => `${count} ${t(type)}`)
-      .join(", ");
-  });
-
-  function reset() {
-    step = 1;
-    url = "";
-    name = "";
-    selectedInterface = interfaces.list[0]?.id || "";
-    fetchInterface = "";
-    selectedInterval = 86400;
-    rules = [];
-    isLoading = false;
-    error = null;
-    fetchError = false;
-    urlTouched = false;
-  }
-
-  function handleClose() {
-    reset();
-    dispatch("close");
-  }
-
-  let normalizedUrl = $derived(normalizeSubscriptionUrl(url));
-  let existingNormalizedUrls = $derived(existingUrls.map(normalizeSubscriptionUrl));
-  let isDuplicate = $derived(existingNormalizedUrls.includes(normalizedUrl));
-  let isValidUrl = $derived(validateSubscriptionUrl(url) && !isDuplicate);
-
-  let displayedError = $derived(
-    isDuplicate ? t("Subscription already exists") : error || t("Request failed"),
+  const isLoading = $derived(!!pending);
+  const normalizedUrl = $derived(normalizeSubscriptionUrl(url));
+  const existing = $derived(new Set(existingUrls.map(normalizeSubscriptionUrl)));
+  const isDuplicate = $derived(existing.has(normalizedUrl));
+  const isValidUrl = $derived(validateUrl(url) && !isDuplicate);
+  const invalid = $derived((urlTouched || isDuplicate) && url !== "" && !isValidUrl);
+  const canAdd = $derived(
+    !!preview?.count && !isDuplicate && (!validateName || validateName(name)),
   );
-  let isErrorVisible = $derived(isDuplicate || fetchError);
-  async function handleNext() {
-    urlTouched = true;
-    if (!normalizedUrl || !isValidUrl) {
-      error = t("Invalid URL");
-      fetchError = true;
-      setTimeout(() => {
-        fetchError = false;
-      }, 3000);
-      return;
-    }
+  const typeBreakdown = $derived(
+    Object.entries(preview?.types ?? {})
+      .filter(([, count]) => count > 0)
+      .map(([type, count]) => String(count) + " " + t(type))
+      .join(", "),
+  );
 
-    isLoading = true;
-    error = null;
+  onDestroy(() => pending?.abort());
+
+  function cancelPreview() {
+    pending?.abort();
+    pending = undefined;
+    preview = undefined;
     fetchError = false;
+  }
+
+  function close() {
+    cancelPreview();
+    url = name = fetchInterface = "";
+    selectedInterval = 86400;
+    urlTouched = false;
+    onclose();
+  }
+
+  async function next() {
+    urlTouched = true;
+    if (!isValidUrl || pending) return;
+    fetchError = false;
+    url = normalizedUrl;
+    const request = new AbortController();
+    pending = request;
     try {
-      url = normalizedUrl;
-      const query = new URLSearchParams({ url: normalizedUrl });
-      if (fetchInterface) query.set("fetchInterface", fetchInterface);
-      const res = await fetcher.get<{ rules: SubscriptionRule[] }>(`/subscriptions/rules?${query}`);
-      rules = res.rules;
-      step = 2;
-      if (!selectedInterface) {
-        selectedInterface = interfaces.list[0]?.id || "";
-      }
-    } catch (e) {
-      console.error(e);
-      error = t("Failed to fetch rules");
-      fetchError = true;
-      setTimeout(() => {
-        fetchError = false;
-      }, 3000);
+      const result = await loadPreview(url, request.signal, fetchInterface);
+      // An input edit or a closed dialog invalidates even an already queued response.
+      if (request.signal.aborted) return;
+      route = { interface: interfaces.list[0]?.id ?? "" };
+      preview = result;
+    } catch {
+      if (!request.signal.aborted) fetchError = true;
     } finally {
-      isLoading = false;
+      if (pending === request) pending = undefined;
     }
   }
 
-  function handleAdd() {
-    dispatch("add", {
-      url: normalizedUrl,
-      name,
-      rules,
-      interface: selectedInterface,
-      fetchInterface,
-      interval: selectedInterval,
-    });
-    handleClose();
+  function add() {
+    if (!preview || !canAdd) return;
+    onadd(
+      { url: normalizedUrl, name, ...route, fetchInterface, interval: selectedInterval },
+      preview,
+    );
+    close();
   }
 
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Enter") {
-      if (e.isComposing || e.keyCode === 229) return;
-      e.preventDefault();
-      if (step === 1) {
-        if (isValidUrl && !isLoading) handleNext();
-      } else {
-        if (rules.length > 0) {
-          handleAdd();
-        }
-      }
-    }
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (preview) add();
+    else void next();
   }
 </script>
 
 <GenericDialog
   {open}
-  title={step === 1 ? t("Add Subscription") : t("Confirm Subscription")}
-  on:close={handleClose}
+  title={!preview ? t("Add Subscription") : t("Confirm Subscription")}
+  on:close={close}
   maxWidth={400}
 >
   <div slot="body" class="subscription-dialog-content">
-    {#if step === 1}
+    {#if !preview}
       <div class="field">
         <label for="sub-url">{t("URL")}</label>
         <div class="subscription-input-wrapper">
@@ -172,16 +161,13 @@
             enterkeyhint="next"
             bind:value={url}
             placeholder="https://example.com/list.txt"
-            class:invalid={(urlTouched || isDuplicate) && url !== "" && !isValidUrl}
-            aria-invalid={(urlTouched || isDuplicate) && url !== "" && !isValidUrl}
+            class:invalid
+            aria-invalid={invalid}
             onkeydown={handleKeydown}
             onblur={() => {
               if (url !== "") urlTouched = true;
             }}
-            oninput={() => {
-              error = null;
-              fetchError = false;
-            }}
+            oninput={cancelPreview}
             autofocus
           />
         </div>
@@ -190,24 +176,18 @@
         <label for="sub-fetch-interface">{t("Download via")}</label>
         <div class="subscription-input-wrapper">
           <span class="icon"><CloudSync size={18} /></span>
-          <Select
+          <FetchInterfaceSelect
             id="sub-fetch-interface"
-            options={fetchInterfaceOptions()}
-            selected={toFetchSelect(fetchInterface)}
-            onValueChange={(value) => {
-              fetchInterface = fromFetchSelect(value);
-              error = null;
-              fetchError = false;
-            }}
-            ariaLabel={t("Download via")}
             class="interface-select"
+            disabled={isLoading}
+            bind:value={fetchInterface}
           />
         </div>
       </div>
     {:else}
       <div class="subscription-preview">
         <div class="rules-count-row">
-          <span class="total">{t("Found rules")}: {rules.length}</span>
+          <span class="total">{t("Found rules")}: {preview.count}</span>
           {#if typeBreakdown}
             <span class="breakdown">({typeBreakdown})</span>
           {/if}
@@ -234,55 +214,47 @@
             <label for="sub-interval">{t("Update every")}</label>
             <div class="subscription-input-wrapper">
               <span class="icon"><Refresh size={18} /></span>
-              <Select
+              <IntervalSelect
                 id="sub-interval"
-                options={intervals.map((item) => ({
-                  value: String(item.value),
-                  label: t(item.labelKey),
-                }))}
-                selected={String(selectedInterval)}
-                onValueChange={(value) =>
-                  handleIntervalChange(value, (next) => {
-                    selectedInterval = next;
-                  })}
-                ariaLabel={t("Update every")}
                 class="interval-select"
+                options={intervalOptions}
+                bind:value={selectedInterval}
               />
             </div>
           </div>
 
-          <div class="field">
-            <label for="sub-interface">{t("Interface")}</label>
-            <div class="subscription-input-wrapper">
-              <span class="icon"><Network size={18} /></span>
-              <Select
-                id="sub-interface"
-                options={interfaces.list.map((item) => ({
-                  value: item.id,
-                  label: item.id,
-                  description: item.name,
-                }))}
-                bind:selected={selectedInterface}
-                ariaLabel={t("Interface")}
-                class="interface-select"
-              />
+          {#if RouteSelect}
+            <div class="field">
+              <label for="sub-interface">{routeLabel}</label>
+              <div class="subscription-input-wrapper">
+                <span class="icon"><Network size={18} /></span>
+                <RouteSelect
+                  {...route}
+                  id="sub-interface"
+                  ariaLabel={routeLabel}
+                  class="interface-select"
+                  onChange={(choice) => (route = choice)}
+                />
+              </div>
             </div>
-          </div>
+          {/if}
         </div>
       </div>
     {/if}
   </div>
 
   <div slot="actions" class="subscription-dialog-actions">
-    <div class="helper-text" class:visible={isErrorVisible}>
-      <Info size={16} /><span> {displayedError}</span>
+    <div class="helper-text" class:visible={isDuplicate || fetchError}>
+      <Info size={16} /><span>
+        {t(isDuplicate ? "Subscription already exists" : "Failed to fetch rules")}</span
+      >
     </div>
     <div class="button-container">
-      {#if step === 1}
+      {#if !preview}
         <Button
           type="button"
           class={fetchError ? "fail" : ""}
-          onclick={handleNext}
+          onclick={next}
           disabled={!isValidUrl || isLoading}
           style="width: 100%"
         >
@@ -294,7 +266,7 @@
           </div>
         </Button>
       {:else}
-        <Button type="button" onclick={handleAdd} disabled={rules.length === 0} style="width: 100%">
+        <Button type="button" onclick={add} disabled={!canAdd} style="width: 100%">
           {t("Add")}</Button
         >
       {/if}

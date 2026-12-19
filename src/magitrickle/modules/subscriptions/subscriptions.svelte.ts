@@ -1,6 +1,5 @@
 import { tick, untrack } from "svelte";
 
-import { interfaces } from "../../../shared/data/interfaces.svelte";
 import { t } from "../../../shared/data/locale.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
 
@@ -22,21 +21,6 @@ export const SUBSCRIPTIONS_STORE_CONTEXT = Symbol("subscriptions-store");
 const SEARCH_DEBOUNCE_MS = 150 as const;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-// "/" cannot appear in a Linux interface name, so this never collides with a real one.
-const DIRECT_FETCH = "/direct";
-
-export function fetchInterfaceOptions() {
-  return [
-    { value: DIRECT_FETCH, label: t("Direct") },
-    ...interfaces.list
-      .filter((item) => item.id !== "blackhole")
-      .map((item) => ({ value: item.id, label: item.id, description: item.name })),
-  ];
-}
-
-export const toFetchSelect = (fetchInterface: string | undefined) => fetchInterface || DIRECT_FETCH;
-export const fromFetchSelect = (value: string) => (value === DIRECT_FETCH ? "" : value);
 
 export type VisibleSubscription = {
   group_index: number;
