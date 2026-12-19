@@ -24,7 +24,7 @@ jobs:
       - run: bun run test:unit
 
   build:
-    name: Build and inspect archives
+    name: Build WebUI
     runs-on: ubuntu-24.04
     env:
       WEBUI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-rc.0' }}
@@ -32,8 +32,12 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: bun run build:all
-      - run: python3 tools/bundles.py package dist --version "$WEBUI_VERSION"
-      - run: python3 -m unittest discover -s tools -v
+      - name: Package WebUI
+        run: |
+          mkdir -p artifacts
+          for target in mt-c mt-c-keenetic magitrickle; do
+            tar -czf "artifacts/webui-$target.tar.gz" -C "dist/$target" .
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: webui
@@ -67,14 +71,11 @@ jobs:
         with:
           name: webui
           path: artifacts
-      - name: Install the same archive used for router packages
+      - name: Prepare preview
         run: |
-          product="${WEBUI_TARGET%-keenetic}"
-          version=$(jq -r .version "artifacts/$product.lock")
-          mkdir -p "artifacts/$version"
-          mv "artifacts/webui-$WEBUI_TARGET.tar.gz" "artifacts/$version/"
-          python3 tools/install.py --offline --lock "artifacts/$product.lock" --target "$WEBUI_TARGET" \
-            --cache artifacts --out "$PW_PREVIEW_DIR" --package-version "$PW_PACKAGE_VERSION"
+          make -f integrations/webui.mk build_frontend WEBUI_OFFLINE=1 \
+            WEBUI_ARCHIVE="artifacts/webui-$WEBUI_TARGET.tar.gz" \
+            FRONTEND_OUT_DIR="$PW_PREVIEW_DIR" PKG_VERSION_DISPLAY="$PW_PACKAGE_VERSION"
       - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e ${{ matrix.match }} --shard=${{ matrix.shard }} --workers=2
 

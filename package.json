@@ -8,14 +8,13 @@
   "scripts": {
     "build": "vite build",
     "build:all": "bun run tools/build-all.ts",
-    "verify": "python3 tools/bundles.py verify dist",
-    "dev:magitrickle": "bun ./dev/magitrickle.ts",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.tools.json",
     "format:check": "prettier --check \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",
     "format": "prettier --write \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",
     "dev:frontend": "vite --host",
-    "dev:backend": "bun ./dev/backend-mock.ts",
+    "dev:backend:mtc": "bun ./dev/backend-mock.ts",
+    "dev:backend:mt": "bun ./dev/magitrickle.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:unit": "bun test --parallel ./tests/unit"

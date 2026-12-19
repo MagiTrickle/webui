@@ -18,8 +18,8 @@ dist-ssr
 
 dev/groups*.json
 artifacts/
+.build/
 playwright-report/
 test-results/
-__pycache__/
 
 .preview/
