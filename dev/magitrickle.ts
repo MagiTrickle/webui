@@ -180,7 +180,7 @@ for (let i = 0; i < 60; i++) addJournalEntry();
   setTimeout(tick, Math.round(Math.random() * 1500));
 })();
 
-const PORT = 6969;
+const PORT = Number(Bun.env.MOCK_PORT ?? 6969);
 const STATIC_TOKEN = "magitrickle_mock_token_2026";
 const AUTH_ENABLED = true;
 
@@ -347,4 +347,10 @@ app.get(`${API_BASE}/logs`, async (c) => {
 
 app.get("*", serveStatic({ root: "./dist/magitrickle" }));
 
-Bun.serve({ port: PORT, hostname: "127.0.0.1", fetch: app.fetch });
+export const server = Bun.serve({
+  port: PORT,
+  hostname: "127.0.0.1",
+  fetch: app.fetch,
+  idleTimeout: 0,
+});
+console.log(`running mock server on port ${server.port}...`);

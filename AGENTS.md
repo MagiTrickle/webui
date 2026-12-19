@@ -301,7 +301,7 @@ proxy. Пакетная вставка сохраняет исходный ма�
 Форматируй изменённые файлы; `bun run format` переписывает многое и не нужен
 автоматически для небольшой задачи.
 
-Команды из `src/frontend/` выбираются по области изменения:
+Из корня репозитория:
 
 ```sh
 bun install --frozen-lockfile
@@ -309,18 +309,16 @@ bun run check
 bun run build
 bun run format:check
 bun run test:unit
-bun run test:e2e profiles.spec.ts
+bun run test:e2e:mtc profiles.spec.ts
 ```
 
-Без фильтра E2E запускает всю suite. Браузер: `bun x --bun --no-install playwright install chromium`.
+По умолчанию сборка и E2E выбирают MagiTrickle. Браузер: `bun x --bun --no-install playwright install chromium`.
 `format:check` охватывает `src`, `tests`, `dev`; корневые файлы проверяй отдельно,
 например `bun x --bun --no-install prettier --check AGENTS.md`. Наличие CI-gate проверяй в workflow.
 
-E2E, требующие сборки `entware_kn`, помечай тегом `@entware_kn` в параметрах
-`test` или `test.describe`. CI выбирает их автоматически через `--grep @entware_kn`
-с `WEBUI_TARGET=mt-c-keenetic`; обычный запуск CI исключает этот тег через `--grep-invert`.
-Не добавляй списки файлов Keenetic-тестов в workflow. Для локального запуска:
-`WEBUI_TARGET=mt-c-keenetic bun run test:e2e --grep @entware_kn`.
+Сценарии Keenetic помечай тегом `@entware_kn` в параметрах `test` или `test.describe`.
+`bun run test:e2e:mtc:kn` выбирает их, `bun run test:e2e:mtc` исключает.
+Локально и в CI фильтры задаёт `playwright.config.ts`.
 
 Для ручной разработки смотри `README.md` и `dev/`; пользовательскую конфигурацию
 не коммить как fixture.

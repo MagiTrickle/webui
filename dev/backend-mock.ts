@@ -504,5 +504,10 @@ registerMockLogRoutes(app, {
 
 app.get("*", serveStatic({ root: "./dist/mt-c" }));
 
-const server = Bun.serve({ port: PORT, fetch: app.fetch, idleTimeout: 0 });
+export const server = Bun.serve({
+  port: PORT,
+  hostname: "127.0.0.1",
+  fetch: app.fetch,
+  idleTimeout: 0,
+});
 console.log(`running mock server on port ${server.port}...`);
