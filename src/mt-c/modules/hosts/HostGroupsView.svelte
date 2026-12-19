@@ -8,7 +8,6 @@
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import GroupPanel from "../groups/components/GroupPanel.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupDropSlotData } from "../groups/groups.svelte";
@@ -158,8 +157,8 @@
 
 <div bind:this={root}>
   <PageControls
+    navigation={active ? navigation : undefined}
     {active}
-    controlsClass="collection-controls"
     addLabel={t("Add Group")}
     canAdd={store.dataLoaded && !store.fetchError && !store.saving && !transfer.busy()}
     onAdd={() => void store.addGroup()}
@@ -177,16 +176,12 @@
     importLabel={t("Import Config")}
     onImport={(event) => void transfer.importConfig(event)}
   >
-    {#snippet search()}
-      <CollectionNavigation navigation={active ? navigation : undefined}>
-        {#snippet search()}<SearchField
-            expandable
-            class="group-controls-search"
-            bind:value={store.search.value}
-            label={t("Search groups and rules...")}
-          />{/snippet}
-      </CollectionNavigation>
-    {/snippet}
+    <SearchField
+      expandable
+      class="group-controls-search"
+      bind:value={store.search.value}
+      label={t("Search groups and rules...")}
+    />
   </PageControls>
 
   {#if store.fetchError}

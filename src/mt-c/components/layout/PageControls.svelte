@@ -20,7 +20,8 @@
   import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
 
   type Props = {
-    search?: Snippet;
+    navigation?: Snippet;
+    children: Snippet;
     contextAction?: ContextAction;
     addLabel?: string;
     canSave: boolean;
@@ -45,7 +46,8 @@
   };
 
   let {
-    search,
+    navigation,
+    children,
     contextAction,
     addLabel,
     actionsClass = "",
@@ -122,20 +124,11 @@
   });
 
   let importInputRef = $state<HTMLInputElement>();
-  // Reserve enough mobile search space for the widest state of the actions.
-  let actionsCount = $derived(2 + (onImport ? 1 : 0) + (onExport ? 1 : 0));
-  let actionsReserve = $derived(`${actionsCount * 48 + Math.max(0, actionsCount - 1) * 8 + 4}px`);
 </script>
 
-<div
-  class={`page-controls ${controlsClass}${search ? "" : " no-search"}`}
-  style:--actions-reserve-size={actionsReserve}
->
-  {#if search}
-    <div class="page-controls-search">
-      {@render search()}
-    </div>
-  {/if}
+<div class={`page-controls ${controlsClass}`}>
+  <div class="page-controls-tabs">{@render navigation?.()}</div>
+  <div class="page-controls-content">{@render children()}</div>
 
   <div class={`page-controls-actions ${actionsClass}`}>
     <Tooltip value={saveBlocked ? blockedLabel : saveLabel}>
@@ -205,14 +198,13 @@
 
 <style>
   .page-controls {
-    --pad-y: 0.3rem;
-    --row-h: 48px;
-    display: flex;
+    /* Match the expanded search icon, padding and border on every tab. */
+    --row-h: calc(1.5rem + 1.2rem + 2px);
+    --pad-y: 0.4rem;
+    display: grid;
+    grid-template-columns: auto minmax(2rem, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    min-height: var(--row-h);
-    flex-wrap: nowrap;
-    gap: 0.75rem;
+    column-gap: var(--space-3);
     padding: var(--pad-y) 0;
     margin-bottom: 1rem;
     position: sticky;
@@ -224,16 +216,7 @@
     );
   }
 
-  .page-controls:global(.collection-controls) {
-    --pad-y: 0.4rem;
-    min-height: 0;
-  }
-
-  .page-controls.no-search {
-    justify-content: flex-end;
-  }
-
-  .page-controls-search {
+  .page-controls-content {
     --search-width: min(700px, 50vw);
     min-width: 0;
   }
@@ -241,7 +224,8 @@
   .page-controls-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    min-height: var(--row-h);
+    gap: var(--space-2);
   }
 
   .page-controls-actions :global(button[data-save-blocked]) {
@@ -256,14 +240,14 @@
 
   .context-add {
     width: 0;
-    margin-left: -0.5rem;
+    margin-left: calc(-1 * var(--space-2));
     overflow: clip;
     transition:
       width 220ms cubic-bezier(0.2, 0, 0.2, 1),
       margin-left 220ms cubic-bezier(0.2, 0, 0.2, 1);
   }
   .context-add.present {
-    width: calc(22px + 1.2rem + 2px);
+    width: var(--control-height);
     margin-left: 0;
   }
   .context-add-motion {
@@ -305,62 +289,42 @@
       transform: none;
     }
     .page-controls,
-    .page-controls-search,
     .page-controls-actions {
       transition: none !important;
     }
   }
 
+  @media (max-width: 700px) {
+    .page-controls {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .page-controls-tabs {
+      grid-column: 1 / -1;
+      min-height: 3rem;
+    }
+  }
+
   @media (max-width: 570px) {
     .page-controls {
-      display: block;
+      --row-h: var(--control-height);
+      --search-offset: calc(var(--row-h) + 10px);
       transition: padding-bottom 220ms cubic-bezier(0.2, 0, 0.2, 1);
-      --row-h: calc(22px + 1.2rem + 2px);
-      --gap: 10px;
-      --actions-top: var(--pad-y);
-      --actions-reserve: var(--actions-reserve-size);
     }
 
-    .page-controls.no-search {
-      min-height: var(--row-h);
-    }
-
-    .page-controls-search {
-      padding-right: var(--actions-reserve);
-      transition: padding-right 220ms cubic-bezier(0.2, 0, 0.2, 1);
+    .page-controls-content {
+      grid-area: 2 / 1 / 3 / -1;
     }
 
     .page-controls-actions {
-      position: absolute;
-      right: 0;
-      top: var(--actions-top);
-      height: var(--row-h);
-      transition: top 220ms cubic-bezier(0.2, 0, 0.2, 1);
+      grid-area: 2 / 2;
+      transform: translateY(var(--actions-offset, 0px));
+      transition: transform 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }
 
     .page-controls:has(:global(.search-container:focus-within)),
     .page-controls:has(:global(.search-input:not(:placeholder-shown))) {
-      padding-bottom: calc(var(--row-h) + var(--gap) + var(--pad-y));
-      --actions-top: calc(var(--row-h) + var(--gap) + var(--pad-y));
-      --actions-reserve: 0px;
-    }
-
-    .page-controls:has(:global(.search-container:focus-within)) :global(.search-container),
-    .page-controls:has(:global(.search-input:not(:placeholder-shown))) :global(.search-container) {
-      width: 100%;
-    }
-
-    .page-controls:has(:global(.search-container:focus-within))
-      :global(.search-container .input-wrapper),
-    .page-controls:has(:global(.search-input:not(:placeholder-shown)))
-      :global(.search-container .input-wrapper) {
-      width: 100%;
-    }
-  }
-
-  @media (max-width: 700px) {
-    .page-controls {
-      margin-bottom: 1rem;
+      padding-bottom: calc(var(--search-offset) + var(--pad-y));
+      --actions-offset: var(--search-offset);
     }
   }
 </style>

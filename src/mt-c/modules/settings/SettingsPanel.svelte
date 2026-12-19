@@ -191,60 +191,58 @@
       onAdd={visibleControls?.onAdd}
       contextAction={visibleControls?.contextAction}
     >
-      {#snippet search()}
-        <div class="settings-navigation">
-          <SectionTabs
-            class="settings-tabs"
-            label={t("Settings")}
-            items={tabSections.map((section) => ({
-              value: section.element.id,
-              label: tabLabels[section.element.id],
-            }))}
-          />
-          <div class="settings-feedback-slot">
-            <Popover.Root bind:open={feedbackOpen}>
-              <Tooltip value={t("Settings need attention")}>
-                <Popover.Trigger
-                  class="settings-status"
-                  hidden={!feedbackSections.length}
-                  aria-label={t("Settings need attention")}
-                  onclick={() => hide()}
-                >
-                  <TriangleAlert size={18} aria-hidden="true" />
-                </Popover.Trigger>
-              </Tooltip>
-              <Popover.Portal>
-                <Popover.Content
-                  class="settings-feedback"
-                  role="dialog"
-                  aria-label={t("Settings need attention")}
-                  align="end"
-                  sideOffset={6}
-                  collisionPadding={12}
-                  onCloseAutoFocus={(event) => {
-                    if (!feedbackSections.length) {
-                      event.preventDefault();
-                      document
-                        .querySelector<HTMLButtonElement>('.settings-tabs [data-state="active"]')
-                        ?.focus();
-                    }
-                  }}
-                >
-                  {#each feedbackSections as section (section.element.id)}
-                    {@const feedback = section.controls().toolbarFeedback}
-                    {#if feedback}
-                      <div class="settings-feedback-section">
-                        <h3>{tabLabels[section.element.id]}</h3>
-                        {@render feedback()}
-                      </div>
-                    {/if}
-                  {/each}
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
-          </div>
-        </div>
+      {#snippet navigation()}
+        <SectionTabs
+          class="settings-tabs"
+          label={t("Settings")}
+          items={tabSections.map((section) => ({
+            value: section.element.id,
+            label: tabLabels[section.element.id],
+          }))}
+        />
       {/snippet}
+      <div class="settings-feedback-slot">
+        <Popover.Root bind:open={feedbackOpen}>
+          <Tooltip value={t("Settings need attention")}>
+            <Popover.Trigger
+              class="settings-status"
+              hidden={!feedbackSections.length}
+              aria-label={t("Settings need attention")}
+              onclick={() => hide()}
+            >
+              <TriangleAlert size={18} aria-hidden="true" />
+            </Popover.Trigger>
+          </Tooltip>
+          <Popover.Portal>
+            <Popover.Content
+              class="settings-feedback"
+              role="dialog"
+              aria-label={t("Settings need attention")}
+              align="end"
+              sideOffset={6}
+              collisionPadding={12}
+              onCloseAutoFocus={(event) => {
+                if (!feedbackSections.length) {
+                  event.preventDefault();
+                  document
+                    .querySelector<HTMLButtonElement>('.settings-tabs [data-state="active"]')
+                    ?.focus();
+                }
+              }}
+            >
+              {#each feedbackSections as section (section.element.id)}
+                {@const feedback = section.controls().toolbarFeedback}
+                {#if feedback}
+                  <div class="settings-feedback-section">
+                    <h3>{tabLabels[section.element.id]}</h3>
+                    {@render feedback()}
+                  </div>
+                {/if}
+              {/each}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </div>
     </PageControls>
     {#each validationSections as section (section.element.id)}
       <span
@@ -270,17 +268,7 @@
 </Tabs.Root>
 
 <style>
-  .settings-navigation {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-width: 0;
-  }
-  .settings-navigation :global(.settings-tabs) {
-    min-width: 0;
-  }
   .settings-feedback-slot {
-    flex: 0 0 2rem;
     width: 2rem;
     height: 2rem;
     display: flex;
@@ -328,6 +316,7 @@
     min-width: 0;
   }
   .settings-toolbar {
+    container-type: inline-size;
     position: sticky;
     top: 0;
     z-index: 5;
@@ -337,20 +326,20 @@
     --page-controls-background: var(--bg-dark);
   }
   .settings-toolbar :global(.settings-controls) {
-    display: flex;
-    flex-wrap: wrap;
     margin-bottom: 0;
-    padding: 0.3rem 0;
   }
-  .settings-toolbar :global(.page-controls-search) {
-    padding-right: 0;
-    transition: none;
+  @container (width < 46rem) {
+    .settings-toolbar :global(.settings-tabs [data-tabs-trigger]) {
+      padding-inline: var(--space-1);
+    }
   }
-  .settings-toolbar :global(.page-controls-actions) {
-    position: static;
-    height: auto;
-    flex-shrink: 0;
-    margin-left: auto;
+  @container (width < 22rem) {
+    .settings-toolbar :global(.settings-tabs) {
+      column-gap: 0;
+    }
+    .settings-toolbar :global(.settings-tabs [data-tabs-trigger]) {
+      font-size: var(--text-caption);
+    }
   }
   :global(.settings-content[data-state="inactive"]) {
     display: none;
@@ -369,10 +358,5 @@
     overflow: hidden;
     clip-path: inset(50%);
     border: 0;
-  }
-  @media (max-width: 700px) {
-    .settings-toolbar :global(.page-controls-search) {
-      width: 100%;
-    }
   }
 </style>

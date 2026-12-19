@@ -9,7 +9,6 @@
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
@@ -74,11 +73,10 @@
 
 <div class="subscriptions-page">
   <PageControls
+    {navigation}
     {active}
     actionsClass="subscription-controls-actions"
-    controlsClass={navigation
-      ? "subscription-controls collection-controls"
-      : "subscription-controls"}
+    controlsClass="subscription-controls"
     addLabel={t("Add Subscription")}
     hasUnsavedChanges={store.hasUnsavedChanges}
     saveBusy={store.saving || (transfer.pending() && transfer.busy())}
@@ -96,16 +94,12 @@
     saveButtonId="save-subscriptions"
     saveLabel={t("Save Changes")}
   >
-    {#snippet search()}
-      <CollectionNavigation {navigation}>
-        {#snippet search()}<SearchField
-            expandable
-            class="subscription-controls-search"
-            bind:value={store.search.value}
-            label={t("Search subscriptions and rules...")}
-          />{/snippet}
-      </CollectionNavigation>
-    {/snippet}
+    <SearchField
+      expandable
+      class="subscription-controls-search"
+      bind:value={store.search.value}
+      label={t("Search subscriptions and rules...")}
+    />
   </PageControls>
 
   {#if store.fetchError}
