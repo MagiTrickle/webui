@@ -67,6 +67,8 @@ async function setup(page: Page, dnsUrl: string, language: "en" | "ru") {
       "/auth": { enabled: false },
       "/groups": { groups: [] },
       "/subscriptions": { subscriptions: [] },
+      "/hosts/groups": { groups: [] },
+      "/hosts/subscriptions": { subscriptions: [] },
       "/profiles": {
         profiles: Array.from({ length: 6 }, (_, i) => ({
           id: `profile${i}`,
@@ -91,6 +93,50 @@ async function setup(page: Page, dnsUrl: string, language: "en" | "ru") {
     .getByRole("tab", { name: language === "ru" ? "Настройки" : "Settings", exact: true })
     .click();
   return writes;
+}
+
+for (const language of ["ru", "en"] as const) {
+  test(
+    `Routing, Hosts and DNS keep all four action buttons aligned (${language})`,
+    { tag: process.env.VITE_ENTWARE_KN === "1" ? "@entware_kn" : [] },
+    async ({ page, dnsUrl }) => {
+      const ru = language === "ru";
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await setup(page, dnsUrl, language);
+      await page.getByRole("tab", { name: /DNS/ }).click();
+      await page.evaluate(() => document.fonts.ready);
+      const controls = page.locator(".page-controls:visible");
+      async function measure() {
+        const buttons = controls.locator(".page-controls-actions").getByRole("button");
+        await expect(buttons).toHaveCount(4);
+        const positions = [];
+        for (const width of [320, 390, 540, 570, 571, 700, 701, 1024, 1280, 1920]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          positions.push(
+            await buttons.evaluateAll((nodes) =>
+              nodes.map((node) => {
+                const { x, y, width, height } = node.getBoundingClientRect();
+                return [x, y, width, height];
+              }),
+            ),
+          );
+        }
+        return positions;
+      }
+      const expected = await measure();
+      await page.getByRole("tab", { name: ru ? "Адреса доменов" : "Domain addresses" }).click();
+      await page.getByRole("tab", { name: ru ? "Подписки" : "Subscriptions", exact: true }).click();
+      await expect(
+        page
+          .locator(".hosts-content:visible")
+          .getByText(ru ? /Добавьте новую подписку/ : /Add a new subscription/),
+      ).toBeVisible();
+      expect(await measure()).toEqual(expected);
+      await page.getByRole("tab", { name: ru ? "Маршрутизация" : "Routing", exact: true }).click();
+      expect(await measure()).toEqual(expected);
+    },
+  );
 }
 
 for (const width of [320, 390, 1280]) {
@@ -197,7 +243,10 @@ async function captureContextAction(tab: Locator) {
             if (!row || !bar) return reject(new Error("Toolbar or context action disappeared"));
             const buttons = row.querySelectorAll("button");
             frames.push({
-              positions: Array.from(buttons, (button) => button.getBoundingClientRect().x),
+              positions: [...buttons].flatMap((button) => {
+                const { x, y } = button.getBoundingClientRect();
+                return [x, y];
+              }),
               count: buttons.length,
               barWidth: parseFloat(getComputedStyle(bar).width),
               width: document.documentElement.scrollWidth,

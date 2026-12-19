@@ -8,7 +8,6 @@
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
@@ -125,9 +124,10 @@
 
 <div class="groups-page">
   <PageControls
+    {navigation}
     {active}
     actionsClass="group-controls-actions"
-    controlsClass={navigation ? "group-controls collection-controls" : "group-controls"}
+    controlsClass="group-controls"
     addLabel={t("Add Group")}
     hasUnsavedChanges={store.hasUnsavedChanges}
     saveBusy={store.saving ||
@@ -147,16 +147,12 @@
     saveButtonId="save-changes"
     saveLabel={t("Save Changes")}
   >
-    {#snippet search()}
-      <CollectionNavigation {navigation}>
-        {#snippet search()}<SearchField
-            expandable
-            class="group-controls-search"
-            bind:value={store.search.value}
-            label={t("Search groups and rules...")}
-          />{/snippet}
-      </CollectionNavigation>
-    {/snippet}
+    <SearchField
+      expandable
+      class="group-controls-search"
+      bind:value={store.search.value}
+      label={t("Search groups and rules...")}
+    />
   </PageControls>
 
   {#if store.fetchError}

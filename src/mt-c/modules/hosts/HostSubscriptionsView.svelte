@@ -8,7 +8,6 @@
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import { intervals } from "../../../shared/modules/subscriptions/IntervalSelect.svelte";
-  import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "../subscriptions/components/SubscriptionPanel.svelte";
@@ -140,8 +139,8 @@
 
 <div bind:this={root}>
   <PageControls
+    navigation={active ? navigation : undefined}
     {active}
-    controlsClass="collection-controls"
     addLabel={t("Add Subscription")}
     canAdd={store.dataLoaded &&
       !store.fetchError &&
@@ -161,16 +160,12 @@
     importLabel={t("Import Config")}
     onImport={(event) => void transfer.importConfig(event)}
   >
-    {#snippet search()}
-      <CollectionNavigation navigation={active ? navigation : undefined}>
-        {#snippet search()}<SearchField
-            expandable
-            class="subscription-controls-search"
-            bind:value={store.search.value}
-            label={t("Search subscriptions and rules...")}
-          />{/snippet}
-      </CollectionNavigation>
-    {/snippet}
+    <SearchField
+      expandable
+      class="subscription-controls-search"
+      bind:value={store.search.value}
+      label={t("Search subscriptions and rules...")}
+    />
   </PageControls>
   {#if store.fetchError || store.conflict}
     <Placeholder
@@ -190,9 +185,13 @@
   {:else if store.search.empty}
     <Placeholder variant="empty" minHeight="auto">{t("No matches found")}</Placeholder>
   {:else if store.isEmptyData}
-    <Placeholder variant="empty" minHeight="auto" subtitle={t("Add a subscription to get started")}
-      >{t("No subscriptions yet")}</Placeholder
+    <Placeholder
+      variant="empty"
+      minHeight="auto"
+      subtitle={t("Add a new subscription to get started")}
     >
+      {t("No subscriptions yet")}
+    </Placeholder>
   {/if}
   <div
     class="subscription-list"
