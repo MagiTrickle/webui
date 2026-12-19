@@ -134,6 +134,36 @@ test.describe("Subscriptions", () => {
     ]);
   });
 
+  test("mobile search edits the matched rule without changing its neighbors", async ({ page }) => {
+    const sub = makeSubscription("a1b2c3d4", "https://example.org/list");
+    sub.rules = Array.from({ length: 300 }, (_, i) => ({
+      ...sub.rules[0],
+      id: String(10000000 + i),
+      rule: "host" + i + ".example.org",
+    }));
+    const state = await setupSubscriptions(page, [sub]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".subscription-panel [data-collapsible-trigger]").click();
+    const controls = page.locator(".subscription-controls");
+    await controls.locator(".search-container").click();
+    const search = controls.locator("[data-page-search]");
+    await search.fill("host267.example.org");
+    const row = page.locator(".subscription-rule");
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute("data-index", "267");
+    await row.getByRole("switch").click();
+    await search.fill("");
+    await search.press("Escape");
+    await expect(page.locator('.subscription-rule[data-index="0"]')).toBeVisible();
+    await page.locator("#save-subscriptions").click();
+    await expect(page.getByText("Saved")).toBeVisible();
+    const saved = state.savedBody?.subscriptions[0].rules;
+    expect(saved).toHaveLength(300);
+    expect(saved?.filter((rule) => !rule.enable).map((rule) => rule.id)).toEqual([
+      sub.rules[267].id,
+    ]);
+  });
+
   test("edits an existing subscription URL and saves it", async ({ page }) => {
     const state = await setupSubscriptions(page, [
       makeSubscription("a1b2c3d4", "https://old.example/list.txt"),
