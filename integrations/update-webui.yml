@@ -1,0 +1,19 @@
+name: Update WebUI
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+
+concurrency:
+  group: update-webui
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.repository == 'MagiTrickle/mt-c' || github.repository == 'MagiTrickle/MagiTrickle'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: MagiTrickle/webui@c68b0b82873b6b745662fc6ce7a3bfe7b8ff0baa
