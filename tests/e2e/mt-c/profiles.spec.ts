@@ -120,8 +120,7 @@ async function backend(page: Page) {
 }
 
 async function openSettings(page: Page) {
-  if ((page.viewportSize()?.width ?? 1280) <= 700)
-    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  await openMobileNavigation(page);
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add profile", exact: true })).toBeEnabled();
 }

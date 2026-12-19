@@ -24,7 +24,7 @@
   }
 </script>
 
-<div class="container">
+<div class="header-settings">
   {@render children()}
 
   <div class="info">
@@ -63,27 +63,19 @@
 <InfoDialog bind:open={infoIsOpen} />
 
 <style>
-  .container {
+  .header-settings {
     display: flex;
-    flex-direction: row;
     align-items: center;
     gap: 0.8rem;
     min-width: 0;
-    flex: 1;
   }
 
   .locale,
   .logout,
   .info {
     display: flex;
-    flex-direction: row;
     align-items: center;
     flex: 0 0 auto;
-  }
-
-  .locale,
-  .logout {
-    gap: 1rem;
   }
 
   .logout :global(button),
@@ -112,12 +104,7 @@
   }
 
   @media (max-width: 700px) {
-    .locale,
-    .logout {
-      gap: 0.5rem;
-    }
-
-    .container {
+    .header-settings {
       gap: 0.5rem;
     }
   }

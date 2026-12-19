@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Profile } from "../../../src/mt-c/types";
+import { openMobileNavigation } from "./fixtures/navigation";
 
 const keenetic = process.env.VITE_ENTWARE_KN === "1";
 type Settings = { enabled: boolean; policy_id: string; mode: "include" | "exclude" };
@@ -94,8 +95,7 @@ async function backend(page: Page, enabled = false) {
 }
 async function openSettings(page: Page) {
   await page.goto("/");
-  if ((page.viewportSize()?.width ?? 1280) <= 700)
-    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  await openMobileNavigation(page);
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add profile", exact: true })).toBeVisible();
 }
