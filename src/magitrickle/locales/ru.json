@@ -5,7 +5,6 @@
   "Select items to import": "Выберите элементы для импорта",
   "Select at least one item": "Выберите хотя бы один элемент",
   "Disabled": "Выключен",
-  "Duplicate rules": "Дублирующиеся правила",
   "Collapse": "Свернуть",
   "Expand": "Развернуть",
   "Entware account credentials": "Учётные данные Entware",
@@ -71,7 +70,5 @@
   "Failed to import config": "Ошибка импорта конфига",
   "Failed to import rules": "Ошибка импорта правил",
   "Failed to load groups": "Ошибка загрузки групп",
-  "No rules found": "Правила не найдены",
-  "Show duplicate conflicts": "Показать дубликаты",
-  "Unnamed group": "Группа без имени"
+  "No rules found": "Правила не найдены"
 }

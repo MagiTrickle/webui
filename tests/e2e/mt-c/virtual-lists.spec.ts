@@ -143,8 +143,8 @@ for (const width of [1280, 390]) {
       await panel.locator("[data-collapsible-trigger]").click();
     const first = page.locator(`.rule[data-uuid="${data.rules[0].id}"]`);
     await expect(first).toBeVisible();
-    await first.locator(".name input").fill("Survives virtualization");
-    await first.locator(".name input").blur();
+    await first.locator(".pattern input").fill("survives.example");
+    await first.locator(".pattern input").blur();
     await expect(page.locator(".group .pagination")).toHaveCount(0);
     await expect.poll(() => page.locator(".rule").count()).toBeLessThan(250);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -153,10 +153,10 @@ for (const width of [1280, 390]) {
     await expect.poll(() => page.locator(".rule").count()).toBeLessThan(250);
     await expect(first).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(first.locator(".name input")).toHaveValue("Survives virtualization");
+    await expect(first.locator(".pattern input")).toHaveValue("survives.example");
     const result = await exported(page);
     expect(result.groups[0].rules).toHaveLength(100000);
-    expect(result.groups[0].rules[0].name).toBe("Survives virtualization");
+    expect(result.groups[0].rules[0].rule).toBe("survives.example");
     expect(result.groups[0].rules.at(-1)!.rule).toBe(data.rules.at(-1)!.rule);
   });
 
@@ -584,7 +584,7 @@ test("Tab advances from a retained editor to its logical next rule after scrolli
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(first.locator("button").last()).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.locator(`.rule[data-uuid="${data.rules[1].id}"] .name input`)).toBeFocused();
+  await expect(page.locator(`.rule[data-uuid="${data.rules[1].id}"] .pattern input`)).toBeFocused();
 });
 
 test("a popup remains anchored through scrolling and an unmounted hovered row leaves no tooltip", async ({

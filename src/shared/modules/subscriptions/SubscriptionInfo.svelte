@@ -15,16 +15,17 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import AlertIndicator from "../../components/ui/AlertIndicator.svelte";
   import { t } from "../../data/locale.svelte";
+  import RuleMenu from "../RuleMenu.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
   import { CloudSync, Link } from "../../components/ui/icons";
+  import type { RuleErrors } from "../rule-errors";
 
   type Props = {
     subscription: { id: string; name: string; url: string; interval?: number; lastUpdate?: number };
     urlError?: string | null;
-    hasInvalidRules: boolean;
+    errors?: RuleErrors;
     normalize: () => void;
     intervalOptions?: Interval[];
     inlineDownload?: Snippet;
@@ -33,14 +34,15 @@
   let {
     subscription,
     urlError,
-    hasInvalidRules,
+    errors,
     normalize,
     intervalOptions,
     inlineDownload,
     download,
   }: Props = $props();
+  let url = $state<HTMLInputElement>();
   const invalidReason = $derived(
-    [urlError && t(urlError), hasInvalidRules && t("Invalid rules")].filter(Boolean).join(" · "),
+    [urlError && t(urlError), errors && t("Invalid rules")].filter(Boolean).join(" · "),
   );
 
   function formatTime(timestamp: number | undefined | null) {
@@ -56,7 +58,6 @@
     placeholder={t("subscription name...")}
     class="subscription-name"
     aria-invalid={!subscription.name.trim()}
-    class:has-warning={!!invalidReason}
     bind:value={subscription.name}
   />
   <div class="subscription-url">
@@ -65,6 +66,7 @@
       <input
         id={`subscription-url-${subscription.id}`}
         type="url"
+        bind:this={url}
         class="subscription-url-input"
         class:invalid={Boolean(urlError)}
         aria-invalid={Boolean(urlError)}
@@ -91,32 +93,35 @@
     </span>
     {@render download?.()}
   </div>
+  {#if invalidReason}
+    <RuleMenu
+      title={invalidReason}
+      triggerClass="subscription-invalid-indicator"
+      {errors}
+      url={urlError ? url : undefined}
+    />
+  {/if}
 </div>
 
-{#if invalidReason}
-  <div class="subscription-invalid-indicator">
-    <AlertIndicator tooltip={invalidReason} />
-  </div>
-{/if}
-
 <style>
-  .subscription-invalid-indicator {
-    display: inline-flex;
-    align-items: center;
-    margin-right: -0.5rem;
-    flex-shrink: 0;
-  }
-
   .subscription-info {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2rem;
+    row-gap: 0.2rem;
     flex: 1;
     min-width: 0;
-    gap: 0.2rem;
     padding-left: 0.4rem;
   }
 
+  .subscription-info :global(.subscription-invalid-indicator) {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    padding-inline: 0;
+  }
+
   .subscription-url {
+    grid-column: 1;
     font-size: 0.8rem;
     color: var(--text-2);
     display: flex;
@@ -204,15 +209,14 @@
   }
 
   @media (max-width: 700px) {
-    .subscription-invalid-indicator {
-      position: absolute;
-      top: 0;
-      right: 0;
-      margin-right: 0;
+    .subscription-info :global(.subscription-invalid-indicator) {
+      grid-row: 1;
+      align-self: stretch;
+      padding: 0;
     }
 
-    .subscription-name.has-warning {
-      padding-right: 2.4rem;
+    .subscription-url {
+      grid-column: 1 / -1;
     }
   }
 </style>

@@ -4,12 +4,12 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
   import { hide } from "../../../shared/lib/tooltip/tooltip.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
   import PanelSurface from "../../components/ui/PanelSurface.svelte";
-  import SearchField from "../../components/ui/SearchField.svelte";
 
   import {
     Clear,

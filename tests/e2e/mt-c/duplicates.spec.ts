@@ -141,9 +141,10 @@ test.describe("Duplicate Indicators", () => {
 
     const conflictButtons = duplicateMenu.locator(".duplicate-conflict-button");
     await expect(conflictButtons).toHaveCount(3);
-    await expect(conflictButtons.filter({ hasText: "Second Duplicate" })).toHaveCount(1);
+    await expect(duplicateMenu).not.toContainText("Second Duplicate");
+    await expect(conflictButtons.filter({ hasText: "Second Group" })).toHaveCount(1);
 
-    await conflictButtons.filter({ hasText: "Second Duplicate" }).click();
+    await conflictButtons.filter({ hasText: "Second Group" }).click();
 
     const focusedRule = page.locator('.rule[data-group-uuid="g-second"][data-uuid="81000001"]');
     await expect(focusedRule).toBeVisible();

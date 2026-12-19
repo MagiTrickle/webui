@@ -4,30 +4,35 @@
 
   type Props = {
     trigger: Snippet;
-    [key: string]: Snippet;
+    label?: string;
+    triggerClass?: string;
+    content?: Snippet;
+    onCloseAutoFocus?: (event: Event) => void;
+    [key: `item${number}`]: Snippet;
   };
-  let { trigger, ...rest }: Props = $props();
-
-  const items = $derived(
-    Object.entries(rest)
-      .filter(([name, f]) => typeof f === "function" && name.startsWith("item"))
-      .map(([, f]) => f),
-  );
+  let { trigger, label, triggerClass, content, onCloseAutoFocus, ...rest }: Props = $props();
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger>{@render trigger()}</DropdownMenu.Trigger>
+  <DropdownMenu.Trigger aria-label={label} class={triggerClass}
+    >{@render trigger()}</DropdownMenu.Trigger
+  >
   <DropdownMenu.Content
     strategy="fixed"
+    {onCloseAutoFocus}
     alignOffset={0}
     align="end"
     collisionPadding={{ left: 10, right: 10 }}
   >
-    {#each items as item, index}
-      <DropdownMenu.Item>
-        {@render item()}
-      </DropdownMenu.Item>
-    {/each}
+    {#if content}
+      {@render content()}
+    {:else}
+      {#each Object.values(rest) as item}
+        <DropdownMenu.Item>
+          {@render item()}
+        </DropdownMenu.Item>
+      {/each}
+    {/if}
   </DropdownMenu.Content>
 </DropdownMenu.Root>
 

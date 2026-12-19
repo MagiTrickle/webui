@@ -111,5 +111,8 @@
   "Copy": "Копировать",
   "Delete": "Удалить",
   "Close": "Закрыть",
-  "Show password": "Показать пароль"
+  "Show password": "Показать пароль",
+  "Duplicate rules": "Дублирующиеся правила",
+  "Show duplicate conflicts": "Показать дубликаты",
+  "Unnamed group": "Группа без имени"
 }

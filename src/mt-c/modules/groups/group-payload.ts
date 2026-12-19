@@ -1,6 +1,7 @@
 import type { Group, Rule } from "../../types";
 
 export function isBlankGroupRule(rule: Rule) {
+  // A named legacy row must be repaired or explicitly deleted.
   return !rule.rule.trim() && !rule.name?.trim();
 }
 
@@ -32,15 +33,17 @@ export function buildGroupUpdate(group: Group, baseline: readonly Rule[] | undef
     const before = baseline[i],
       after = rules[i];
     if (
-      before.name !== after.name ||
+      (before.name ?? "") !== (after.name ?? "") ||
       before.type !== after.type ||
       before.rule !== after.rule ||
       before.enable !== after.enable
     ) {
       ruleChanges.push({
         ...after,
+        // The C API compares both strings, including for unnamed rules.
+        name: after.name ?? "",
         previous: {
-          name: before.name,
+          name: before.name ?? "",
           type: before.type,
           rule: before.rule,
           enable: before.enable,

@@ -1,39 +1,43 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { innerWidth } from "svelte/reactivity/window";
 
-  import AlertIndicator from "../../components/ui/AlertIndicator.svelte";
   import Button from "../../components/ui/Button.svelte";
   import DropdownMenu from "../../components/ui/DropdownMenu.svelte";
   import PanelToggle from "../../components/ui/PanelToggle.svelte";
   import Switch from "../../components/ui/Switch.svelte";
   import Tooltip from "../../components/ui/Tooltip.svelte";
   import { t } from "../../data/locale.svelte";
+  import RuleMenu from "../RuleMenu.svelte";
+  import SearchHighlight from "./SearchHighlight.svelte";
 
   import { Add, Copy, Delete, Dots, Grip, ImportList } from "../../components/ui/icons";
   import { createDragPreview, draggable, droppable } from "../../lib/dnd";
-  import { searchHighlights } from "./highlights";
+  import type { RuleErrors } from "../rule-errors";
+  import type { DuplicateIndex } from "./duplicates";
 
   type Props = {
     group: { id: string; name: string; color?: string; enable: boolean; rules: readonly unknown[] };
     group_index: number;
     groupScope?: string;
     ruleScope?: string;
-    open: boolean;
-    toggleOpen: () => void;
     toggleLabel: string;
     highlight?: string;
-    hasDuplicates: boolean;
-    hasInvalidRules: boolean;
+    errors?: RuleErrors;
+    store: {
+      open_state: Record<string, boolean>;
+      changeRuleIndex(from: number, index: number, to: number, target: number): void;
+      deleteGroup(index: number): void;
+      duplicates: { index: DuplicateIndex; select(groupId: string, ruleId: string): void };
+      focus: { highlighted?: string };
+    };
     selectionActive: boolean;
     selected: boolean;
     ontoggleSelection?: () => void;
-    ondropRule: (groupIndex: number, ruleIndex: number) => void;
     onadd: () => void;
     onimport: () => void;
     oncopy: () => void;
-    ondelete: () => void;
     destination?: Snippet;
-    indicator: Snippet;
     extra?: Snippet;
     children: Snippet;
   };
@@ -42,33 +46,26 @@
     group_index,
     groupScope = "group",
     ruleScope = "rule",
-    open,
-    toggleOpen,
     toggleLabel,
     highlight,
-    hasDuplicates,
-    hasInvalidRules,
+    errors,
+    store,
     selectionActive,
     selected,
     ontoggleSelection,
-    ondropRule,
     onadd,
     onimport,
     oncopy,
-    ondelete,
     destination,
-    indicator,
     extra,
     children,
   }: Props = $props();
   const contentId = $props.id();
-  let clientWidth = $state(Infinity);
-  const groupNameHighlightParts = $derived(
-    highlight ? searchHighlights(group.name, highlight) : undefined,
-  );
+  const open = $derived(!!store.open_state[group.id]);
+  const ondelete = () => store.deleteGroup(group_index);
+  const hasDuplicates = $derived(store.duplicates.index.groupIds.has(group.id));
 </script>
 
-<svelte:window bind:innerWidth={clientWidth} />
 <div
   class="group"
   role="listitem"
@@ -101,7 +98,8 @@
       data: { rule_id: "", rule_index: 0, group_id: group.id, group_index },
       scope: ruleScope,
       canDrop: (src) => src.group_id !== group.id || src.rule_index !== 0,
-      onDrop: (source) => ondropRule(source.group_index, source.rule_index),
+      onDrop: (source) =>
+        store.changeRuleIndex(source.group_index, source.rule_index, group_index, 0),
     }}
   >
     <div class="group-left">
@@ -132,32 +130,22 @@
             placeholder={t("group name...")}
             class="group-name"
             aria-invalid={!group.name.trim()}
-            class:search-text-hidden={!!groupNameHighlightParts}
-            class:has-warning={hasDuplicates || hasInvalidRules}
             bind:value={group.name}
           />
-          {#if groupNameHighlightParts}
-            <div
-              class="search-highlight-overlay group-name-search-overlay"
-              class:has-warning={hasDuplicates || hasInvalidRules}
-              aria-hidden="true"
-            >
-              {#each groupNameHighlightParts as part}
-                {#if part.matched}
-                  <mark>{part.text}</mark>
-                {:else}
-                  {part.text}
-                {/if}
-              {/each}
-            </div>
-          {/if}
+          {#if highlight}<SearchHighlight value={group.name} query={highlight} heading />{/if}
         </div>
-        {#if hasInvalidRules}
-          <div class="group-invalid-indicator">
-            <AlertIndicator tooltip={t("Invalid rules")} />
-          </div>
+        {#if errors}
+          <RuleMenu title={t("Invalid rules")} triggerClass="group-invalid-indicator" {errors} />
         {:else if hasDuplicates}
-          {@render indicator()}
+          <RuleMenu
+            title={t("Duplicate rules")}
+            triggerClass="group-duplicate-indicator"
+            duplicates={{
+              items: () => store.duplicates.index.forGroup(group.id),
+              highlighted: (id) => store.focus.highlighted === id,
+              select: (groupId, ruleId) => store.duplicates.select(groupId, ruleId),
+            }}
+          />
         {/if}
       </div>
     </div>
@@ -169,7 +157,7 @@
         bind:checked={group.enable}
       />
 
-      {#if clientWidth > 668}
+      {#if (innerWidth.current ?? Infinity) > 668}
         <Tooltip value={t("Delete Group")}>
           <Button small onclick={ondelete}>
             <Delete size={20} />
@@ -222,11 +210,16 @@
         </DropdownMenu>
       {/if}
 
-      <PanelToggle {open} label={toggleLabel} controls={contentId} onclick={toggleOpen} />
+      <PanelToggle
+        {open}
+        label={toggleLabel}
+        controls={contentId}
+        onclick={() => (store.open_state[group.id] = !open)}
+      />
     </div>
     {@render extra?.()}
   </div>
-  <div id={contentId} hidden={!open}>
+  <div id={contentId} class="rule-table" class:large={group.rules.length >= 10000} hidden={!open}>
     {#if open}{@render children()}{/if}
   </div>
 </div>
@@ -321,10 +314,6 @@
       box-sizing: border-box;
     }
 
-    &.has-warning {
-      padding-right: 2.2rem;
-    }
-
     &:focus-visible {
       outline: none;
       border-bottom: 1px solid var(--accent);
@@ -332,84 +321,25 @@
   }
 
   .group-name-wrap {
-    display: flex;
-    position: relative;
-    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.2rem;
     margin-left: 0.4rem;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1;
   }
 
-  .group-name-wrap :global([data-dropdown-menu-trigger]),
-  .group-name-wrap .group-invalid-indicator {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    z-index: 2;
+  .group-name-wrap :global([data-dropdown-menu-trigger]) {
+    padding-block: 0;
   }
 
   .group-name-field {
     position: relative;
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .search-highlight-overlay {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    pointer-events: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: pre;
-    color: var(--text);
-    padding: 0;
-    margin: 0;
-    box-sizing: border-box;
-  }
-
-  .search-highlight-overlay.has-warning {
-    padding-right: 2.2rem;
-  }
-
-  .group-name-search-overlay {
-    transform: translateY(0.1rem);
-    font: 600 1.3rem var(--font);
-  }
-
-  .search-highlight-overlay mark {
-    background: color-mix(in oklab, var(--yellow) 34%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 62%, transparent),
-      0 1px 0 color-mix(in oklab, var(--yellow) 30%, transparent);
-    color: inherit;
-    border-radius: 0.22rem;
-  }
-
-  .group-name.search-text-hidden {
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-    caret-color: var(--text);
-  }
-
-  .group-name.search-text-hidden:focus,
-  .group-name.search-text-hidden:focus-visible {
-    color: var(--text);
-    -webkit-text-fill-color: var(--text);
-  }
-
-  .group-name:focus + .search-highlight-overlay,
-  .group-name:focus-visible + .search-highlight-overlay {
-    display: none;
   }
 
   .group-actions {
     & {
       display: flex;
+      min-height: 2.25rem;
       align-items: center;
       justify-content: center;
       gap: 0.2rem;

@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";
 
@@ -264,10 +264,12 @@ describe("GroupsStore mutations and validation", () => {
   });
 
   it("sortGroupRules and restoreGroupRulesOrder update order with return flags", () => {
-    const store = createStore([makeGroup("g1", [makeRule("r1", "beta"), makeRule("r2", "alpha")])]);
+    const store = createStore([
+      makeGroup("g1", [makeRule("r1", "a", "beta.example"), makeRule("r2", "z", "alpha.example")]),
+    ]);
     const initial = ruleIds(store, 0);
 
-    const sorted = store.sortGroupRules(0, "name", "asc");
+    const sorted = store.sortGroupRules(0, "pattern", "asc");
     assert.strictEqual(sorted, true);
     assert.deepStrictEqual(ruleIds(store, 0), ["r2", "r1"]);
 
@@ -292,7 +294,7 @@ describe("GroupsStore mutations and validation", () => {
     assert.strictEqual(store.open_state.g2, true);
 
     store.dataLoaded = true;
-    store.getPanelState("g1").sortField = "name";
+    store.getPanelState("g1").sortField = "pattern";
     await store.overwriteGroups([makeGroup("new1")]);
     assert.deepStrictEqual(groupIds(store), ["new1"]);
     assert.strictEqual("g1" in store.open_state, false);
@@ -372,27 +374,28 @@ describe("GroupsStore mutations and validation", () => {
     assert.deepStrictEqual(ruleIds(store, 0), ["saved-rule"]);
   });
 
-  it("sorts conflicts by key and name, places the current group last and clears stale highlights", () => {
+  it("sorts conflicts by key and group, places the current group last and clears stale highlights", () => {
     const store = createStore([
       makeGroup("a", [makeRule("a-z", "", "z.test"), makeRule("a-b", "", "b.test")]),
       makeGroup("c", [makeRule("c-z", "", "z.test")]),
       makeGroup("b", [
-        makeRule("b-z2", "second", "z.test"),
-        makeRule("b-z1", "first", "z.test"),
+        makeRule("b-z2", "a", "z.test"),
+        makeRule("b-z1", "b", "z.test"),
         makeRule("b-b", "", "b.test"),
       ]),
     ]);
-    store.refreshDuplicateRuleIds();
+    store.duplicates.refresh();
     assert.deepStrictEqual(
-      store.getDuplicateConflictsForGroup("a").map((entry) => entry.ruleId),
+      store.duplicates.index.forGroup("a").map((entry) => entry.ruleId),
       ["b-b", "a-b", "b-z1", "b-z2", "c-z", "a-z"],
     );
-    assert.strictEqual(store.highlightRuleTemporarily("a-b"), true);
-    store.refreshDuplicateRuleIds();
-    assert.strictEqual(store.isRuleHighlighted("a-b"), true);
+    store.duplicates.select("a", "a-b");
+    assert.strictEqual(store.focus.highlighted, "a-b");
+    store.duplicates.refresh();
+    assert.strictEqual(store.focus.highlighted, "a-b");
     store.data[0].rules[1].rule = "unique.test";
-    store.refreshDuplicateRuleIds();
-    assert.strictEqual(store.isRuleHighlighted("a-b"), false);
+    store.duplicates.refresh();
+    assert.strictEqual(store.focus.highlighted, undefined);
   });
 
   it("shares duplicate indexes and bounds detailed per-group conflict caches", () => {
@@ -405,19 +408,19 @@ describe("GroupsStore mutations and validation", () => {
       ),
     );
     const store = createStore(groups);
-    store.refreshDuplicateRuleIds();
-    assert.strictEqual(store.duplicateRuleIds.size, 10000);
-    assert.strictEqual(store.duplicateGroupIds.size, 50);
-    assert.strictEqual(store.duplicateConflictsByGroup.size, 0, "closed menus create no copies");
+    store.duplicates.refresh();
+    assert.strictEqual(store.duplicates.index.ruleIds.size, 10000);
+    assert.strictEqual(store.duplicates.index.groupIds.size, 50);
+    assert.strictEqual(store.duplicates.index.cached.size, 0, "closed menus create no copies");
     for (const groupId of ["g0", "g1", "g2"]) {
-      const conflicts = store.getDuplicateConflictsForGroup(groupId);
+      const conflicts = store.duplicates.index.forGroup(groupId);
       assert.strictEqual(conflicts.length, 10000);
-      assert.strictEqual(conflicts.filter((item) => item.inCurrentGroup).length, 200);
-      assert.strictEqual(store.duplicateConflictsByGroup.size <= 2, true);
+      assert.strictEqual(conflicts.filter((item) => item.groupId === groupId).length, 200);
+      assert.strictEqual(store.duplicates.index.cached.size <= 2, true);
     }
     store.data[0].rules[0].rule = "now-unique.example.test";
-    store.refreshDuplicateRuleIds();
-    assert.strictEqual(store.isRuleDuplicate("g0-r0"), false);
-    assert.strictEqual(store.duplicateConflictsByGroup.size, 0);
+    store.duplicates.refresh();
+    assert.strictEqual(store.duplicates.index.ruleIds.has("g0-r0"), false);
+    assert.strictEqual(store.duplicates.index.cached.size, 0);
   });
 });

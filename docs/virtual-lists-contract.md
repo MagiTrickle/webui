@@ -8,9 +8,9 @@ records the behavior to retain while replacing pagination and staged rendering.
 
 - Preserve the page toolbar, panel header, editable title, actions, stripes and
   column alignment. Header inset is 0.5rem; it is not a page gutter.
-- Group rule rows use the existing `1.1rem 2.5fr 1fr 3fr 1fr` desktop grid,
-  0.5rem gap and 0.1rem padding. Subscription rows use
-  `2.5rem 5.5fr 1fr 0.6fr`, 0.5rem gap and 0.1rem vertical padding.
+- Headers and rows share the same desktop grid for number, pattern, type
+  and actions, with a 0.5rem gap. Groups add a drag handle. Hosts keeps the IP
+  address before the pattern. Size the number column from the unfiltered list.
 - At 700px and below both row types become stacked cards. Their heights can
   differ from desktop and change with wrapping. Resize and font loading must
   update measurements rather than leaving gaps or overlapping rows.
@@ -74,9 +74,10 @@ records the behavior to retain while replacing pagination and staged rendering.
   existing owners and survive scroll away/back and switching tabs. Virtual row
   identity uses stable IDs; row numbers use current original positions.
 - Search examines all data and renders matches, including formerly unmounted
-  groups and rules. Clearing search restores the full collection. Duplicate
-  navigation expands and scrolls to the requested rule before focusing it.
-- Explicit Add focuses the newly added name/pattern. Automatic mount/scroll
+  groups and rules. Clearing search restores the full collection. Error and
+  duplicate menus reveal the original rule without clearing the query.
+  Errors take priority and focus the invalid field when possible.
+- Explicit Add focuses the newly added panel name or rule pattern. Automatic mount/scroll
   never steals focus. Keyboard navigation must not silently stop at the last
   currently mounted row.
 - Group/rule and subscription drag order, cross-group destinations, empty-header

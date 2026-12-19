@@ -265,6 +265,15 @@ export class ChangeTracker<T extends object> {
     return this.state;
   }
 
+  get revision() {
+    return this.version;
+  }
+
+  get hasArrayChanges() {
+    this.version;
+    return this.dirtyArrays.size > 0;
+  }
+
   get isDirty() {
     const _ = this.version;
     return this.dirtyObjectProps.size > 0 || this.dirtyArrays.size > 0;

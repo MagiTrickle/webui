@@ -1,21 +1,17 @@
 <script lang="ts">
   import { getContext, setContext, tick, untrack, type Snippet } from "svelte";
 
+  import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
-  import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import {
-    SizeEstimate,
-    type VirtualMeasurement,
-  } from "../../../shared/lib/virtual/size-estimate.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import { intervals } from "../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "../subscriptions/components/SubscriptionPanel.svelte";
-  import SubscriptionSearch from "../subscriptions/components/SubscriptionSearch.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
     type SubscriptionDropSlotData,
@@ -47,31 +43,11 @@
     untrack(() => store),
   );
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
-  let width = $state(1280);
   let root: HTMLDivElement;
-  let list: VirtualList;
+  let list: PanelList;
   let adding = $state(false);
 
   const intervalOptions = [{ value: 0, labelKey: "Manually" }, ...intervals];
-  const ruleSize = new SizeEstimate({ desktop: 33, mobile: 108 });
-  const panelSize = new SizeEstimate({ desktop: 100, mobile: 100 });
-  const ruleEstimate = $derived(ruleSize.forWidth(width));
-  const visible = $derived(
-    store.searchActive
-      ? store.visibleSubscriptions.map((entry) => entry.group_index)
-      : store.data.map((_, index) => index),
-  );
-
-  function measurePanels(items: readonly VirtualMeasurement[]) {
-    panelSize.learn(
-      width,
-      items.filter(({ index }) => {
-        const subscription = store.data[visible[index]];
-        return subscription && !store.open_state[subscription.id];
-      }),
-    );
-  }
-
   async function loadSummary(url: string, signal: AbortSignal, fetchInterface: string) {
     const response = await fetcher.get<{ rules: unknown }>(
       `/hosts/subscriptions/rules?url=${encodeURIComponent(url)}&fetchInterface=${encodeURIComponent(fetchInterface)}`,
@@ -103,7 +79,7 @@
     });
 
     await tick();
-    await list?.scrollToIndex(0, "start");
+    await list?.scrollToStart();
   }
 
   async function showError() {
@@ -114,12 +90,11 @@
       if (store.validationError) toast.error(t(store.validationError));
       return;
     }
-    if (store.searchActive) {
-      store.searchValue = "";
+    if (store.search.active) {
+      store.search.value = "";
       await tick();
     }
-    const index = store.data.findIndex((item) => item.id === subscription.id);
-    await list?.scrollToIndex(index, "nearest");
+    await list?.reveal(subscription.id);
     await tick();
     const panel = root.querySelector<HTMLElement>(
       `.subscription-panel[data-uuid="${subscription.id}"]`,
@@ -161,7 +136,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={width} onkeydown={shortcut} />
+<svelte:window onkeydown={shortcut} />
 
 <div bind:this={root}>
   <PageControls
@@ -188,7 +163,12 @@
   >
     {#snippet search()}
       <CollectionNavigation navigation={active ? navigation : undefined}>
-        {#snippet search()}<SubscriptionSearch />{/snippet}
+        {#snippet search()}<SearchField
+            expandable
+            class="subscription-controls-search"
+            bind:value={store.search.value}
+            label={t("Search subscriptions and rules...")}
+          />{/snippet}
       </CollectionNavigation>
     {/snippet}
   </PageControls>
@@ -207,7 +187,7 @@
     </Placeholder>
   {:else if !store.dataLoaded}
     <Placeholder variant="loading" minHeight="auto">{t("Loading subscriptions...")}</Placeholder>
-  {:else if store.noVisibleSubscriptions}
+  {:else if store.search.empty}
     <Placeholder variant="empty" minHeight="auto">{t("No matches found")}</Placeholder>
   {:else if store.isEmptyData}
     <Placeholder variant="empty" minHeight="auto" subtitle={t("Add a subscription to get started")}
@@ -224,27 +204,8 @@
   >
     {#snippet noDestination()}{/snippet}
     {#snippet ruleType()}<span class="host-rule-type">{t("Domain")}</span>{/snippet}
-    <VirtualList
-      bind:this={list}
-      count={visible.length}
-      getKey={(index) => store.data[visible[index]].id}
-      estimateSize={(index) => {
-        const i = visible[index];
-        const sub = store.data[i];
-        const count = store.searchActive
-          ? (store.visibilityMap.get(i)?.length ?? sub.rules.length)
-          : sub.rules.length;
-        return (
-          panelSize.forWidth(width) +
-          (store.open_state[sub.id] && count ? 32 + count * ruleEstimate : 0)
-        );
-      }}
-      {active}
-      revision={visible}
-      onmeasure={measurePanels}
-    >
-      {#snippet children(index)}
-        {@const subscription_index = visible[index]}
+    <PanelList bind:this={list} {store} {active} kind="subscription" mobileRuleHeight={108}>
+      {#snippet children(subscription_index, index)}
         <div class="subscription-wrapper">
           {#if index === 0}<div
               class="drop-slot top"
@@ -263,8 +224,6 @@
           <SubscriptionPanel
             {subscription_index}
             {active}
-            {ruleEstimate}
-            onmeasureRules={(items) => ruleSize.learn(width, items)}
             destination={noDestination}
             ruleTypeCell={ruleType}
             ruleAddress={addressOf}
@@ -287,7 +246,7 @@
           ></div>
         </div>
       {/snippet}
-    </VirtualList>
+    </PanelList>
   </div>
 </div>
 

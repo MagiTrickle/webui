@@ -1,5 +1,5 @@
-import { strict as assert } from "node:assert";
 import { test } from "bun:test";
+import { strict as assert } from "node:assert";
 
 import {
   buildGroupUpdate,
@@ -88,4 +88,31 @@ test("blank drafts are omitted before choosing a patch or a full replacement", (
   assert("rules" in created);
   assert.deepEqual(created.rules, []);
   assert.deepEqual(group.rules, [blank]);
+});
+
+test("legacy rule names survive pattern edits, reordering and replacement", () => {
+  const group = large();
+  group.rules = group.rules.slice(0, 2);
+  const [legacy, unnamed] = group.rules;
+  legacy.name = " Старое имя ";
+  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  legacy.rule = "new.example.com";
+  unnamed.enable = false;
+  const patch = buildGroupUpdate(group, baseline);
+  assert("ruleChanges" in patch);
+  assert.deepEqual(
+    patch.ruleChanges.map(({ name, previous }) => [name, previous.name, previous.rule]),
+    [
+      [legacy.name, legacy.name, "item0.example.com"],
+      ["", "", "item1.example.com"],
+    ],
+  );
+  group.rules.reverse();
+  const replacement = buildGroupUpdate(group, baseline);
+  assert("rules" in replacement);
+  assert.deepEqual(replacement.rules, [unnamed, legacy]);
+  legacy.rule = "";
+  const imported = buildGroupUpdate(group, undefined);
+  assert("rules" in imported);
+  assert.deepEqual(imported.rules, [unnamed, legacy]);
 });

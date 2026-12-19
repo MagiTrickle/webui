@@ -77,7 +77,6 @@ test.describe("Groups Management", () => {
 
     // Fill required fields to make the group valid
     await groupsPage.setGroupName(0, "Valid Group");
-    await groupsPage.setRuleName(0, 0, "Valid Rule");
     await groupsPage.setRulePattern(0, 0, "domain.com");
 
     // Wait for validation to update (debounced check might happen)
@@ -106,12 +105,10 @@ test.describe("Groups Management", () => {
     expect(saveRequestReceived).toBe(true);
   });
 
-  test("Save skips blank rows and directs the user to a named rule missing its pattern", async ({
-    page,
-  }) => {
+  test("Save skips blank rows and directs the user to an invalid pattern", async ({ page }) => {
     await groupsPage.createGroup();
     await groupsPage.setGroupName(0, "Mixed rules");
-    await groupsPage.setRuleName(0, 0, "Keep me");
+    await groupsPage.setRulePattern(0, 0, "bad..rule");
     await groupsPage.addRuleToGroup(0);
     await groupsPage.setRulePattern(0, 0, "   ");
     const blank = (await groupsPage.getRule(0, 0)).locator(".pattern input");
@@ -133,9 +130,7 @@ test.describe("Groups Management", () => {
     const request = page.waitForRequest("**/groups?save=true");
     await groupsPage.save();
     const { groups } = (await request).postDataJSON();
-    expect(groups[0].rules).toEqual([
-      expect.objectContaining({ name: "Keep me", rule: "example.org" }),
-    ]);
+    expect(groups[0].rules).toEqual([expect.objectContaining({ name: "", rule: "example.org" })]);
     await expect(page.getByText("Saved. Empty rules removed: 1", { exact: true })).toBeVisible();
     await expect(page.locator(".rule")).toHaveCount(1);
     await expect(groupsPage.saveButton).toBeDisabled();
@@ -147,7 +142,6 @@ test.describe("Groups Management", () => {
     await groupsPage.createGroup();
 
     await groupsPage.setGroupName(0, "IPv6 Group");
-    await groupsPage.setRuleName(0, 0, "IPv6 Rule");
     await groupsPage.setRulePattern(0, 0, "2001:db8::1");
 
     const rule = await groupsPage.getRule(0, 0);
@@ -190,75 +184,116 @@ test.describe("Groups Management", () => {
     await expect(page.locator(".group-wrapper")).toHaveCount(0);
   });
 
-  test("should sort rules", async ({ page }) => {
+  test("editing legacy and unnamed rules keeps C partial updates lossless", async ({ page }) => {
+    const legacy = {
+      id: "22334455",
+      type: "domain",
+      name: " Старая метка ",
+      rule: "",
+      enable: true,
+    };
+    const unnamed = { id: "33445566", type: "domain", rule: "old.example", enable: true };
+    const group = {
+      id: "11223344",
+      name: "Existing",
+      interface: "eth0",
+      color: "#223344",
+      priority: 300,
+      enable: true,
+      rules: [legacy, unnamed],
+    };
+    await page.route("**/groups?with_rules=true", (route) =>
+      route.fulfill({ json: { groups: [group] } }),
+    );
+    const repaired = { ...legacy, rule: "fixed.example" };
+    const edited = { ...unnamed, name: "", rule: "edited.example" };
+    await page.route("**/groups?save=true", (route) =>
+      route.fulfill({ json: { groups: [{ ...group, rules: [repaired, edited] }] } }),
+    );
+    await page.reload();
+    await page.locator(".group-invalid-indicator").click();
+    await page.getByRole("menuitem").filter({ hasText: "#1" }).click();
+    const fields = page.locator(".rule .pattern-input");
+    await expect(fields.first()).toBeFocused();
+    await expect(page.locator(".rule .name")).toHaveCount(0);
+    await fields.first().fill(repaired.rule);
+    await fields.last().fill(edited.rule);
+    await expect(page.locator(".group-invalid-indicator")).toHaveCount(0);
+    const request = page.waitForRequest("**/groups?save=true");
+    await groupsPage.save();
+    const [patch] = (await request).postDataJSON().groups;
+    expect(patch).not.toHaveProperty("rules");
+    expect(patch.ruleChanges).toEqual([
+      { ...repaired, previous: { name: legacy.name, rule: "", type: legacy.type, enable: true } },
+      { ...edited, previous: { name: "", rule: unnamed.rule, type: unnamed.type, enable: true } },
+    ]);
+    await expect(groupsPage.saveButton).toBeDisabled();
+  });
+
+  test("sorts by pattern and restores the manual order", async ({ page }) => {
     await groupsPage.createGroup();
-    // 1st rule
-    await groupsPage.setRuleName(0, 0, "Rule B");
-
-    // 2nd rule
+    await groupsPage.setRulePattern(0, 0, "a.example");
     await groupsPage.addRuleToGroup(0);
-    await groupsPage.setRuleName(0, 0, "Rule A");
-
-    // Initial order: Rule A (top), Rule B (bottom) because addRuleToGroup adds to start (unshift).
-    const rules = page.locator(".rule");
-    await expect(rules.nth(0).locator(".name input")).toHaveValue("Rule A");
-    await expect(rules.nth(1).locator(".name input")).toHaveValue("Rule B");
-
-    // Click Sort by Name (header)
-    const nameHeader = page
-      .locator(".group-rules-header-column.clickable")
-      .filter({ hasText: "Name" });
-    await nameHeader.click();
-
-    // 1st click: Ascending -> Rule A, Rule B.
-    await expect(rules.nth(0).locator(".name input")).toHaveValue("Rule A");
-    await expect(rules.nth(1).locator(".name input")).toHaveValue("Rule B");
-
-    // 2nd click: Descending -> Rule B, Rule A.
-    await nameHeader.click();
-    await expect(rules.nth(0).locator(".name input")).toHaveValue("Rule B");
-    await expect(rules.nth(1).locator(".name input")).toHaveValue("Rule A");
+    await groupsPage.setRulePattern(0, 0, "b.example");
+    const rules = page.locator(".rule .pattern input");
+    const header = page.locator(".group-rules-header");
+    await expect(header.locator(".rules-header-column")).toHaveText([
+      "#2",
+      "Pattern",
+      "Type",
+      "Enabled",
+    ]);
+    await expect(page.locator(".rule .name")).toHaveCount(0);
+    const sort = header.getByRole("button", { name: "Pattern" });
+    await expect(rules.first()).toHaveValue("b.example");
+    await sort.click();
+    await expect(rules.first()).toHaveValue("a.example");
+    await expect(rules.last()).toHaveValue("b.example");
+    await sort.click();
+    await expect(rules.first()).toHaveValue("b.example");
+    await expect(rules.last()).toHaveValue("a.example");
+    await sort.click();
+    await expect(rules.first()).toHaveValue("b.example");
   });
 
   test("should keep a newly added rule after cycling sort states", async ({ page }) => {
     await groupsPage.createGroup();
     await groupsPage.setGroupName(0, "Sorted Group");
 
-    await groupsPage.setRuleName(0, 0, "Rule B");
     await groupsPage.setRulePattern(0, 0, "b.example.com");
 
     await groupsPage.addRuleToGroup(0);
-    await groupsPage.setRuleName(0, 0, "Rule A");
     await groupsPage.setRulePattern(0, 0, "a.example.com");
 
-    const nameHeader = page
+    const patternHeader = page
       .locator(".group-rules-header-column.clickable")
-      .filter({ hasText: "Name" });
+      .filter({ hasText: "Pattern" });
 
-    await nameHeader.click();
+    await patternHeader.click();
 
     await groupsPage.addRuleToGroup(0);
-    await groupsPage.setRuleName(0, 0, "Rule C");
     await groupsPage.setRulePattern(0, 0, "c.example.com");
 
     await expect(page.locator(".rule")).toHaveCount(3);
 
-    await nameHeader.click();
-    await nameHeader.click();
+    await patternHeader.click();
+    await patternHeader.click();
 
     await expect(page.locator(".rule")).toHaveCount(3);
-    const ruleNames = await page
-      .locator(".rule .name input")
+    const patterns = await page
+      .locator(".rule .pattern input")
       .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value));
-    expect(ruleNames).toHaveLength(3);
-    expect(ruleNames).toEqual(expect.arrayContaining(["Rule A", "Rule B", "Rule C"]));
+    expect(patterns).toHaveLength(3);
+    expect(patterns).toEqual(
+      expect.arrayContaining(["a.example.com", "b.example.com", "c.example.com"]),
+    );
 
-    let savedRuleNames: string[] = [];
+    let savedPatterns: string[] = [];
     await page.route("**/groups?save=true", async (route) => {
       const body = route.request().postDataJSON();
       expect(body.groups).toHaveLength(1);
       expect(body.groups[0].rules).toHaveLength(3);
-      savedRuleNames = body.groups[0].rules.map((rule: { name: string }) => rule.name);
+      savedPatterns = body.groups[0].rules.map((rule: { rule: string }) => rule.rule);
       await route.fulfill({ status: 200, json: { groups: route.request().postDataJSON().groups } });
     });
 
@@ -266,7 +301,9 @@ test.describe("Groups Management", () => {
     await groupsPage.save();
 
     await expect(page.getByText("Saved")).toBeVisible();
-    expect(savedRuleNames).toEqual(expect.arrayContaining(["Rule A", "Rule B", "Rule C"]));
+    expect(savedPatterns).toEqual(
+      expect.arrayContaining(["a.example.com", "b.example.com", "c.example.com"]),
+    );
   });
 
   test("should toggle group enabled state", async ({ page }) => {
@@ -447,7 +484,7 @@ test.describe("Groups Management", () => {
     await expect(page.locator(".group .pagination")).toHaveCount(0);
     await expect.poll(() => page.locator(".rule").count()).toBeLessThan(250);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator('.rule[data-index="599"] .name input')).toHaveValue("Rule 599");
+    await expect(page.locator('.rule[data-index="599"] .pattern input')).toHaveValue("rule599");
     await expect.poll(() => page.locator(".rule").count()).toBeLessThan(250);
   });
 

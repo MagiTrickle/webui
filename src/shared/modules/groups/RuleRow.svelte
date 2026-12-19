@@ -7,11 +7,11 @@
   import Tooltip from "../../components/ui/Tooltip.svelte";
   import { t } from "../../data/locale.svelte";
   import RulePattern from "../RulePattern.svelte";
+  import SearchHighlight from "./SearchHighlight.svelte";
 
   import { Delete, Grip } from "../../components/ui/icons";
   import { createDragPreview, dnd_state, draggable, droppable } from "../../lib/dnd";
   import { RULE_TYPES } from "../../types";
-  import { searchHighlights } from "./highlights";
 
   import "./rule-row.css";
 
@@ -22,6 +22,7 @@
     group_index: number;
     store: {
       markDataRevision: () => void;
+      patternChanged?(groupIndex: number, index: number): void;
       deleteRuleFromGroup(group: number, index: number): void;
       changeRuleIndex(
         fromGroup: number,
@@ -31,16 +32,15 @@
         target: string,
         edge: "before" | "after",
       ): void;
-      isRuleDuplicate: (id: string) => boolean;
-      isRuleHighlighted: (id: string) => boolean;
+      duplicates: { index: { ruleIds: Set<string> } };
+      focus: { highlighted?: string };
     };
     invalid: boolean;
     highlight?: string;
-    dragLabel: string;
     dragScope?: string;
     ruleTypes?: typeof RULE_TYPES;
     style: string;
-    columns: Snippet<[Snippet, Snippet, Snippet]>;
+    leading?: Snippet;
   };
   let {
     rule,
@@ -50,16 +50,17 @@
     store,
     invalid,
     highlight,
-    dragLabel,
     dragScope = "rule",
     ruleTypes = RULE_TYPES,
     style,
-    columns,
+    leading,
   }: Props = $props();
+  function setPattern(value: string) {
+    rule.rule = value;
+    store.patternChanged?.(group_index, rule_index);
+  }
+
   const rule_id = $derived(rule.id);
-  const patternHighlightParts = $derived(
-    highlight ? searchHighlights(rule.rule, highlight) : undefined,
-  );
   type DnDTransferData = {
     rule_id: string;
     group_id: string;
@@ -128,39 +129,6 @@
     <Grip />
   </div>
 {/snippet}
-{#snippet typeCell()}
-  <div class="type">
-    <div class="label">{t("Type")}</div>
-    <Select options={ruleTypes} bind:selected={rule.type} onValueChange={store.markDataRevision} />
-  </div>
-{/snippet}
-{#snippet pattern()}
-  <RulePattern {invalid} duplicate={store.isRuleDuplicate(rule_id)}>
-    <div class="search-highlight-field">
-      <input
-        type="text"
-        placeholder={t("rule pattern...")}
-        class="table-input pattern-input"
-        class:search-text-hidden={!!patternHighlightParts}
-        bind:value={rule.rule}
-        class:invalid
-        aria-invalid={invalid}
-        oninput={store.markDataRevision}
-      />
-      {#if patternHighlightParts}
-        <div class="search-highlight-overlay" aria-hidden="true">
-          {#each patternHighlightParts as part}
-            {#if part.matched}
-              <mark>{part.text}</mark>
-            {:else}
-              {part.text}
-            {/if}
-          {/each}
-        </div>
-      {/if}
-    </div>
-  </RulePattern>
-{/snippet}
 <div
   class="rule no-native-dnd"
   data-index={rule_index}
@@ -168,7 +136,7 @@
   data-uuid={rule_id}
   data-group-uuid={group_id}
   data-drop-edge={dropEdge}
-  data-duplicate-highlighted={store.isRuleHighlighted(rule_id) ? "true" : undefined}
+  data-duplicate-highlighted={store.focus.highlighted === rule_id ? "true" : undefined}
   {style}
   use:draggable={{
     data: { rule_id, rule_index, group_id, group_index } as DnDTransferData,
@@ -178,7 +146,7 @@
     dragImage: (node) =>
       createDragPreview({
         sourceEl: (node.querySelector(".rule-row") ?? node) as HTMLElement,
-        label: dragLabel || "rule",
+        label: rule.rule || "rule",
         gripSelector: ".grip",
         gripPosition: "start",
       }),
@@ -192,14 +160,45 @@
   }}
 >
   <div
-    class="rule-row"
+    class="rule-row rules-row"
     role="presentation"
     ondragenter={updateDropIntent}
     ondragover={updateDropIntent}
     ondragleave={() => resetDropIntent()}
     ondrop={() => resetDropIntent(true)}
   >
-    {@render columns(grip, typeCell, pattern)}
+    {#if leading}
+      {@render grip()}
+      {@render leading()}
+    {:else}
+      <div class="rule-index">
+        {@render grip()}<span class="rule-number">{rule_index + 1}</span>
+      </div>
+    {/if}
+    <div class="pattern">
+      <div class="label">{t("Pattern")}</div>
+      <RulePattern {invalid} duplicate={store.duplicates.index.ruleIds.has(rule_id)}>
+        <div class="search-highlight-field">
+          <input
+            type="text"
+            placeholder={t("rule pattern...")}
+            class="table-input pattern-input"
+            bind:value={() => rule.rule, setPattern}
+            class:invalid
+            aria-invalid={invalid}
+          />
+          {#if highlight}<SearchHighlight value={rule.rule} query={highlight} />{/if}
+        </div>
+      </RulePattern>
+    </div>
+    <div class="type">
+      <div class="label">{t("Type")}</div>
+      <Select
+        options={ruleTypes}
+        bind:selected={rule.type}
+        onValueChange={store.markDataRevision}
+      />
+    </div>
     <div class="actions">
       <Switch
         tooltip={t(rule.enable ? "Disable Rule" : "Enable Rule")}

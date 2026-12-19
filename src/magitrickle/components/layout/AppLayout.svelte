@@ -188,19 +188,7 @@
     ) {
       event.preventDefault();
       if (navigation.canSave) void navigation.saveAll();
-      return;
     }
-
-    if (event.code !== "KeyF") return;
-
-    const searchInput = document.querySelector<HTMLInputElement>(
-      '[data-tabs-content][data-state="active"] [data-page-search]',
-    );
-    if (!searchInput) return;
-
-    event.preventDefault();
-    searchInput.focus();
-    searchInput.select();
   }
 </script>
 

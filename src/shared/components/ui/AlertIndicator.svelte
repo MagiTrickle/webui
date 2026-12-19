@@ -51,18 +51,15 @@
   }
 
   .alert-indicator-slot .alert-indicator {
-    padding: 0;
-    border: 0;
+    cursor: help;
   }
 
   .alert-indicator {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.4rem;
-    border: 1px solid transparent;
     flex-shrink: 0;
-    cursor: help;
+    cursor: pointer;
   }
 
   .alert-indicator.error {

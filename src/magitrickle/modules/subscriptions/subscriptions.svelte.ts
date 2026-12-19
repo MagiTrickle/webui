@@ -1,8 +1,11 @@
 import { untrack } from "svelte";
 
 import { t } from "../../../shared/data/locale.svelte";
+import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
+import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
 
+import { movePanel } from "../../../shared/modules/reorder";
 import {
   normalizeSubscriptionUrl,
   subscriptionUrlErrors,
@@ -17,15 +20,6 @@ import { randomId } from "../../utils/defaults";
 export { normalizeSubscriptionUrl, validateSubscriptionUrl };
 
 export const SUBSCRIPTIONS_STORE_CONTEXT = Symbol("subscriptions-store");
-
-const SEARCH_DEBOUNCE_MS = 150 as const;
-
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-export type VisibleSubscription = {
-  group_index: number;
-  ruleIndices: number[] | null;
-};
 
 export type SubscriptionDragData = {
   group_id: string;
@@ -60,47 +54,27 @@ export class SubscriptionsStore {
   dataRevision = $state(0);
   #rulesValidCache = new WeakMap<SubscriptionRule[], boolean>();
 
-  get valid_rules() {
+  hasInvalidRules(index: number) {
     this.dataRevision;
-    const raw = this.tracker.rawData;
-    return untrack(() =>
-      raw.every((subscription) => {
-        let valid = this.#rulesValidCache.get(subscription.rules);
-        if (valid === undefined) {
-          valid = subscription.rules.every(isValidRule);
-          this.#rulesValidCache.set(subscription.rules, valid);
-        }
-        return valid;
-      }),
-    );
+    const rules = this.tracker.rawData[index].rules;
+    let valid = this.#rulesValidCache.get(rules);
+    if (valid === undefined) {
+      valid = untrack(() => rules.every(isValidRule));
+      this.#rulesValidCache.set(rules, valid);
+    }
+    return !valid;
+  }
+
+  get valid_rules() {
+    return this.tracker.rawData.every((_, index) => !this.hasInvalidRules(index));
   }
   subscriptionUrlErrors = $derived.by(() => subscriptionUrlErrors(this.data));
   valid_subscription_urls = $derived(this.subscriptionUrlErrors.size === 0);
 
   open_state = $state<Record<string, boolean>>({});
+  readonly focus = new RuleFocus(this);
 
-  searchValue = $state("");
-  visibleSubscriptions = $state<VisibleSubscription[]>([]);
-  searchPending = $state(false);
-
-  normalizedSearch = $derived(this.searchValue.trim().toLowerCase());
-  searchActive = $derived(Boolean(this.normalizedSearch));
-
-  visibilityMap = $derived(
-    new Map(this.visibleSubscriptions.map((entry) => [entry.group_index, entry.ruleIndices])),
-  );
-
-  firstVisibleSubscriptionIndex = $derived(
-    this.searchActive
-      ? this.visibleSubscriptions.length
-        ? this.visibleSubscriptions[0].group_index
-        : -1
-      : 0,
-  );
-
-  noVisibleSubscriptions = $derived(
-    this.searchActive && !this.searchPending && this.visibleSubscriptions.length === 0,
-  );
+  readonly search = new RuleSearch(() => this.tracker.rawData);
 
   fetchError = $state(false);
   dataLoaded = $state(false);
@@ -110,19 +84,11 @@ export class SubscriptionsStore {
   isEmptyData = $derived(
     this.dataLoaded &&
       !this.fetchError &&
-      !this.searchActive &&
-      !this.searchPending &&
+      !this.search.active &&
+      !this.search.pending &&
       this.data.length === 0,
   );
 
-  focusRequest = $state<{ subscriptionId: string; ruleId: string; nonce: number } | null>(null);
-  focusedRuleId = $state<string | null>(null);
-  #focusedRuleTimer: number | null = null;
-
-  #forcedSubscriptionIds = new Set<string>();
-  #forcedRuleIdsBySubscription = new Map<string, Set<string>>();
-  #forcedSearchKey = "";
-  #debounceTimer: number | null = null;
   #dispose: (() => void) | null = null;
 
   constructor(options: SubscriptionsStoreOptions = {}) {
@@ -132,56 +98,18 @@ export class SubscriptionsStore {
 
   #setupEffects() {
     this.#dispose = $effect.root(() => {
-      $effect(() => {
-        const query = this.normalizedSearch;
-        this.dataRevision;
-        this.data.length;
-
-        if (this.#debounceTimer) {
-          clearTimeout(this.#debounceTimer);
-          this.#debounceTimer = null;
-        }
-
-        if (!query) {
-          this.visibleSubscriptions = this.data.map((_, index) => ({
-            group_index: index,
-            ruleIndices: null,
-          }));
-          this.searchPending = false;
-          return;
-        }
-
-        this.searchPending = true;
-
-        if (typeof window === "undefined") {
-          this.performSearch();
-          return;
-        }
-
-        this.#debounceTimer = window.setTimeout(() => this.performSearch(), SEARCH_DEBOUNCE_MS);
-      });
+      $effect(() => this.search.update(this.dataRevision));
 
       $effect(() => {
         if (this.dataLoaded) {
           this.onRenderComplete?.();
         }
       });
-
-      return () => {
-        if (this.#debounceTimer) {
-          clearTimeout(this.#debounceTimer);
-          this.#debounceTimer = null;
-        }
-
-        if (this.#focusedRuleTimer) {
-          clearTimeout(this.#focusedRuleTimer);
-          this.#focusedRuleTimer = null;
-        }
-      };
     });
   }
 
   destroy() {
+    this.focus.clear();
     if (this.#dispose) {
       this.#dispose();
       this.#dispose = null;
@@ -219,148 +147,11 @@ export class SubscriptionsStore {
     return true;
   };
 
-  #resetForcedVisibility(searchKey: string) {
-    if (!this.#forcedSearchKey) return;
-    if (this.#forcedSearchKey !== searchKey) {
-      this.#forcedSubscriptionIds.clear();
-      this.#forcedRuleIdsBySubscription.clear();
-      this.#forcedSearchKey = "";
-    }
-  }
-
-  forceVisibleGroup(groupId: string) {
-    if (!this.normalizedSearch) return;
-    this.#forcedSubscriptionIds.add(groupId);
-    this.#forcedSearchKey = this.normalizedSearch;
-  }
-
-  forceVisibleRule(groupId: string, ruleId: string) {
-    if (!this.normalizedSearch) return;
-    let forced = this.#forcedRuleIdsBySubscription.get(groupId);
-    if (!forced) {
-      forced = new Set<string>();
-      this.#forcedRuleIdsBySubscription.set(groupId, forced);
-    }
-    forced.add(ruleId);
-    this.#forcedSearchKey = this.normalizedSearch;
-  }
-
   hasRule = (subscriptionId: string, ruleId: string) =>
     this.tracker.rawData.some(
       (subscription) =>
         subscription.id === subscriptionId && subscription.rules.some((rule) => rule.id === ruleId),
     );
-
-  /** Opens the subscription, scrolls to it and highlights it for a moment. */
-  focusRule = (subscriptionId: string, ruleId: string, durationMs = 2200) => {
-    const index = this.data.findIndex((subscription) => subscription.id === subscriptionId);
-    if (index < 0) return false;
-
-    if (this.searchActive) {
-      this.forceVisibleRule(subscriptionId, ruleId);
-      this.performSearch();
-    }
-    this.open_state[subscriptionId] = true;
-    this.focusRequest = { subscriptionId, ruleId, nonce: (this.focusRequest?.nonce ?? 0) + 1 };
-
-    if (this.#focusedRuleTimer) {
-      clearTimeout(this.#focusedRuleTimer);
-      this.#focusedRuleTimer = null;
-    }
-    this.focusedRuleId = null;
-    if (typeof window === "undefined") {
-      this.focusedRuleId = ruleId;
-      return true;
-    }
-    requestAnimationFrame(() => {
-      this.focusedRuleId = ruleId;
-      this.#focusedRuleTimer = window.setTimeout(() => {
-        this.#focusedRuleTimer = null;
-        if (this.focusedRuleId === ruleId) this.focusedRuleId = null;
-      }, durationMs);
-    });
-    return true;
-  };
-
-  consumeFocusRequest = (nonce: number) => {
-    if (this.focusRequest?.nonce === nonce) this.focusRequest = null;
-  };
-
-  removeForcedGroup(groupId: string) {
-    this.#forcedSubscriptionIds.delete(groupId);
-    this.#forcedRuleIdsBySubscription.delete(groupId);
-  }
-
-  removeForcedRule(groupId: string, ruleId: string) {
-    const forced = this.#forcedRuleIdsBySubscription.get(groupId);
-    if (!forced) return;
-    forced.delete(ruleId);
-    if (!forced.size) this.#forcedRuleIdsBySubscription.delete(groupId);
-  }
-
-  moveForcedRule(sourceGroupId: string, targetGroupId: string, ruleId: string) {
-    if (sourceGroupId === targetGroupId) return;
-    const forced = this.#forcedRuleIdsBySubscription.get(sourceGroupId);
-    if (!forced?.has(ruleId)) return;
-    forced.delete(ruleId);
-    if (!forced.size) this.#forcedRuleIdsBySubscription.delete(sourceGroupId);
-    let targetForced = this.#forcedRuleIdsBySubscription.get(targetGroupId);
-    if (!targetForced) {
-      targetForced = new Set<string>();
-      this.#forcedRuleIdsBySubscription.set(targetGroupId, targetForced);
-    }
-    targetForced.add(ruleId);
-  }
-
-  performSearch() {
-    const query = this.normalizedSearch;
-    this.#resetForcedVisibility(query);
-
-    if (!query) {
-      this.visibleSubscriptions = this.data.map((_, index) => ({
-        group_index: index,
-        ruleIndices: null,
-      }));
-      this.searchPending = false;
-      return;
-    }
-
-    const subscriptions = this.tracker.rawData;
-    const nextVisible: VisibleSubscription[] = [];
-
-    for (let i = 0; i < subscriptions.length; i++) {
-      const subscription = subscriptions[i];
-      const isForcedSubscription = this.#forcedSubscriptionIds.has(subscription.id);
-
-      const nameMatches = (subscription.name || "").toLowerCase().includes(query);
-      const urlMatches = (subscription.url || "").toLowerCase().includes(query);
-
-      if (isForcedSubscription || nameMatches || urlMatches) {
-        nextVisible.push({ group_index: i, ruleIndices: null });
-        continue;
-      }
-
-      const matchedRuleIndices: number[] = [];
-      const forcedRules = this.#forcedRuleIdsBySubscription.get(subscription.id);
-      const rules = subscription.rules;
-
-      for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
-        const rule = rules[ruleIndex];
-        const isForcedRule = forcedRules?.has(rule.id);
-        const patternMatches = (rule.rule || "").toLowerCase().includes(query);
-        if (isForcedRule || patternMatches) {
-          matchedRuleIndices.push(ruleIndex);
-        }
-      }
-
-      if (matchedRuleIndices.length > 0) {
-        nextVisible.push({ group_index: i, ruleIndices: matchedRuleIndices });
-      }
-    }
-
-    this.visibleSubscriptions = nextVisible;
-    this.searchPending = false;
-  }
 
   async persistChanges() {
     const rawData = $state.snapshot(this.data).map((subscription) => ({
@@ -439,11 +230,7 @@ export class SubscriptionsStore {
 
     this.data.unshift(...imported);
     this.fetchError = false;
-    if (this.searchActive) {
-      for (const subscription of imported) {
-        this.forceVisibleGroup(subscription.id);
-      }
-    }
+    this.search.pinPanels(imported);
     this.markDataRevision();
     return failed;
   }
@@ -514,7 +301,7 @@ export class SubscriptionsStore {
 
     this.data.splice(index, 1);
     delete this.open_state[removed.id];
-    this.removeForcedGroup(removed.id);
+    this.search.removePanel(removed.id);
     this.markDataRevision();
   };
 
@@ -537,10 +324,7 @@ export class SubscriptionsStore {
       this.data.push(nextSubscription);
       this.tracker.acknowledgeNewItem(this.data, nextSubscription, "end");
       this.open_state[nextSubscription.id] = true;
-      if (this.searchActive) {
-        this.forceVisibleGroup(nextSubscription.id);
-        this.performSearch();
-      }
+      this.search.reveal(nextSubscription.id);
       this.markDataRevision();
       toast.success(t("Added"));
       await this.revealPanel?.(nextSubscription.id);
@@ -559,26 +343,10 @@ export class SubscriptionsStore {
     to_index: number,
     insert: "before" | "after" = "before",
   ) {
-    if (from_index === to_index && insert !== "after") return;
-    if (from_index < 0 || from_index >= this.data.length) return;
-
-    const subscription = this.data[from_index];
-    if (!subscription) return;
-
-    this.data.splice(from_index, 1);
-
-    let target = insert === "after" ? to_index + 1 : to_index;
-    if (from_index < target) target -= 1;
-
-    target = clamp(target, 0, this.data.length);
-    this.data.splice(target, 0, subscription);
-
-    this.markDataRevision();
+    if (movePanel(this.data, from_index, to_index, insert)) this.markDataRevision();
   }
 
   handleSubscriptionSlotDrop = (source: SubscriptionDragData, target: SubscriptionDropSlotData) => {
-    const { group_index: from_index } = source;
-    const { group_index: to_index, insert } = target;
-    this.changeSubscriptionIndex(from_index, to_index, insert);
+    this.changeSubscriptionIndex(source.group_index, target.group_index, target.insert);
   };
 }

@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import type { Rule } from "../../../src/mt-c/types";
 import { sortRules } from "../../../src/mt-c/utils/rule-sorter";
@@ -15,19 +15,14 @@ const createRule = (overrides: Partial<Rule>): Rule => ({
 });
 
 describe("Rule Sorter", () => {
-  it("should sort by name ascending", () => {
-    const rules = [createRule({ name: "B" }), createRule({ name: "A" }), createRule({ name: "C" })];
-    const sorted = sortRules(rules, "name", "asc");
-    assert.strictEqual(sorted[0].name, "A");
-    assert.strictEqual(sorted[1].name, "B");
-    assert.strictEqual(sorted[2].name, "C");
-  });
-
-  it("should sort by name descending", () => {
-    const rules = [createRule({ name: "A" }), createRule({ name: "B" })];
-    const sorted = sortRules(rules, "name", "desc");
-    assert.strictEqual(sorted[0].name, "B");
-    assert.strictEqual(sorted[1].name, "A");
+  it("only sorts Hosts by the address when explicitly requested", () => {
+    const rules = [
+      createRule({ name: "192.0.2.2", rule: "a.example" }),
+      createRule({ name: "192.0.2.1", rule: "b.example" }),
+    ];
+    assert.deepStrictEqual(sortRules(rules), rules);
+    assert.deepStrictEqual(sortRules(rules, "address"), [rules[1], rules[0]]);
+    assert.deepStrictEqual(sortRules(rules, "address", "desc"), rules);
   });
 
   it("should prioritize patterns correctly (Subnet > Wildcard > Domain > Regex)", () => {

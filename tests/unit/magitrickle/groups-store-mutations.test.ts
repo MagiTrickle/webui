@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";
 
@@ -144,6 +144,40 @@ describe("GroupsStore mutations and validation", () => {
 
     store.data[0].rules[0].rule = "example.org";
     assert.strictEqual(store.valid_rules, true);
+  });
+
+  it("checks the edited pattern without revisiting the valid prefix or losing later errors", () => {
+    const store = createStore();
+    const rules = Array.from({ length: 100 }, (_, i) => makeRule(String(i)));
+    rules[99].rule = "bad..last";
+    store.tracker.reset([makeGroup("g1", rules)]);
+    assert.equal(store.invalidRulePanels.get("g1"), 99);
+    let reads = 0;
+    Object.defineProperty(rules[0], "rule", {
+      get() {
+        reads++;
+        return "0.example.com";
+      },
+    });
+    function edit(index: number, value: string) {
+      store.data[0].rules[index].rule = value;
+      store.patternChanged(0, index);
+    }
+    edit(80, "bad..earlier");
+    assert.equal(store.invalidRulePanels.get("g1"), 80);
+    edit(95, "bad..later");
+    assert.equal(store.hasChanges, true);
+    edit(80, "80.example.com");
+    assert.equal(store.invalidRulePanels.get("g1"), 95);
+    edit(95, "95.example.com");
+    assert.equal(store.invalidRulePanels.get("g1"), 99);
+    assert.equal(store.hasChanges, false);
+    edit(99, "valid.example.com");
+    assert.equal(store.valid_rules, true);
+    assert.equal(reads, 0);
+    store.data[0].rules.reverse();
+    assert.equal(store.valid_rules, true);
+    assert.ok(reads > 0);
   });
 
   it("markDataRevision increments revision counter", () => {

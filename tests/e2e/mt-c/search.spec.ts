@@ -128,7 +128,7 @@ test.describe("Groups Search", () => {
     await expect(page.locator(".group-wrapper:visible")).toHaveCount(2);
   });
 
-  test("should filter rules by name", async ({ page }) => {
+  test("ignores legacy rule names", async ({ page }) => {
     // Override mock to have rules
     await page.route("**/groups?with_rules=true", async (route) => {
       await route.fulfill({
@@ -157,12 +157,9 @@ test.describe("Groups Search", () => {
     await expect(page.locator(".rule")).toHaveCount(2);
 
     await groupsPage.search("Alpha");
-    await expect(page.locator(".rule")).toHaveCount(1);
-    await expect(page.locator(".rule .name input").first()).toHaveValue("Alpha Rule");
-
-    await groupsPage.search("Beta");
-    await expect(page.locator(".rule")).toHaveCount(1);
-    await expect(page.locator(".rule .name input").first()).toHaveValue("Beta Rule");
+    await expect(page.locator(".group-wrapper:visible")).toHaveCount(0);
+    await groupsPage.search("");
+    await expect(page.locator(".rule")).toHaveCount(2);
   });
 
   test("should filter rules by pattern", async ({ page }) => {
@@ -213,7 +210,7 @@ test.describe("Groups Search", () => {
     await expect(page.locator(".rule .pattern input").first()).toHaveValue("google.com");
   });
 
-  test("should highlight matched text in group name, rule name, and pattern", async ({ page }) => {
+  test("should highlight matched text in group name and pattern", async ({ page }) => {
     await page.route("**/groups?with_rules=true", async (route) => {
       await route.fulfill({
         json: {
@@ -257,16 +254,6 @@ test.describe("Groups Search", () => {
     await expect(groupNameOverlay.locator("mark")).toHaveCount(1);
     await expect(groupNameOverlay.locator("mark").first()).toHaveText("Zeta");
     await expect(group.locator(".rule .search-highlight-overlay mark")).toHaveCount(0);
-
-    await groupsPage.search("alpha");
-    await expect(group.locator(".rule")).toHaveCount(1);
-    const nameMatchedRule = group.locator('.rule[data-uuid="r-name"]');
-    await expect(nameMatchedRule.locator(".name .search-highlight-overlay mark")).toHaveCount(1);
-    await expect(
-      nameMatchedRule.locator(".name .search-highlight-overlay mark").first(),
-    ).toHaveText("Alpha");
-    await expect(nameMatchedRule.locator(".pattern .search-highlight-overlay mark")).toHaveCount(0);
-    await expect(groupNameOverlay.locator("mark")).toHaveCount(0);
 
     await groupsPage.search("needle");
     await expect(group.locator(".rule")).toHaveCount(1);

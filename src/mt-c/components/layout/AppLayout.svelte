@@ -594,37 +594,9 @@
 
   const toggleMenu = () => (isMenuOpen = !isMenuOpen);
   const closeMenu = () => (isMenuOpen = false);
-
-  function handleSearchShortcut(event: KeyboardEvent) {
-    if (
-      !active ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.altKey ||
-      event.shiftKey ||
-      !(event.ctrlKey || event.metaKey) ||
-      event.code !== "KeyF"
-    ) {
-      return;
-    }
-
-    if (document.querySelector('[data-dialog-content][data-state="open"]')) return;
-
-    const searchInput = Array.from(
-      document.querySelectorAll<HTMLInputElement>(
-        '[data-tabs-content][data-state="active"] [data-page-search]',
-      ),
-    ).find((input) => input.getClientRects().length > 0);
-    if (!searchInput) return;
-
-    event.preventDefault();
-    searchInput.focus();
-    searchInput.select();
-  }
 </script>
 
 <svelte:window
-  onkeydown={handleSearchShortcut}
   onbeforeunload={(event) => {
     if (pendingImport || profilesDirty()) {
       event.preventDefault();

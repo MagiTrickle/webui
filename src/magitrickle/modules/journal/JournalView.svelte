@@ -3,10 +3,10 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import PageSearch from "../../components/layout/PageSearch.svelte";
   import PageToolbar from "../../components/layout/PageToolbar.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import JournalRow from "./components/JournalRow.svelte";
@@ -82,9 +82,10 @@
 <div class="journal-page">
   <PageToolbar class="controls" actionsClass="journal-toolbar-actions" sticky={false}>
     {#snippet search()}
-      <PageSearch
+      <SearchField
+        expandable
         class="journal-controls-search"
-        placeholder={t("Domain, client, IP or group...")}
+        label={t("Domain, client, IP or group...")}
         bind:value={store.search}
       />
     {/snippet}
