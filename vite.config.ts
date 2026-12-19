@@ -8,22 +8,24 @@ import { buildTarget } from "./tools/target";
 
 const { target, product, keenetic } = buildTarget();
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-// A stable, unique scope per component keeps repeated selectors short in router packages.
+const isGo = product === "magitrickle";
+const other = isGo ? "mt-c" : "magitrickle";
+const forbidden = [`src/${other}/`, `static/${other}/`];
+if (!keenetic) forbidden.push("src/mt-c/modules/settings/keenetic/");
+
+// Excluded components must not renumber CSS selectors in another build.
 const scopes = new Map(
   readdirSync(root("src"), { recursive: true })
-    .filter((file) => typeof file === "string" && file.endsWith(".svelte"))
+    .map((file) => normalizePath("src/" + file))
+    .filter((file) => file.endsWith(".svelte") && !forbidden.some((dir) => file.startsWith(dir)))
     .sort()
-    .map((file, i) => [normalizePath("src/" + file), "s" + i.toString(36)]),
+    .map((file, i) => [file, "s" + i.toString(36)]),
 );
-const isGo = product === "magitrickle";
 const publicDir = `static/${product}`;
 const manifest = JSON.parse(readFileSync(root(`${publicDir}/manifest.json`), "utf8"));
 
 // Also guard dynamic imports, CSS, and workers, before Rollup can tree-shake them.
 function boundaries(): Plugin {
-  const other = isGo ? "mt-c" : "magitrickle";
-  const forbidden = [`src/${other}/`, `static/${other}/`];
-  if (!keenetic) forbidden.push("src/mt-c/modules/settings/keenetic/");
   const prefixes = forbidden.map((dir) => normalizePath(root(dir)));
   return {
     name: "product-boundaries",
