@@ -4,7 +4,7 @@
   import GenericIcon from "./ui/GenericIcon.svelte";
 
   import { repository, version, webuiVersion } from "../build";
-  import { Bug, Github, Globe, Sponsorship } from "./ui/icons";
+  import { Bug, Github, Globe } from "./ui/icons";
 
   type Props = {
     open: boolean;
@@ -57,17 +57,6 @@
           <a target="_blank" rel="noopener noreferrer" href="https://t.me/MagiTrickleChat"
             >https://t.me/MagiTrickleChat</a
           >
-        </div>
-      </div>
-      <div class="block">
-        <div class="icon">
-          <Sponsorship size={22} />
-        </div>
-        <div class="text">
-          {t("Financial Contributions")}
-          <a target="_blank" rel="noopener noreferrer" href="https://boosty.to/magitrickle">
-            https://boosty.to/magitrickle
-          </a>
         </div>
       </div>
     </div>
