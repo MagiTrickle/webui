@@ -37,8 +37,8 @@
   setContext(GROUPS_STORE_CONTEXT, store);
   navigation.groups = store;
 
-  let panels: PanelList;
-  store.revealPanel = (id) => panels.reveal(id);
+  let panels = $state<PanelList>();
+  store.revealPanel = async (id) => panels?.reveal(id);
 
   const selection = new BulkSelection(store, (index) => store.deleteGroup(index, true));
 
@@ -48,6 +48,7 @@
   });
 
   let isImportingRules = $state(false);
+  const ready = $derived(store.dataLoaded && !isImportingConfig && !isImportingRules);
   let pendingToast = $state<string | null>(null);
 
   function openImportRulesModal(groupIndex: number) {
@@ -78,8 +79,7 @@
   $effect(() => {
     const message = pendingToast;
     if (!message) return;
-    if (isImportingConfig || isImportingRules) return;
-    if (!store.dataLoaded) return;
+    if (!ready) return;
 
     let cancelled = false;
     const fire = () => {
@@ -139,7 +139,7 @@
     <Placeholder variant="error" minHeight="auto" subtitle={t("Check connection or try again")}>
       {t("Failed to load groups")}
     </Placeholder>
-  {:else if isImportingConfig || isImportingRules || !store.dataLoaded}
+  {:else if !ready}
     <Placeholder variant="loading" minHeight="auto">
       {t("Loading groups...")}
     </Placeholder>
@@ -155,59 +155,60 @@
 
   <div
     class="group-list"
-    class:visible={store.dataLoaded && !isImportingConfig && !isImportingRules}
-    style={store.dataLoaded && !isImportingConfig && !isImportingRules ? "" : "display: none;"}
+    hidden={!ready}
     oninput={store.markDataRevision}
     onchange={store.markDataRevision}
   >
-    <PanelList
-      {store}
-      kind="group"
-      focusId={store.duplicateFocusRequest?.groupId}
-      bind:this={panels}
-    >
-      {#snippet children(group_index)}
-        {@const group = store.data[group_index]}
-        <div class="group-wrapper">
-          {#if group_index === store.firstVisibleGroupIndex}
+    {#if ready}
+      <PanelList
+        {store}
+        kind="group"
+        focusId={store.duplicateFocusRequest?.groupId}
+        bind:this={panels}
+      >
+        {#snippet children(group_index)}
+          {@const group = store.data[group_index]}
+          <div class="group-wrapper">
+            {#if group_index === store.firstVisibleGroupIndex}
+              <div
+                class="group-drop-slot group-drop-slot--top"
+                aria-hidden="true"
+                use:droppable={{
+                  data: { group_index, insert: "before" } as GroupDropSlotData,
+                  scope: "group",
+                  canDrop: (source: GroupDragData, target: GroupDropSlotData) =>
+                    store.canDropGroup(source, target),
+                  dropEffect: "move",
+                  onDrop: store.handleGroupSlotDrop,
+                }}
+              ></div>
+            {/if}
+
+            <SelectionFrame {selection} item={group}>
+              <GroupPanel
+                {group_index}
+                selectionActive={selection.items.length > 0}
+                selected={selection.ids.has(group.id)}
+                ontoggleSelection={() => selection.toggle(group.id)}
+                on:importRules={() => openImportRulesModal(group_index)}
+              />
+            </SelectionFrame>
+
             <div
-              class="group-drop-slot group-drop-slot--top"
+              class="group-drop-slot group-drop-slot--bottom"
               aria-hidden="true"
               use:droppable={{
-                data: { group_index, insert: "before" } as GroupDropSlotData,
+                data: { group_index, insert: "after" } as GroupDropSlotData,
                 scope: "group",
-                canDrop: (source: GroupDragData, target: GroupDropSlotData) =>
-                  store.canDropGroup(source, target),
+                canDrop: store.canDropGroup,
                 dropEffect: "move",
                 onDrop: store.handleGroupSlotDrop,
               }}
             ></div>
-          {/if}
-
-          <SelectionFrame {selection} item={group}>
-            <GroupPanel
-              {group_index}
-              selectionActive={selection.items.length > 0}
-              selected={selection.ids.has(group.id)}
-              ontoggleSelection={() => selection.toggle(group.id)}
-              on:importRules={() => openImportRulesModal(group_index)}
-            />
-          </SelectionFrame>
-
-          <div
-            class="group-drop-slot group-drop-slot--bottom"
-            aria-hidden="true"
-            use:droppable={{
-              data: { group_index, insert: "after" } as GroupDropSlotData,
-              scope: "group",
-              canDrop: store.canDropGroup,
-              dropEffect: "move",
-              onDrop: store.handleGroupSlotDrop,
-            }}
-          ></div>
-        </div>
-      {/snippet}
-    </PanelList>
+          </div>
+        {/snippet}
+      </PanelList>
+    {/if}
   </div>
 </div>
 
@@ -226,11 +227,6 @@
   .group-list {
     padding-top: 1rem;
     min-height: 1px;
-    opacity: 0;
-  }
-
-  .group-list.visible {
-    opacity: 1;
   }
 
   .group-wrapper {
