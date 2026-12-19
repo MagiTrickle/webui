@@ -27,3 +27,16 @@
       inset 0 -8px 8px -6px color-mix(in srgb, var(--red) 32%, transparent);
   }
 }
+
+.rules-row:has([data-save-error]:focus),
+[data-save-error]:focus > .rules-row {
+  animation: invalid-rule-focus 2.2s ease-out;
+}
+
+@keyframes invalid-rule-focus {
+  0%,
+  30% {
+    background-color: color-mix(in srgb, var(--red) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 55%, transparent);
+  }
+}

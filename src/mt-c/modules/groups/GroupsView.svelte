@@ -4,18 +4,14 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
-  import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import {
-    SizeEstimate,
-    type VirtualMeasurement,
-  } from "../../../shared/lib/virtual/size-estimate.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
-  import Search from "./components/Search.svelte";
   import ImportRulesDialog from "./dialogs/ImportRulesDialog.svelte";
   import {
     GROUPS_STORE_CONTEXT,
@@ -28,11 +24,7 @@
   import { toast } from "../../../shared/utils/events";
   import { type Rule } from "../../types";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
-  import {
-    focusSaveValidationField,
-    nextSaveValidationTarget,
-    type SaveValidationTarget,
-  } from "../rules/save-validation";
+  import { saveValidation } from "../rules/save-validation";
 
   type Props = {
     navigation?: Snippet;
@@ -50,74 +42,15 @@
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   const unregisterTransfer = transfer.registerGroups(store);
 
-  let groupList = $state<VirtualList>();
-  let viewportWidth = $state(1280);
-  const ruleSize = new SizeEstimate({ desktop: 38, mobile: 112 });
-  const panelSize = new SizeEstimate({ desktop: 72, mobile: 72 });
-  const ruleEstimate = $derived(ruleSize.forWidth(viewportWidth));
-  function measureRules(measurements: readonly VirtualMeasurement[]) {
-    ruleSize.learn(viewportWidth, measurements);
-  }
-  function measurePanels(measurements: readonly VirtualMeasurement[]) {
-    panelSize.learn(
-      viewportWidth,
-      measurements.filter(({ index }) => {
-        const group = store.data[visibleIndices[index]];
-        return group && !store.open_state[group.id];
-      }),
-    );
-  }
-  const visibleIndices = $derived(
-    store.searchActive
-      ? store.visibleGroups.map((entry) => entry.group_index)
-      : store.data.map((_, index) => index),
-  );
-  store.ensureGroupVisible = async (groupId) => {
-    await tick();
-    const index = visibleIndices.findIndex((original) => store.data[original]?.id === groupId);
-    if (index >= 0) await groupList?.scrollToIndex(index, "nearest");
-    await tick();
-  };
+  let list: PanelList;
+  store.ensureGroupVisible = async (id) => list?.reveal(id);
 
   let listElement: HTMLDivElement;
-  let previousSaveError: SaveValidationTarget | undefined;
-  let revealingSaveError = false;
-
-  async function showNextSaveError() {
-    if (!active || revealingSaveError) return;
-    const target = nextSaveValidationTarget(store.saveValidationTargets(), previousSaveError);
-    if (!target) return;
-
-    revealingSaveError = true;
-    try {
-      if (store.searchActive) {
-        if (target.field === "rule") store.forceVisibleRule(target.panelId, target.ruleId);
-        else store.forceVisibleGroup(target.panelId);
-        store.performSearch();
-        // An index rebuild can outlast the jump to the virtual row.
-        if (store.searchPending) store.searchValue = "";
-      }
-      if (target.field === "rule") store.open_state[target.panelId] = true;
-      await store.ensureGroupVisible?.(target.panelId);
-      if (!active) return;
-      if (target.field === "rule") {
-        await store.ruleScrollers.get(target.panelId)?.(target.ruleId);
-      }
-      if (!active) return;
-
-      const panel = listElement.querySelector(`.group[data-uuid="${CSS.escape(target.panelId)}"]`);
-      const selector =
-        target.field === "rule"
-          ? `.rule[data-uuid="${CSS.escape(target.ruleId)}"] .pattern-input`
-          : target.field === "priority"
-            ? ".priority-trigger"
-            : ".group-name";
-      focusSaveValidationField(panel?.querySelector<HTMLElement>(selector));
-      previousSaveError = target;
-    } finally {
-      revealingSaveError = false;
-    }
-  }
+  const errors = saveValidation(
+    store,
+    async (id) => list?.reveal(id),
+    () => (active ? listElement : undefined),
+  );
 
   const selection = new BulkSelection(store, (index) => store.deleteGroup(index, true));
 
@@ -190,8 +123,6 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={viewportWidth} />
-
 <div class="groups-page">
   <PageControls
     {active}
@@ -209,16 +140,21 @@
     onExport={() => void transfer.exportConfig()}
     onImport={(event) => void transfer.importConfig(event)}
     onSave={() => {
-      previousSaveError = undefined;
+      errors.reset();
       return store.saveChanges();
     }}
-    onSaveBlocked={store.hasValidationErrors ? showNextSaveError : undefined}
+    onSaveBlocked={store.hasValidationErrors ? errors.showNext : undefined}
     saveButtonId="save-changes"
     saveLabel={t("Save Changes")}
   >
     {#snippet search()}
       <CollectionNavigation {navigation}>
-        {#snippet search()}<Search />{/snippet}
+        {#snippet search()}<SearchField
+            expandable
+            class="group-controls-search"
+            bind:value={store.search.value}
+            label={t("Search groups and rules...")}
+          />{/snippet}
       </CollectionNavigation>
     {/snippet}
   </PageControls>
@@ -231,7 +167,7 @@
     <Placeholder variant="loading" minHeight="auto">
       {t("Loading groups...")}
     </Placeholder>
-  {:else if store.noVisibleGroups}
+  {:else if store.search.empty}
     <Placeholder variant="empty" minHeight="auto">
       {t("No matches found")}
     </Placeholder>
@@ -253,30 +189,11 @@
         store.markDataRevision();
     }}
   >
-    <VirtualList
-      bind:this={groupList}
-      count={visibleIndices.length}
-      getKey={(index) => store.data[visibleIndices[index]].id}
-      estimateSize={(index) => {
-        const groupIndex = visibleIndices[index];
-        const group = store.data[groupIndex];
-        const count = store.searchActive
-          ? (store.visibilityMap.get(groupIndex)?.length ?? group.rules.length)
-          : group.rules.length;
-        return (
-          panelSize.forWidth(viewportWidth) +
-          (store.open_state[group.id] && count ? 28 + count * ruleEstimate : 0)
-        );
-      }}
-      {active}
-      revision={visibleIndices}
-      onmeasure={measurePanels}
-    >
-      {#snippet children(index)}
-        {@const group_index = visibleIndices[index]}
+    <PanelList bind:this={list} {store} {active} kind="group">
+      {#snippet children(group_index, position, last)}
         {@const group = store.data[group_index]}
-        <div class="group-wrapper" class:last-group={index === visibleIndices.length - 1}>
-          {#if group_index === store.firstVisibleGroupIndex}
+        <div class="group-wrapper" class:last-group={last}>
+          {#if position === 0}
             <div
               class="group-drop-slot group-drop-slot--top"
               aria-hidden="true"
@@ -295,12 +212,10 @@
             <GroupPanel
               {group_index}
               {active}
-              {ruleEstimate}
-              onmeasureRules={measureRules}
               selectionActive={selection.items.length > 0}
               selected={selection.ids.has(group.id)}
               ontoggleSelection={() => selection.toggle(group.id)}
-              on:importRules={() => openImportRulesModal(group_index)}
+              onimport={() => openImportRulesModal(group_index)}
             />
           </SelectionFrame>
 
@@ -317,7 +232,7 @@
           ></div>
         </div>
       {/snippet}
-    </VirtualList>
+    </PanelList>
   </div>
 </div>
 

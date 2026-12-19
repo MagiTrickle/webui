@@ -1,24 +1,21 @@
 <script lang="ts">
-  import { createEventDispatcher, getContext, untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
 
+  import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import GroupDuplicateMenu from "../../../../shared/modules/groups/GroupDuplicateMenu.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
   import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
-  import RuleList from "../../../components/layout/RuleList.svelte";
   import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupsStore } from "../groups.svelte";
 
-  import { scrollToRule } from "../../../../shared/modules/groups/rule-motion";
-
-  import "./rule-columns.css";
-
+  import { ruleErrors } from "../../../../shared/modules/rule-errors";
   import { copyRulePatternsToClipboard } from "../../../../shared/utils/copy-rule-patterns";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
   import { defaultRule } from "../../../utils/defaults";
 
   type Props = {
     group_index: number;
+    onimport: () => void;
     selectionActive?: boolean;
     selected?: boolean;
     ontoggleSelection?: () => void;
@@ -26,6 +23,7 @@
 
   let {
     group_index,
+    onimport,
     selectionActive = false,
     selected = false,
     ontoggleSelection,
@@ -35,26 +33,8 @@
   if (!store) {
     throw new Error("GroupsStore context is missing");
   }
-  const dispatch = createEventDispatcher();
-
-  let ruleList = $state<RuleList>();
 
   let group = $derived(store.data[group_index]);
-  let searchActive = $derived(store.searchActive);
-  let visibleRuleIndices = $derived(
-    searchActive ? store.visibilityMap.get(group_index) : undefined,
-  );
-  let effectiveOpen = $derived(group ? (store.open_state[group.id] ?? false) : false);
-  let duplicateConflicts = $derived(group ? store.getDuplicateConflictsForGroup(group.id) : []);
-  let hasInvalidRules = $derived.by(() => {
-    store.dataRevision;
-    return group ? group.rules.some((rule) => !isValidRule(rule)) : false;
-  });
-
-  function toggleOpen() {
-    if (!group) return;
-    store.open_state[group.id] = !effectiveOpen;
-  }
 
   function copyRulePatterns() {
     if (group) copyRulePatternsToClipboard(group.rules);
@@ -81,29 +61,6 @@
     store.sortGroupRules(group_index, sorting.sortDirection);
   }
 
-  function handleDuplicateConflictClick(groupId: string, ruleId: string) {
-    const highlighted = store.highlightRuleTemporarily(ruleId);
-    if (!highlighted) return;
-    store.requestDuplicateRuleFocus(groupId, ruleId);
-  }
-
-  $effect(() => {
-    const list = ruleList;
-    if (!group || !list) return;
-    const request = store.duplicateFocusRequest;
-    if (!request || request.groupId !== group.id) return;
-
-    void (async () => {
-      await list.reveal(request.ruleId);
-      scrollToRule(
-        `.rule[data-group-uuid="${group.id}"][data-uuid="${request.ruleId}"]`,
-        `.group[data-uuid="${group.id}"]`,
-      );
-
-      store.consumeDuplicateRuleFocus(request.groupId, request.ruleId, request.nonce);
-    })();
-  });
-
   $effect(() => {
     group?.rules.length;
     if (sorting.sortDirection === null) {
@@ -116,40 +73,28 @@
   <GroupFrame
     {group}
     {group_index}
-    open={effectiveOpen}
-    {toggleOpen}
     {selectionActive}
     {selected}
     {ontoggleSelection}
-    highlight={store.searchMatchedGroupIds.has(group.id) ? store.normalizedSearch : undefined}
-    ondropRule={(from, index) => store.changeRuleIndex(from, index, group_index, 0)}
-    onimport={() => dispatch("importRules")}
+    highlight={store.search.highlight(group.id)}
+    {onimport}
     oncopy={copyRulePatterns}
-    ondelete={() => store.deleteGroup(group_index)}
     onadd={() => {
       store.addRuleToGroup(group_index, defaultRule(), true);
       store.open_state[group.id] = true;
     }}
-    hasDuplicates={duplicateConflicts.length > 0}
-    {hasInvalidRules}
-    toggleLabel={t(effectiveOpen ? "Collapse" : "Expand")}
+    {store}
+    errors={store.invalidRulePanels.has(group.id) ? ruleErrors(store, group_index) : undefined}
+    toggleLabel={t(store.open_state[group.id] ? "Collapse" : "Expand")}
   >
     {#snippet destination()}
       <InterfaceSelect bind:interface={group.interface} />
     {/snippet}
-    {#snippet indicator()}
-      <GroupDuplicateMenu
-        title={t("Duplicate rules")}
-        getConflicts={() => duplicateConflicts}
-        isRuleHighlighted={store.isRuleHighlighted}
-        onConflictClick={handleDuplicateConflictClick}
-      />
-    {/snippet}
     <RuleList
+      panelId={group.id}
       kind="group"
       rules={group.rules}
-      indices={visibleRuleIndices}
-      bind:this={ruleList}
+      indices={store.search.indices(group)}
       sortDirection={sorting.sortDirection}
       onSortPattern={handleSortPattern}
     >
@@ -161,21 +106,9 @@
           {group_index}
           rule_index={originalIndex}
           style={i % 2 ? "" : "background-color: var(--bg-light)"}
-          dragLabel={rule.rule}
           invalid={!isValidRule(rule)}
-          highlight={store.searchMatchedRuleIds.has(rule.id) ? store.normalizedSearch : undefined}
-        >
-          {#snippet columns(grip, typeCell, pattern)}
-            <div class="rule-index">
-              {@render grip()}<span class="rule-number">{originalIndex + 1}</span>
-            </div>
-            <div class="pattern">
-              <div class="label">{t("Pattern")}</div>
-              {@render pattern()}
-            </div>
-            {@render typeCell()}
-          {/snippet}
-        </RuleRow>
+          highlight={store.search.highlight(rule.id)}
+        />
       {/snippet}
     </RuleList>
   </GroupFrame>

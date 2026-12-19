@@ -1,50 +1,40 @@
 <script lang="ts">
-  import { getContext, onMount, tick, type Snippet } from "svelte";
+  import { getContext, tick, type Snippet } from "svelte";
 
-  import Button from "../../../../shared/components/ui/Button.svelte";
-  import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
-  import PanelToggle from "../../../../shared/components/ui/PanelToggle.svelte";
-  import Switch from "../../../../shared/components/ui/Switch.svelte";
-  import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
-  import VirtualList from "../../../../shared/components/ui/VirtualList.svelte";
+  import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import type { VirtualMeasurement } from "../../../../shared/lib/virtual/size-estimate.svelte";
   import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
+  import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
+  import SubscriptionRuleRow from "../../../../shared/modules/subscriptions/SubscriptionRuleRow.svelte";
   import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
-  import SubscriptionRuleRow from "./SubscriptionRuleRow.svelte";
 
-  import { Delete, Dots, Grip, Network, Refresh } from "../../../../shared/components/ui/icons";
-  import { createDragPreview, draggable } from "../../../../shared/lib/dnd";
+  import { Network } from "../../../../shared/components/ui/icons";
+  import { ruleErrors } from "../../../../shared/modules/rule-errors";
   import type { SubscriptionRule } from "../../../types";
   import { ipAddressColumnWidth } from "../../../utils/ip-address-column";
+  import { subscriptionRulePattern } from "../../../utils/subscription-pattern";
 
   type Props = {
     destination?: Snippet;
     showFetchInterface?: boolean;
     ruleTypeCell?: Snippet<[SubscriptionRule]>;
-    typeColumnLabel?: string;
     ruleAddress?: (rule: SubscriptionRule) => string;
     dragScope?: string;
     intervalOptions?: typeof intervals;
     subscription_index: number;
     active?: boolean;
-    ruleEstimate: number;
-    onmeasureRules: (measurements: readonly VirtualMeasurement[]) => void;
   };
 
   let {
     subscription_index,
     active = true,
-    ruleEstimate,
-    onmeasureRules,
-    destination,
+    destination: customDestination,
     showFetchInterface = true,
     ruleTypeCell,
-    typeColumnLabel,
     ruleAddress,
     dragScope = "subscription",
     intervalOptions = intervals,
@@ -55,294 +45,100 @@
     throw new Error("SubscriptionsStore context is missing");
   }
 
-  let ruleList = $state<VirtualList>();
-  onMount(() => {
-    const id = store.data[subscription_index].id;
-    store.ruleScrollers.set(id, async (ruleId) => {
-      await tick();
-      const index =
-        searchActive && visibleRuleIndices
-          ? visibleRuleIndices.findIndex((i) => subscription.rules[i]?.id === ruleId)
-          : subscription.rules.findIndex((rule) => rule.id === ruleId);
-      if (index >= 0) await ruleList?.scrollToIndex(index, "center");
-    });
-    return () => {
-      store.ruleScrollers.delete(id);
-    };
-  });
-
-  const contentId = $props.id();
-  let client_width = $state<number>(Infinity);
-  let is_desktop = $derived(client_width > 668);
-
   let subscription = $derived(store.data[subscription_index]);
   // Size against all source rows, not just the virtual or filtered window.
   const addressWidth = $derived(
     ruleAddress && subscription ? ipAddressColumnWidth(subscription.rules, ruleAddress) : undefined,
   );
-  let searchActive = $derived(store.searchActive);
-  let visibleRuleIndices = $derived(store.visibilityMap.get(subscription_index));
-  let effectiveOpen = $derived(subscription ? (store.open_state[subscription.id] ?? false) : false);
   let urlError = $derived(subscription ? store.subscriptionUrlErrors.get(subscription.id) : null);
 
-  function toggleOpen() {
-    if (!subscription) return;
-    store.open_state[subscription.id] = !effectiveOpen;
+  async function handleTypeChange() {
+    store.markDataRevision();
+    await tick();
+    store.checkRulesValidityState();
   }
-
-  let totalRulesCount = $derived(
-    subscription && searchActive && Array.isArray(visibleRuleIndices)
-      ? visibleRuleIndices.length
-      : (subscription?.rules.length ?? 0),
-  );
-
-  // Keep the source collection in the store; only visible rows create components.
-  function originalRuleIndex(index: number) {
-    return searchActive && Array.isArray(visibleRuleIndices) ? visibleRuleIndices[index] : index;
-  }
-
-  type SubscriptionDnD = {
-    group_id: string;
-    group_index: number;
-    name: string;
-    count: number;
-  };
 </script>
 
-<svelte:window bind:innerWidth={client_width} />
-
 {#if subscription}
-  <div
-    class="subscription-panel"
-    role="listitem"
-    data-uuid={subscription.id}
-    use:draggable={{
-      data: {
-        group_id: subscription.id,
-        group_index: subscription_index,
-        name: subscription.name,
-        count: subscription.rules.length,
-      } as SubscriptionDnD,
-      scope: dragScope,
-      handle: ".subscription-grip",
-      effects: { effectAllowed: "move", dropEffect: "move" },
-      dragImage: (node) =>
-        createDragPreview({
-          sourceEl: (node.querySelector(".subscription-header") ?? node) as HTMLElement,
-          label: subscription.name || "subscription",
-          gripSelector: ".subscription-grip",
-          count: subscription.rules.length,
-        }),
-    }}
-  >
-    <div class="subscription-header">
-      <div class="subscription-left">
-        <div class="subscription-grip" title={t("Drag Subscription")}>
-          <Grip />
-        </div>
-        <SubscriptionInfo
-          {subscription}
-          {urlError}
-          hasInvalidRules={store.invalidRulePanels.has(subscription.id)}
-          normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
-          {intervalOptions}
-        >
-          {#snippet download()}
-            {#if showFetchInterface}
-              <span class="download-line">
-                <span class="icon-wrap"><Network size={14} /></span>
-                <span class="download-label">{t("Download via")}</span>
-                <FetchInterfaceSelect bind:value={subscription.fetchInterface} />
-              </span>
-            {/if}
-          {/snippet}
-        </SubscriptionInfo>
-      </div>
-
-      <div class="subscription-actions">
-        <div class="action interface">
-          {#if destination}
-            {@render destination()}
-          {:else}
-            <RouteSelect
-              bind:interface={subscription.interface}
-              bind:profile={subscription.profile}
-            />
+  <SubscriptionFrame {subscription} {subscription_index} {dragScope} {store}>
+    {#snippet info()}
+      <SubscriptionInfo
+        {subscription}
+        {urlError}
+        errors={store.invalidRulePanels.has(subscription.id)
+          ? ruleErrors(store, subscription_index, subscriptionRulePattern)
+          : undefined}
+        normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
+        {intervalOptions}
+      >
+        {#snippet download()}
+          {#if showFetchInterface}
+            <span class="download-line">
+              <span class="icon-wrap"><Network size={14} /></span>
+              <span class="download-label">{t("Download via")}</span>
+              <FetchInterfaceSelect bind:value={subscription.fetchInterface} />
+            </span>
           {/if}
-        </div>
-
-        <div class="action toggle">
-          <Switch
-            tooltip={t(subscription.enable ? "Disable Subscription" : "Enable Subscription")}
-            class="enable-subscription"
-            bind:checked={subscription.enable}
-          />
-        </div>
-
-        <div class="action sync">
-          <Tooltip value={t("Sync Subscription")}>
-            <Button small onclick={() => store.syncSubscription(subscription_index)}>
-              <Refresh size={20} />
-            </Button>
-          </Tooltip>
-        </div>
-
-        <div class="action delete">
-          {#if is_desktop}
-            <Tooltip value={t("Delete Subscription")}>
-              <Button small onclick={() => store.deleteSubscription(subscription_index)}>
-                <Delete size={20} />
-              </Button>
-            </Tooltip>
-          {:else}
-            <DropdownMenu>
-              {#snippet trigger()}
-                <Dots size={20} />
-              {/snippet}
-              {#snippet item1()}
-                <Button general onclick={() => store.syncSubscription(subscription_index)}>
-                  <div class="dd-icon"><Refresh size={20} /></div>
-                  <div class="dd-label">{t("Sync")}</div>
-                </Button>
-              {/snippet}
-              {#snippet item2()}
-                <Button general onclick={() => store.deleteSubscription(subscription_index)}>
-                  <div class="dd-icon"><Delete size={20} /></div>
-                  <div class="dd-label">{t("Delete Subscription")}</div>
-                </Button>
-              {/snippet}
-            </DropdownMenu>
-          {/if}
-        </div>
-
-        <div class="action collapse">
-          <PanelToggle
-            open={effectiveOpen}
-            label={t(effectiveOpen ? "Collapse" : "Expand")}
-            controls={contentId}
-            onclick={toggleOpen}
-          />
-        </div>
-      </div>
+        {/snippet}
+      </SubscriptionInfo>
+    {/snippet}
+    {#snippet destination()}
+      {#if customDestination}
+        {@render customDestination()}
+      {:else}
+        <RouteSelect bind:interface={subscription.interface} bind:profile={subscription.profile} />
+      {/if}
+    {/snippet}
+    {#snippet extra()}
       <EdgeNumberInput
         title={t("Subscription priority")}
         label={`${t("Subscription priority")}: ${subscription.name}`}
         bind:value={subscription.priority}
       />
-    </div>
+    {/snippet}
 
-    <div id={contentId} hidden={!effectiveOpen} class:subscription-rules-scroll={!!ruleAddress}>
-      {#if effectiveOpen}
-        <div
-          class="subscription-rules-table"
-          class:has-address={!!ruleAddress}
-          style:--subscription-address-width={addressWidth}
-        >
-          {#if totalRulesCount > 0}
-            <div class="subscription-rules-header">
-              <div class="subscription-rules-header-column total">
-                #{totalRulesCount}
-              </div>
-              {#snippet patternHeader()}
-                <div class="subscription-rules-header-column pattern">{t("Pattern")}</div>
-              {/snippet}
-              {#if ruleAddress}
-                <div class="subscription-rules-header-column">{t("IP address")}</div>
-              {:else}
-                {@render patternHeader()}
-              {/if}
-              <div class="subscription-rules-header-column">
-                {typeColumnLabel ?? t("Type")}
-              </div>
-              {#if ruleAddress}
-                {@render patternHeader()}
-              {/if}
-              <div class="subscription-rules-header-column">{t("Enabled")}</div>
+    <div
+      class:subscription-rules-scroll={!!ruleAddress}
+      class:host-subscription-rules={!!addressWidth}
+      style:--address-width={addressWidth}
+    >
+      <RuleList
+        panelId={subscription.id}
+        kind="subscription"
+        {active}
+        rules={subscription.rules}
+        indices={store.search.indices(subscription)}
+        leading={ruleAddress ? { label: t("IP address") } : undefined}
+      >
+        {#snippet children(rule, originalIndex, index)}
+          {#snippet address()}
+            {@const value = ruleAddress?.(rule)}
+            <div class="subscription-rule-address">
+              <div class="label">{t("IP address")}</div>
+              <span class="host-rule-address" title={value}>{value}</span>
             </div>
-          {/if}
-          <div class="subscription-rules">
-            {#if totalRulesCount > 0}
-              <VirtualList
-                bind:this={ruleList}
-                recycle
-                count={totalRulesCount}
-                getKey={(index) => subscription.rules[originalRuleIndex(index)].id}
-                estimateSize={ruleEstimate}
-                measurementKey={subscription.rules}
-                onmeasure={onmeasureRules}
-                active={active && effectiveOpen}
-                revision={visibleRuleIndices ?? subscription.rules}
-              >
-                {#snippet children(index)}
-                  {@const originalIndex = originalRuleIndex(index)}
-                  <SubscriptionRuleRow
-                    {ruleTypeCell}
-                    {typeColumnLabel}
-                    address={ruleAddress?.(subscription.rules[originalIndex])}
-                    key={subscription.rules[originalIndex].id}
-                    bind:rule={subscription.rules[originalIndex]}
-                    rule_index={originalIndex}
-                    {subscription_index}
-                    style={index % 2 ? "" : "background-color: var(--bg-light)"}
-                  />
-                {/snippet}
-              </VirtualList>
-            {/if}
-          </div>
-        </div>
-      {/if}
+          {/snippet}
+          {#snippet typeCell()}{@render ruleTypeCell?.(rule)}{/snippet}
+          <SubscriptionRuleRow
+            {rule}
+            subscriptionId={subscription.id}
+            pattern={subscriptionRulePattern(rule.rule, rule.type)}
+            invalid={!store.isRuleValid(subscription.id, rule)}
+            onTypeChange={handleTypeChange}
+            leading={ruleAddress ? address : undefined}
+            typeCell={ruleTypeCell ? typeCell : undefined}
+            rule_index={originalIndex}
+            {subscription_index}
+            style={index % 2 ? "" : "background-color: var(--bg-light)"}
+          />
+        {/snippet}
+      </RuleList>
     </div>
-  </div>
+  </SubscriptionFrame>
 {/if}
 
 <style>
-  .subscription-panel {
-    background-color: var(--bg-medium);
-    border-radius: 0.5rem;
-    border: 1px solid var(--bg-light-extra);
-    transition:
-      transform 0.12s ease,
-      opacity 0.12s ease,
-      box-shadow 0.12s ease;
-  }
-
-  .subscription-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 2rem 0.5rem 0.5rem;
-    border-radius: 0.5rem;
-    background-color: var(--bg-light);
-    position: relative;
-  }
-
-  .subscription-left {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .subscription-grip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-right: 0.1rem;
-    margin-left: 0.1rem;
-    color: var(--text-2);
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-user-drag: none;
-
-    &:hover {
-      color: var(--text);
-    }
-  }
-
-  .subscription-panel :global(.subscription-name) {
+  :global(.subscription-panel .subscription-name) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -369,24 +165,24 @@
   }
 
   .download-line :global([data-select-trigger]),
-  .subscription-panel :global(.update-interval [data-select-trigger]) {
+  :global(.subscription-panel .update-interval [data-select-trigger]) {
     padding: 0;
     font: inherit;
     color: inherit;
   }
 
   .download-line :global(.selected),
-  .subscription-panel :global(.update-interval .selected) {
+  :global(.subscription-panel .update-interval .selected) {
     gap: 0.25em;
   }
 
   .download-line :global(.selected-text),
-  .subscription-panel :global(.update-interval .selected-text) {
+  :global(.subscription-panel .update-interval .selected-text) {
     height: auto;
   }
 
   .download-line :global(.selected-value),
-  .subscription-panel :global(.update-interval .selected-value) {
+  :global(.subscription-panel .update-interval .selected-value) {
     padding-left: 0;
     line-height: inherit;
   }
@@ -396,147 +192,25 @@
     align-items: center;
     opacity: 0.7;
   }
-  .subscription-actions {
-    min-height: 2.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    flex-shrink: 0;
-
-    &:global([data-switch-root]) {
-      margin: 0 0.3rem;
-    }
-  }
-
-  .subscription-actions .action {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .subscription-panel :global(.update-interval) {
+  :global(.subscription-panel .update-interval) {
     gap: 0.25em;
   }
-  .subscription-panel :global(.update-interval [data-select-content]) {
+  :global(.subscription-panel .update-interval [data-select-content]) {
     z-index: 1;
   }
 
-  .subscription-rules-header {
-    display: grid;
-    grid-template-columns: var(--subscription-rules-columns, minmax(2.5rem, auto) 5.5fr 1fr 0.6fr);
-    gap: 0.5rem;
-    align-items: center;
-    font-size: 0.9rem;
-    color: var(--text-2);
-    padding: 0.6rem 0 0.2rem 0;
-    border-bottom: 1px solid var(--bg-light-extra);
-  }
-
-  .subscription-rules-header-column {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-
-    &.total {
-      padding-left: 0.2rem;
-      padding-right: 0.2rem;
-    }
-  }
-
-  .subscription-rules-scroll {
-    min-width: 0;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
-  .subscription-rules-table.has-address {
-    --subscription-rules-columns: 2.5rem var(--subscription-address-width) 7rem minmax(12rem, 1fr)
-      5rem;
-    min-width: calc(28.7rem + var(--subscription-address-width));
-    font-size: 1rem;
-  }
-
-  .has-address .subscription-rules-header {
-    /* ch must resolve against the same font size as the row grid. */
-    font-size: 1rem;
-    padding-inline: 0.1rem;
-  }
-
-  .has-address .subscription-rules-header-column {
-    font-size: 0.9rem;
-  }
-
   @media (min-width: 701px) {
-    .subscription-panel :global(.update-line) {
+    :global(.subscription-panel .update-line) {
       flex-wrap: nowrap;
     }
-    .subscription-panel :global(.update-text) {
+    :global(.subscription-panel .update-text) {
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .subscription-panel :global(.update-interval) {
+    :global(.subscription-panel .update-interval) {
       flex-shrink: 0;
-    }
-  }
-
-  @media (max-width: 700px) {
-    .subscription-rules-table.has-address {
-      /* Keep IP / Type / Pattern stacked on mobile, like manual Hosts rules. */
-      min-width: calc(8.95rem + var(--subscription-address-width));
-    }
-
-    .has-address .subscription-rules-header {
-      display: none;
-    }
-
-    .subscription-header {
-      display: flex;
-      flex-direction: column;
-      align-items: start;
-      justify-content: center;
-    }
-
-    .subscription-left {
-      width: 100%;
-      position: relative;
-    }
-
-    .subscription-grip {
-      display: none;
-    }
-
-    .subscription-actions {
-      width: 100%;
-      justify-content: flex-start;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      margin-left: 0;
-      margin-top: 0;
-    }
-
-    .subscription-actions .action.interface {
-      flex: 0 1 auto;
-      min-width: 100px;
-    }
-
-    .subscription-actions .action.toggle {
-      margin-left: auto;
-    }
-
-    .subscription-actions .action.sync {
-      display: none;
-    }
-
-    .subscription-rules-header {
-      height: 1px;
-      padding: 0;
-      border: none;
-      & .subscription-rules-header-column {
-        display: none;
-      }
     }
   }
 </style>

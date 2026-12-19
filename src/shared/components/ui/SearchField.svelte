@@ -1,33 +1,20 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
-  import { Search } from "../../../shared/components/ui/icons";
+  import { Search } from "./icons";
 
   type Props = {
     value: string;
     label: string;
     placeholder?: string;
-    disabled?: boolean;
     expandable?: boolean;
-    id?: string;
-    name?: string;
     class?: string;
-    style?: string;
-    icon?: Snippet;
     oninput?: (event: Event) => void;
   };
-
   let {
     value = $bindable(""),
     label,
-    placeholder = label,
-    disabled = false,
+    placeholder,
     expandable = false,
-    id,
-    name,
-    class: className = "",
-    style,
-    icon,
+    class: className,
     oninput,
   }: Props = $props();
   let input: HTMLInputElement;
@@ -41,7 +28,6 @@
       !(event.metaKey || event.ctrlKey) ||
       (event.code !== "KeyF" && event.key.toLowerCase() !== "f") ||
       document.querySelector('[data-dialog-content][data-state="open"]') ||
-      disabled ||
       !input?.getClientRects().length
     )
       return;
@@ -51,7 +37,7 @@
   }
 
   function focusInput(event: PointerEvent) {
-    if (disabled || event.target instanceof HTMLInputElement) return;
+    if (event.target instanceof HTMLInputElement) return;
     // Preserve focus while clicking the icon of an expanded mobile search.
     event.preventDefault();
     input?.focus();
@@ -68,35 +54,36 @@
 
 <svelte:window onkeydown={handleShortcut} />
 
-<label
-  class={`search-container ${className}`}
-  class:expandable
-  class:disabled
-  {style}
-  onpointerdown={focusInput}
->
-  <span class="icon-wrapper" aria-hidden="true">
-    {#if icon}{@render icon()}{:else}<Search size={22} />{/if}
-  </span>
-  <span class="input-wrapper">
-    <input
-      bind:this={input}
-      bind:value
-      {id}
-      {name}
-      {disabled}
-      {placeholder}
-      {oninput}
-      onkeydown={handleEscape}
-      aria-label={label}
-      type="search"
-      class="search-input"
-      data-page-search
-    />
-  </span>
-</label>
+<search class={className} class:page-search={expandable}>
+  <label class="search-container" class:expandable onpointerdown={focusInput}>
+    <span class="icon-wrapper" aria-hidden="true"><Search /></span>
+    <span class="input-wrapper">
+      <input
+        bind:this={input}
+        bind:value
+        placeholder={placeholder ?? label}
+        {oninput}
+        onkeydown={handleEscape}
+        aria-label={label}
+        type="search"
+        class="search-input"
+        data-page-search
+      />
+    </span>
+  </label>
+</search>
 
 <style>
+  search {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .page-search {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    transition: flex-grow 0.3s ease;
+  }
   .search-container {
     --search-icon-size: 22px;
     --search-collapsed-width: calc(var(--search-icon-size) + 1.2rem + 2px);
@@ -167,17 +154,21 @@
   .search-input::-webkit-search-cancel-button {
     cursor: pointer;
   }
-  .disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
   .expandable {
     width: auto;
   }
   .expandable .input-wrapper {
-    width: min(700px, 50vw);
+    width: var(--search-width, min(600px, 55vw));
+  }
+  @media (min-width: 571px) {
+    .expandable {
+      --search-icon-size: 1.5rem;
+    }
   }
   @media (max-width: 570px) {
+    .page-search {
+      flex: 1 1 auto;
+    }
     .expandable {
       width: var(--search-collapsed-width);
       height: var(--search-collapsed-width);
@@ -207,6 +198,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .page-search,
     .search-container,
     .input-wrapper,
     .search-input {

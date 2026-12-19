@@ -2,7 +2,7 @@ import { sortPatterns, type SortDirection } from "../../shared/utils/rule-sorter
 import type { Rule } from "../types";
 
 export type { SortDirection };
-export type SortField = "pattern" | "name";
+export type SortField = "pattern" | "address";
 
 export function sortRules(
   rules: Rule[],

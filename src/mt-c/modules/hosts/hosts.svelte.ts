@@ -68,12 +68,16 @@ export class HostGroupsStore extends GroupsStore {
     this.hostGroups
       .map((group) => hostGroupValidationError({ ...group, rules: [] }))
       .find(Boolean) ??
-      (this.duplicateRuleIds.size ? "Duplicate hosts rule in a group" : undefined) ??
+      (this.duplicates.index.ruleIds.size ? "Duplicate hosts rule in a group" : undefined) ??
       (!this.valid_rules ? "Check group fields" : undefined),
   );
   canSaveHosts = $derived(
     this.hasUnsavedChanges && !this.saving && !this.validationPending && !this.validationError,
   );
+
+  protected override ruleSearchText(rule: Rule) {
+    return `${rule.name}\n${rule.rule}`;
+  }
 
   override isRuleValid = (_groupId: string, rule: Rule) => !hostRuleValidationError(rule);
   override getRuleDuplicateKey = (rule: Rule, groupId: string) =>
@@ -140,7 +144,7 @@ export class HostGroupsStore extends GroupsStore {
     this.data.unshift(group);
     this.open_state[id] = true;
     this.markDataRevision();
-    this.forceVisibleGroup(id);
+    this.search.reveal(id);
     await tick();
     await this.ensureGroupVisible?.(id);
     await tick();
@@ -330,7 +334,7 @@ export class HostSubscriptionsStore extends SubscriptionsStore {
     this.data.unshift(editor);
     this.open_state[editor.id] = true;
     this.markDataRevision();
-    this.forceVisibleGroup(editor.id);
+    this.search.reveal(editor.id);
   }
 
   override async deleteSubscription(index: number, confirmed = false) {
@@ -340,26 +344,12 @@ export class HostSubscriptionsStore extends SubscriptionsStore {
     if (!removed) return;
     this.data.splice(index, 1);
     delete this.open_state[removed.id];
-    this.removeForcedGroup(removed.id);
+    this.search.removePanel(removed.id);
     this.markDataRevision();
   }
 
-  override performSearch() {
-    super.performSearch();
-    const query = this.normalizedSearch;
-    if (!query) return;
-    const visible = new Map(this.visibleSubscriptions.map((entry) => [entry.group_index, entry]));
-    for (let index = 0; index < this.hostSubscriptions.length; index++) {
-      const existing = visible.get(index);
-      if (existing?.ruleIndices === null) continue;
-      const matches = new Set(existing?.ruleIndices ?? []);
-      this.hostSubscriptions[index].rules.forEach((rule, ruleIndex) => {
-        if (rule.address.toLowerCase().includes(query)) matches.add(ruleIndex);
-      });
-      if (matches.size)
-        visible.set(index, { group_index: index, ruleIndices: [...matches].sort((a, b) => a - b) });
-    }
-    this.visibleSubscriptions = [...visible.values()].sort((a, b) => a.group_index - b.group_index);
+  protected override ruleSearchText(rule: SubscriptionRule) {
+    return "address" in rule ? `${rule.address}\n${rule.rule}` : rule.rule;
   }
 
   override async syncSubscription(index: number) {

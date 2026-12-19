@@ -1,11 +1,13 @@
 import { tick } from "svelte";
 
 import { t } from "../../../shared/data/locale.svelte";
+import { GroupDuplicates } from "../../../shared/modules/groups/group-duplicates.svelte";
+import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
+import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
 
-import type { DuplicateConflict } from "../../../shared/modules/groups/duplicates";
-import { searchHighlights } from "../../../shared/modules/groups/highlights";
-import { captureRuleMove } from "../../../shared/modules/groups/rule-motion";
+import { indexDuplicates, ruleKey } from "../../../shared/modules/groups/duplicates";
+import { movePanel, moveRule } from "../../../shared/modules/reorder";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
 import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
@@ -38,10 +40,7 @@ export function notifyGroupSave(removed: number, persisted = true) {
   else if (removed) toast.info(summary);
 }
 
-const SEARCH_DEBOUNCE_MS = 150 as const;
 const IMPORT_GROUPS_INSERT_CHUNK_SIZE = 25 as const;
-export const RULE_SEARCH_MATCH_NAME = 1 << 0;
-export const RULE_SEARCH_MATCH_PATTERN = 1 << 1;
 
 function isGroupRuleValid(rule: Rule, savedRules?: readonly Rule[]) {
   if (!rule.rule.trim()) return isBlankGroupRule(rule);
@@ -51,13 +50,6 @@ function isGroupRuleValid(rule: Rule, savedRules?: readonly Rule[]) {
     VALIDATOR_MAP[rule.type](rule.rule)
   );
 }
-
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-export type VisibleGroup = {
-  group_index: number;
-  ruleIndices: number[] | null;
-};
 
 export type GroupDragData = {
   group_id: string;
@@ -70,32 +62,6 @@ export type GroupDragData = {
 export type GroupDropSlotData = {
   group_index: number;
   insert: "before" | "after";
-};
-
-export type GroupDuplicateConflict = DuplicateConflict & { ruleName: string };
-export type DuplicateRuleFocusRequest = {
-  groupId: string;
-  ruleId: string;
-  nonce: number;
-};
-
-type DuplicateComputationResult = {
-  duplicateRules: Set<string>;
-  duplicateGroups: Set<string>;
-  conflictsByKey: Map<string, GroupDuplicateConflict[]>;
-  keysByGroup: Map<string, Set<string>>;
-};
-
-type SearchIndexRule = {
-  id: string;
-  nameLower: string;
-  patternLower: string;
-};
-
-type SearchIndexGroup = {
-  id: string;
-  nameLower: string;
-  rules: SearchIndexRule[];
 };
 
 type GroupsStoreOptions = {
@@ -149,6 +115,7 @@ export class GroupsStore {
   }
 
   open_state = $state<Record<string, boolean>>({});
+  readonly focus = new RuleFocus(this);
   panelState = $state<
     Record<
       string,
@@ -160,33 +127,15 @@ export class GroupsStore {
     >
   >({});
   ensureGroupVisible?: (groupId: string) => Promise<void>;
-  ruleScrollers = new Map<string, (ruleId: string) => Promise<void>>();
 
   getPanelState(groupId: string) {
     this.panelState[groupId] ??= { sortField: null, sortDirection: "asc", initialOrderIds: null };
     return this.panelState[groupId];
   }
 
-  searchValue = $state("");
-  visibleGroups = $state<VisibleGroup[]>([]);
-  searchPending = $state(false);
-  searchMatchedGroupIds = $state<Set<string>>(new Set());
-  searchRuleMatchMaskById = $state<Map<string, number>>(new Map());
-
-  normalizedSearch = $derived(this.searchValue.trim().toLowerCase());
-  searchActive = $derived(Boolean(this.normalizedSearch));
-
-  searchIndex = $state<SearchIndexGroup[]>([]);
-  searchIndexRevision = $state(-1);
-
-  visibilityMap = $derived(new Map(this.visibleGroups.map((v) => [v.group_index, v.ruleIndices])));
-
-  firstVisibleGroupIndex = $derived(
-    this.searchActive ? (this.visibleGroups.length ? this.visibleGroups[0].group_index : -1) : 0,
-  );
-
-  noVisibleGroups = $derived(
-    this.searchActive && !this.searchPending && this.visibleGroups.length === 0,
+  readonly search = new RuleSearch(
+    () => this.tracker.rawData,
+    (rule) => this.ruleSearchText(rule),
   );
 
   fetchError = $state(false);
@@ -198,31 +147,16 @@ export class GroupsStore {
   isEmptyData = $derived(
     this.dataLoaded &&
       !this.fetchError &&
-      !this.searchActive &&
-      !this.searchPending &&
+      !this.search.active &&
+      !this.search.pending &&
       this.data.length === 0,
   );
-  duplicateRuleIds = $state<Set<string>>(new Set());
-  duplicateGroupIds = $state<Set<string>>(new Set());
-  // Detailed rows are requested only by an open menu. Sharing the key index
-  // avoids materializing every group's copy of all matching rules at once.
-  duplicateConflictsByGroup = new Map<string, GroupDuplicateConflict[]>();
-  #conflictsByKey = new Map<string, GroupDuplicateConflict[]>();
-  #duplicateKeysByGroup = new Map<string, Set<string>>();
-  #duplicateIndexVersion = $state(0);
-  #duplicateWorkGeneration = 0;
+  readonly duplicates = new GroupDuplicates<Rule>(
+    () => this.tracker.rawData,
+    this.focus,
+    (rule, id) => this.getRuleDuplicateKey(rule, id),
+  );
   #validationGeneration = 0;
-  highlightedRuleId = $state<string | null>(null);
-  duplicateFocusRequest = $state<DuplicateRuleFocusRequest | null>(null);
-
-  #forcedGroupIds = new Set<string>();
-  #forcedRuleIdsByGroup = new Map<string, Set<string>>();
-  #forcedSearchKey = "";
-  #debounceTimer: number | null = null;
-  #duplicateRuleIdsTimer: number | null = null;
-  #highlightedRuleTimer: number | null = null;
-  #searchIndexBuildToken = 0;
-  #searchIndexBuilding = false;
   #dispose: (() => void) | null = null;
 
   constructor(options: GroupsStoreOptions = {}) {
@@ -247,74 +181,26 @@ export class GroupsStore {
       $effect(() => {
         this.dataRevision;
         if (typeof window === "undefined") return;
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           if (this.#validatedRevision !== this.dataRevision) void this.#checkRulesValidityAsync();
         }, 10);
+        return () => clearTimeout(timer);
       });
 
-      $effect(() => {
-        const query = this.normalizedSearch;
-        this.dataRevision;
-        this.data.length;
-
-        if (this.#debounceTimer) {
-          clearTimeout(this.#debounceTimer);
-          this.#debounceTimer = null;
-        }
-
-        if (!query) {
-          this.#cancelSearchIndexBuild();
-          this.visibleGroups = this.data.map((_, index) => ({
-            group_index: index,
-            ruleIndices: null,
-          }));
-          this.#clearSearchMatches();
-          this.searchPending = false;
-          return;
-        }
-
-        this.searchPending = true;
-
-        if (this.searchIndexRevision !== this.dataRevision) {
-          this.#startSearchIndexBuild();
-        }
-
-        if (typeof window === "undefined") {
-          this.performSearch();
-          return;
-        }
-
-        this.#debounceTimer = window.setTimeout(() => this.performSearch(), SEARCH_DEBOUNCE_MS);
-      });
+      $effect(() => this.search.update(this.dataRevision));
 
       $effect(() => {
         if (this.isAllRendered) {
           this.onRenderComplete?.();
         }
       });
-
-      return () => {
-        if (this.#debounceTimer) {
-          clearTimeout(this.#debounceTimer);
-          this.#debounceTimer = null;
-        }
-
-        if (this.#duplicateRuleIdsTimer) {
-          clearTimeout(this.#duplicateRuleIdsTimer);
-          this.#duplicateRuleIdsTimer = null;
-        }
-
-        if (this.#highlightedRuleTimer) {
-          clearTimeout(this.#highlightedRuleTimer);
-          this.#highlightedRuleTimer = null;
-        }
-      };
     });
   }
 
   destroy() {
+    this.duplicates.cancel();
+    this.focus.clear();
     this.#loadGeneration++;
-    this.#duplicateWorkGeneration++;
     this.#validationGeneration++;
     if (typeof window !== "undefined") {
       window.removeEventListener("keydown", this.handleSaveShortcut);
@@ -353,7 +239,7 @@ export class GroupsStore {
       }
     } finally {
       if (generation === this.#loadGeneration) {
-        this.refreshDuplicateRuleIds();
+        this.duplicates.refresh();
         this.dataLoaded = true;
       }
     }
@@ -374,7 +260,7 @@ export class GroupsStore {
     this.fetchError = false;
     this.dataLoaded = true;
     this.markDataRevision();
-    this.refreshDuplicateRuleIds();
+    this.duplicates.refresh();
   }
 
   /** Build the replacement offscreen; the page commits all prepared sections together. */
@@ -411,7 +297,7 @@ export class GroupsStore {
         }
       }
     }
-    const work = this.#duplicateComputation(next);
+    const work = indexDuplicates(next, this.getRuleDuplicateKey);
     let result = work.next();
     while (!result.done) {
       if (performance.now() >= deadline) {
@@ -430,22 +316,14 @@ export class GroupsStore {
       commit: () => {
         validate();
         this.#loadGeneration++;
-        if (this.#duplicateRuleIdsTimer) {
-          clearTimeout(this.#duplicateRuleIdsTimer);
-          this.#duplicateRuleIdsTimer = null;
-        }
         this.#savedRules = savedRules;
         this.tracker = tracker;
         this.fetchError = false;
         this.dataLoaded = true;
         this.invalidRulePanels = invalidPanels;
-        this.markDataRevision();
+        this.dataRevision++;
         this.#validatedRevision = this.dataRevision;
-        if (this.#duplicateRuleIdsTimer) {
-          clearTimeout(this.#duplicateRuleIdsTimer);
-          this.#duplicateRuleIdsTimer = null;
-        }
-        this.#applyDuplicateComputation(duplicates);
+        this.duplicates.apply(duplicates);
       },
     };
   }
@@ -478,264 +356,8 @@ export class GroupsStore {
     }
   };
 
-  forceVisibleGroup(groupId: string) {
-    if (!this.normalizedSearch) return;
-    this.#forcedGroupIds.add(groupId);
-    this.#forcedSearchKey = this.normalizedSearch;
-  }
-
-  forceVisibleRule(groupId: string, ruleId: string) {
-    if (!this.normalizedSearch) return;
-    let forced = this.#forcedRuleIdsByGroup.get(groupId);
-    if (!forced) {
-      forced = new Set<string>();
-      this.#forcedRuleIdsByGroup.set(groupId, forced);
-    }
-    forced.add(ruleId);
-    this.#forcedSearchKey = this.normalizedSearch;
-  }
-
-  removeForcedGroup(groupId: string) {
-    this.#forcedGroupIds.delete(groupId);
-    this.#forcedRuleIdsByGroup.delete(groupId);
-  }
-
-  removeForcedRule(groupId: string, ruleId: string) {
-    const forced = this.#forcedRuleIdsByGroup.get(groupId);
-    if (!forced) return;
-    forced.delete(ruleId);
-    if (!forced.size) this.#forcedRuleIdsByGroup.delete(groupId);
-  }
-
-  moveForcedRule(sourceGroupId: string, targetGroupId: string, ruleId: string) {
-    if (sourceGroupId === targetGroupId) return;
-    const forced = this.#forcedRuleIdsByGroup.get(sourceGroupId);
-    if (!forced?.has(ruleId)) return;
-    forced.delete(ruleId);
-    if (!forced.size) this.#forcedRuleIdsByGroup.delete(sourceGroupId);
-    let targetForced = this.#forcedRuleIdsByGroup.get(targetGroupId);
-    if (!targetForced) {
-      targetForced = new Set<string>();
-      this.#forcedRuleIdsByGroup.set(targetGroupId, targetForced);
-    }
-    targetForced.add(ruleId);
-  }
-
-  syncRuleDeletion(groupIndex: number, ruleIndex: number) {
-    if (!this.searchActive) return;
-    const targetIndex = this.visibleGroups.findIndex((entry) => entry.group_index === groupIndex);
-    if (targetIndex === -1) return;
-    const target = this.visibleGroups[targetIndex];
-    if (!target?.ruleIndices) return;
-
-    const ruleIndices = target.ruleIndices;
-    let write = 0;
-    for (let i = 0; i < ruleIndices.length; i++) {
-      const index = ruleIndices[i];
-      if (index === ruleIndex) continue;
-      ruleIndices[write] = index > ruleIndex ? index - 1 : index;
-      write += 1;
-    }
-
-    if (write === 0) {
-      this.visibleGroups.splice(targetIndex, 1);
-      return;
-    }
-
-    ruleIndices.length = write;
-    target.ruleIndices = ruleIndices;
-    this.visibleGroups[targetIndex] = target;
-  }
-
-  #resetForcedVisibility(searchKey: string) {
-    if (!this.#forcedSearchKey) return;
-    if (this.#forcedSearchKey !== searchKey) {
-      this.#forcedGroupIds.clear();
-      this.#forcedRuleIdsByGroup.clear();
-      this.#forcedSearchKey = "";
-    }
-  }
-
-  #clearSearchMatches() {
-    this.searchMatchedGroupIds = new Set();
-    this.searchRuleMatchMaskById = new Map();
-  }
-
-  #cancelSearchIndexBuild() {
-    this.#searchIndexBuildToken += 1;
-  }
-
-  #startSearchIndexBuild(incrementToken = true) {
-    if (incrementToken) {
-      this.#searchIndexBuildToken += 1;
-    }
-
-    if (this.#searchIndexBuilding) return;
-    void this.#buildSearchIndex(this.#searchIndexBuildToken);
-  }
-
-  async #buildSearchIndex(token: number) {
-    if (!this.searchActive) return;
-
-    this.#searchIndexBuilding = true;
-    const revision = this.dataRevision;
-    const groups = this.data;
-    const total = groups.length;
-    const nextIndex = new Array<SearchIndexGroup>(total);
-
-    const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-    let lastYield = now();
-
-    const maybeYield = async () => {
-      if (now() - lastYield < 8) return;
-      await this.#yieldToMain();
-      lastYield = now();
-    };
-
-    const abortIfStale = () => token !== this.#searchIndexBuildToken || !this.searchActive;
-
-    for (let i = 0; i < total; i++) {
-      if (abortIfStale()) {
-        this.#searchIndexBuilding = false;
-        if (this.searchActive && token !== this.#searchIndexBuildToken) {
-          this.#startSearchIndexBuild(false);
-        }
-        return;
-      }
-
-      const group = groups[i];
-      const rules = group.rules;
-      const rulesCount = rules.length;
-      const indexedRules = new Array<SearchIndexRule>(rulesCount);
-
-      for (let r = 0; r < rulesCount; r++) {
-        const rule = rules[r];
-        indexedRules[r] = {
-          id: rule.id,
-          nameLower: (rule.name || "").toLowerCase(),
-          patternLower: (rule.rule || "").toLowerCase(),
-        };
-        if ((r & 31) === 0) {
-          await maybeYield();
-          if (abortIfStale()) {
-            this.#searchIndexBuilding = false;
-            if (this.searchActive && token !== this.#searchIndexBuildToken) {
-              this.#startSearchIndexBuild(false);
-            }
-            return;
-          }
-        }
-      }
-
-      nextIndex[i] = {
-        id: group.id,
-        nameLower: (group.name || "").toLowerCase(),
-        rules: indexedRules,
-      };
-
-      if ((i & 7) === 0) {
-        await maybeYield();
-      }
-    }
-
-    if (abortIfStale()) {
-      this.#searchIndexBuilding = false;
-      if (this.searchActive && token !== this.#searchIndexBuildToken) {
-        this.#startSearchIndexBuild(false);
-      }
-      return;
-    }
-
-    if (this.dataRevision !== revision) {
-      this.#searchIndexBuilding = false;
-      if (this.searchActive) {
-        this.#startSearchIndexBuild(false);
-      }
-      return;
-    }
-
-    this.searchIndex = nextIndex;
-    this.searchIndexRevision = revision;
-    this.#searchIndexBuilding = false;
-
-    if (this.normalizedSearch) {
-      this.performSearch();
-    } else {
-      this.searchPending = false;
-    }
-  }
-
-  performSearch() {
-    const query = this.normalizedSearch;
-    this.#resetForcedVisibility(query);
-
-    if (!query) {
-      this.visibleGroups = this.data.map((_, index) => ({
-        group_index: index,
-        ruleIndices: null,
-      }));
-      this.#clearSearchMatches();
-      this.searchPending = false;
-      return;
-    }
-
-    if (this.searchIndexRevision !== this.dataRevision) {
-      this.#clearSearchMatches();
-      this.searchPending = true;
-      return;
-    }
-
-    const nextVisible: VisibleGroup[] = [];
-    const matchedGroupIds = new Set<string>();
-    const ruleMatchMaskById = new Map<string, number>();
-    const searchIndex = this.searchIndex;
-    const len = searchIndex.length;
-
-    for (let i = 0; i < len; i++) {
-      const indexedGroup = searchIndex[i];
-      const isForcedGroup = this.#forcedGroupIds.has(indexedGroup.id);
-      const isGroupMatchedByName = indexedGroup.nameLower.includes(query);
-
-      if (isForcedGroup || isGroupMatchedByName) {
-        if (isGroupMatchedByName) {
-          matchedGroupIds.add(indexedGroup.id);
-        }
-        nextVisible.push({ group_index: i, ruleIndices: null });
-        continue;
-      }
-
-      const matchedRuleIndices: number[] = [];
-      const forcedRules = this.#forcedRuleIdsByGroup.get(indexedGroup.id);
-      const rules = indexedGroup.rules;
-      const rulesLen = rules.length;
-
-      for (let r = 0; r < rulesLen; r++) {
-        const indexedRule = rules[r];
-        let matchMask = 0;
-        if (indexedRule.nameLower.includes(query)) {
-          matchMask |= RULE_SEARCH_MATCH_NAME;
-        }
-        if (indexedRule.patternLower.includes(query)) {
-          matchMask |= RULE_SEARCH_MATCH_PATTERN;
-        }
-
-        if (forcedRules?.has(indexedRule.id) || matchMask !== 0) {
-          matchedRuleIndices.push(r);
-          if (matchMask !== 0) {
-            ruleMatchMaskById.set(indexedRule.id, matchMask);
-          }
-        }
-      }
-
-      if (matchedRuleIndices.length > 0) {
-        nextVisible.push({ group_index: i, ruleIndices: matchedRuleIndices });
-      }
-    }
-
-    this.visibleGroups = nextVisible;
-    this.searchMatchedGroupIds = matchedGroupIds;
-    this.searchRuleMatchMaskById = ruleMatchMaskById;
-    this.searchPending = false;
+  protected ruleSearchText(rule: Rule) {
+    return rule.rule;
   }
 
   async saveChanges() {
@@ -790,7 +412,7 @@ export class GroupsStore {
   checkRulesValidityState = () => {
     this.#validationGeneration++;
     this.#validatedRevision = this.dataRevision;
-    this.invalidRulePanels = invalidRulePanels(this.data, this.isRuleValid);
+    this.invalidRulePanels = invalidRulePanels(this.tracker.rawData, this.isRuleValid);
   };
 
   async #checkRulesValidityAsync() {
@@ -799,7 +421,7 @@ export class GroupsStore {
     const budget = new CooperativeBudget();
     const invalidPanels = new Set<string>();
     try {
-      for (const group of this.data) {
+      for (const group of this.tracker.rawData) {
         for (const rule of group.rules) {
           if (!this.isRuleValid(group.id, rule)) {
             invalidPanels.add(group.id);
@@ -821,283 +443,11 @@ export class GroupsStore {
     }
   }
 
-  *#sortDuplicateConflicts(conflicts: GroupDuplicateConflict[]): Generator<void, void, void> {
-    // All entries here share a key. The menu orders keys and puts its own
-    // group last when it assembles the visible conflicts.
-    const compare = (a: GroupDuplicateConflict, b: GroupDuplicateConflict) => {
-      const byGroup = (a.groupName || "").localeCompare(b.groupName || "");
-      if (byGroup !== 0) return byGroup;
-      const byName = (a.ruleName || "").localeCompare(b.ruleName || "");
-      if (byName !== 0) return byName;
-      const byPattern = (a.rulePattern || "").localeCompare(b.rulePattern || "");
-      if (byPattern !== 0) return byPattern;
-      return a.ruleId.localeCompare(b.ruleId);
-    };
-    if (conflicts.length < 256) {
-      conflicts.sort(compare);
-      return;
-    }
-    // A single shared pattern can itself contain 100k matches. Built-in sort
-    // cannot yield; merge in bounded pieces for the background index builder.
-    let source = conflicts;
-    let target = new Array<GroupDuplicateConflict>(conflicts.length);
-    let operations = 0;
-    for (let width = 1; width < conflicts.length; width *= 2) {
-      for (let start = 0; start < conflicts.length; start += width * 2) {
-        const middle = Math.min(start + width, conflicts.length);
-        const end = Math.min(start + width * 2, conflicts.length);
-        let left = start;
-        let right = middle;
-        for (let index = start; index < end; index++) {
-          target[index] =
-            left < middle && (right >= end || compare(source[left], source[right]) <= 0)
-              ? source[left++]
-              : source[right++];
-          if (++operations % 256 === 0) yield;
-        }
-      }
-      [source, target] = [target, source];
-    }
-    if (source !== conflicts) {
-      for (let index = 0; index < source.length; index++) {
-        conflicts[index] = source[index];
-        if (++operations % 256 === 0) yield;
-      }
-    }
-  }
-
-  #computeDuplicates(): DuplicateComputationResult {
-    const work = this.#duplicateComputation(this.data);
-    let result = work.next();
-    while (!result.done) result = work.next();
-    return result.value;
-  }
-
-  getRuleDuplicateKey = (rule: Rule, _groupId: string) => `${rule.type}:${rule.rule}`;
-
-  *#duplicateComputation(
-    data: readonly Group[],
-  ): Generator<void, DuplicateComputationResult, void> {
-    const duplicateRules = new Set<string>();
-    const duplicateGroups = new Set<string>();
-    type Entry = { rule: Rule; groupId: string; groupName: string; groupColor: string };
-    const firstByKey = new Map<string, Entry>();
-    const rulesByKey = new Map<string, Entry[]>();
-
-    let visited = 0;
-    for (const group of data) {
-      const groupId = group.id;
-      const groupName = group.name;
-      const groupColor = group.color || "#ffffff";
-      for (const rule of group.rules) {
-        if (++visited % 256 === 0) yield;
-        const pattern = rule.rule;
-        if (!pattern.trim()) continue;
-        const key = this.getRuleDuplicateKey(rule, groupId);
-        const entry = { rule, groupId, groupName, groupColor };
-        const first = firstByKey.get(key);
-        if (!first) firstByKey.set(key, entry);
-        else {
-          let matches = rulesByKey.get(key);
-          if (!matches) {
-            matches = [first];
-            rulesByKey.set(key, matches);
-          }
-          matches.push(entry);
-        }
-      }
-    }
-
-    const conflictsByKey = new Map<string, GroupDuplicateConflict[]>();
-    const duplicateKeysByGroup = new Map<string, Set<string>>();
-
-    for (const [key, rules] of rulesByKey) {
-      yield;
-      const conflicts: GroupDuplicateConflict[] = [];
-      for (const entry of rules) {
-        duplicateRules.add(entry.rule.id);
-        duplicateGroups.add(entry.groupId);
-        let keys = duplicateKeysByGroup.get(entry.groupId);
-        if (!keys) {
-          keys = new Set<string>();
-          duplicateKeysByGroup.set(entry.groupId, keys);
-        }
-        keys.add(key);
-        conflicts.push({
-          ruleId: entry.rule.id,
-          ruleName: entry.rule.name,
-          rulePattern: entry.rule.rule,
-          ruleType: entry.rule.type,
-          groupId: entry.groupId,
-          groupName: entry.groupName,
-          groupColor: entry.groupColor,
-          inCurrentGroup: false,
-          totalRulesWithSameKey: rules.length,
-        });
-        if (++visited % 256 === 0) yield;
-      }
-      // Sort each shared key once. An open menu only needs to concatenate
-      // these groups, with its own group's entries at the end of each key.
-      yield* this.#sortDuplicateConflicts(conflicts);
-      conflictsByKey.set(key, conflicts);
-    }
-
-    return {
-      duplicateRules,
-      duplicateGroups,
-      conflictsByKey,
-      keysByGroup: duplicateKeysByGroup,
-    };
-  }
-
-  #applyDuplicateComputation(result: DuplicateComputationResult) {
-    this.duplicateRuleIds = result.duplicateRules;
-    this.duplicateGroupIds = result.duplicateGroups;
-    this.#conflictsByKey = result.conflictsByKey;
-    this.#duplicateKeysByGroup = result.keysByGroup;
-    this.duplicateConflictsByGroup.clear();
-    this.#duplicateIndexVersion++;
-    if (this.highlightedRuleId && !this.duplicateRuleIds.has(this.highlightedRuleId)) {
-      this.highlightedRuleId = null;
-    }
-  }
-
-  refreshDuplicateRuleIds = () => {
-    this.#duplicateWorkGeneration++;
-    if (this.#duplicateRuleIdsTimer) {
-      clearTimeout(this.#duplicateRuleIdsTimer);
-      this.#duplicateRuleIdsTimer = null;
-    }
-    this.#applyDuplicateComputation(this.#computeDuplicates());
-  };
-
-  scheduleDuplicateRuleIdsRefresh = (delayMs = 120) => {
-    const generation = ++this.#duplicateWorkGeneration;
-    if (typeof window === "undefined") {
-      this.refreshDuplicateRuleIds();
-      return;
-    }
-
-    if (this.#duplicateRuleIdsTimer) {
-      clearTimeout(this.#duplicateRuleIdsTimer);
-    }
-
-    this.#duplicateRuleIdsTimer = window.setTimeout(() => {
-      this.#duplicateRuleIdsTimer = null;
-      void this.#refreshDuplicatesAsync(generation);
-    }, delayMs);
-  };
-
-  async #refreshDuplicatesAsync(generation: number) {
-    const revision = this.dataRevision;
-    const work = this.#duplicateComputation(this.data);
-    const budget = new CooperativeBudget();
-    try {
-      let result = work.next();
-      while (!result.done) {
-        const pause = budget.checkpoint(true);
-        if (pause) {
-          await pause;
-          if (generation !== this.#duplicateWorkGeneration || revision !== this.dataRevision)
-            return;
-        }
-        result = work.next();
-      }
-      if (generation === this.#duplicateWorkGeneration && revision === this.dataRevision)
-        this.#applyDuplicateComputation(result.value);
-    } finally {
-      budget.close();
-    }
-  }
-
-  isRuleDuplicate = (ruleId: string) => this.duplicateRuleIds.has(ruleId);
-  getSearchHighlightParts = searchHighlights;
-
-  highlightRuleTemporarily = (ruleId: string, durationMs = 2200) => {
-    if (!this.duplicateRuleIds.has(ruleId)) return false;
-
-    if (this.#highlightedRuleTimer) {
-      clearTimeout(this.#highlightedRuleTimer);
-      this.#highlightedRuleTimer = null;
-    }
-
-    const applyHighlight = () => {
-      this.highlightedRuleId = ruleId;
-
-      if (typeof window === "undefined") return;
-
-      this.#highlightedRuleTimer = window.setTimeout(() => {
-        this.#highlightedRuleTimer = null;
-        if (this.highlightedRuleId === ruleId) {
-          this.highlightedRuleId = null;
-        }
-      }, durationMs);
-    };
-
-    if (this.highlightedRuleId === ruleId) {
-      this.highlightedRuleId = null;
-      if (typeof window !== "undefined") {
-        requestAnimationFrame(() => applyHighlight());
-      } else {
-        applyHighlight();
-      }
-      return true;
-    }
-
-    applyHighlight();
-
-    return true;
-  };
-
-  isRuleHighlighted = (ruleId: string) => this.highlightedRuleId === ruleId;
-
-  requestDuplicateRuleFocus = (groupId: string, ruleId: string) => {
-    const groupIndex = this.data.findIndex((group) => group.id === groupId);
-    if (groupIndex < 0) return false;
-
-    if (this.searchActive) {
-      this.forceVisibleRule(groupId, ruleId);
-      this.performSearch();
-    }
-
-    this.open_state[groupId] = true;
-
-    const nonce = (this.duplicateFocusRequest?.nonce ?? 0) + 1;
-    this.duplicateFocusRequest = { groupId, ruleId, nonce };
-    void this.ensureGroupVisible?.(groupId);
-    return true;
-  };
-
-  consumeDuplicateRuleFocus = (groupId: string, ruleId: string, nonce: number) => {
-    const request = this.duplicateFocusRequest;
-    if (!request) return;
-    if (request.groupId !== groupId || request.ruleId !== ruleId || request.nonce !== nonce) return;
-    this.duplicateFocusRequest = null;
-  };
-
-  getDuplicateConflictsForGroup = (groupId: string): GroupDuplicateConflict[] => {
-    void this.#duplicateIndexVersion;
-    const cached = this.duplicateConflictsByGroup.get(groupId);
-    if (cached) return cached;
-    const keys = this.#duplicateKeysByGroup.get(groupId);
-    if (!keys) return [];
-    const conflicts: GroupDuplicateConflict[] = [];
-    for (const key of [...keys].sort((a, b) => a.localeCompare(b))) {
-      const matching = this.#conflictsByKey.get(key) ?? [];
-      for (const conflict of matching) if (conflict.groupId !== groupId) conflicts.push(conflict);
-      for (const conflict of matching)
-        if (conflict.groupId === groupId) conflicts.push({ ...conflict, inCurrentGroup: true });
-    }
-    // Visiting many groups must not accumulate another O(groups × rules) cache.
-    if (this.duplicateConflictsByGroup.size >= 2)
-      this.duplicateConflictsByGroup.delete(this.duplicateConflictsByGroup.keys().next().value!);
-    this.duplicateConflictsByGroup.set(groupId, conflicts);
-    return conflicts;
-  };
+  getRuleDuplicateKey = (rule: Rule, _groupId: string) => ruleKey(rule);
 
   markDataRevision = () => {
     this.dataRevision += 1;
-    this.scheduleDuplicateRuleIdsRefresh();
+    this.duplicates.schedule();
   };
 
   async addRuleToGroup(group_index: number, rule: Rule, focus = false) {
@@ -1114,17 +464,15 @@ export class GroupsStore {
     if (!this.isRuleValid(group.id, rule)) {
       this.invalidRulePanels = new Set(this.invalidRulePanels).add(group.id);
     }
-    if (this.searchActive) {
-      this.forceVisibleRule(group.id, rule.id);
-    }
+    this.search.reveal(group.id, rule.id);
     if (!focus) return;
     this.open_state[group.id] = true;
     await tick();
     const selector = `.rule[data-group-uuid="${group.id}"][data-uuid="${rule.id}"] input.pattern-input`;
     let input = document.querySelector<HTMLInputElement>(selector);
     if (!input) {
-      if (!this.ruleScrollers.has(group.id)) await this.ensureGroupVisible?.(group.id);
-      await this.ruleScrollers.get(group.id)?.(rule.id);
+      if (!this.focus.lists.has(group.id)) await this.ensureGroupVisible?.(group.id);
+      await this.focus.lists.get(group.id)?.(rule.id);
       await tick();
       input = document.querySelector<HTMLInputElement>(selector);
     }
@@ -1150,9 +498,9 @@ export class GroupsStore {
     const removed = group.rules[rule_index];
     group.rules.splice(rule_index, 1);
     if (removed) {
-      this.removeForcedRule(group.id, removed.id);
+      this.search.removeRule(group.id, removed.id, rule_index);
     }
-    this.syncRuleDeletion(group_index, rule_index);
+
     this.markDataRevision();
   };
 
@@ -1164,70 +512,24 @@ export class GroupsStore {
     to_rule_id?: string,
     insert: "before" | "after" = "before",
   ) {
-    const sourceGroup = this.data[from_group_index];
-    const targetGroup = this.data[to_group_index];
-
-    if (!sourceGroup || !targetGroup) return;
-
-    const isSameGroup = from_group_index === to_group_index;
-
-    const sourceRules = sourceGroup.rules;
-    const targetRules = targetGroup.rules;
-
-    if (!sourceRules.length) return;
-
-    const fromIndex = clamp(from_rule_index, 0, sourceRules.length - 1);
-    const animateMove = captureRuleMove(sourceRules[fromIndex].id);
-    const [movedRule] = sourceRules.splice(fromIndex, 1);
-    if (!movedRule) return;
-
-    if (!isSameGroup) {
-      this.moveForcedRule(sourceGroup.id, targetGroup.id, movedRule.id);
-    }
-
-    let anchorIndex =
-      to_rule_id && to_rule_id.length > 0 ? targetRules.findIndex((r) => r.id === to_rule_id) : -1;
-
-    if (anchorIndex === -1 && targetRules.length > 0) {
-      anchorIndex = clamp(to_rule_index, 0, targetRules.length - 1);
-      if (isSameGroup && fromIndex < anchorIndex) {
-        anchorIndex -= 1;
-      }
-    }
-
-    let insertIndex: number;
-    if (anchorIndex === -1) {
-      insertIndex = insert === "after" ? targetRules.length : 0;
-    } else {
-      insertIndex = insert === "after" ? anchorIndex + 1 : anchorIndex;
-    }
-
-    insertIndex = clamp(insertIndex, 0, targetRules.length);
-    targetRules.splice(insertIndex, 0, movedRule);
-
+    const source = this.data[from_group_index];
+    const target = this.data[to_group_index];
+    if (!source || !target) return;
+    const moved = moveRule(
+      source.rules,
+      from_rule_index,
+      target.rules,
+      to_rule_index,
+      to_rule_id,
+      insert,
+    );
+    if (!moved) return;
+    this.search.moveRule(source.id, target.id, moved.id);
     this.markDataRevision();
-    void animateMove();
   }
 
   changeGroupIndex(from_index: number, to_index: number, insert: "before" | "after" = "before") {
-    if (from_index === to_index && insert !== "after") return;
-
-    if (from_index < 0 || from_index >= this.data.length) return;
-
-    const group = this.data[from_index];
-    if (!group) return;
-
-    this.data.splice(from_index, 1);
-
-    let target = insert === "after" ? to_index + 1 : to_index;
-
-    if (from_index < target) target -= 1;
-
-    if (target < 0) target = 0;
-    if (target > this.data.length) target = this.data.length;
-
-    this.data.splice(target, 0, group);
-    this.markDataRevision();
+    if (movePanel(this.data, from_index, to_index, insert)) this.markDataRevision();
   }
 
   canDropGroup = (source: GroupDragData, target: GroupDropSlotData) => {
@@ -1237,10 +539,7 @@ export class GroupsStore {
 
   handleGroupSlotDrop = (source: GroupDragData, target: GroupDropSlotData) => {
     if (!this.canDropGroup(source, target)) return;
-    const { group_index: from_index } = source;
-    const { group_index: to_index, insert } = target;
-    if (from_index === to_index && insert !== "after") return;
-    this.changeGroupIndex(from_index, to_index, insert);
+    this.changeGroupIndex(source.group_index, target.group_index, target.insert);
   };
 
   async addGroup() {
@@ -1250,9 +549,7 @@ export class GroupsStore {
     this.data.unshift(group);
     this.open_state[group.id] = true;
     this.markDataRevision();
-    if (this.searchActive) {
-      this.forceVisibleGroup(group.id);
-    }
+    this.search.reveal(group.id);
     await this.addRuleToGroup(0, defaultRule(), false);
     await tick();
     await this.ensureGroupVisible?.(group.id);
@@ -1273,7 +570,7 @@ export class GroupsStore {
     const removed = this.data[index];
     this.data.splice(index, 1);
     if (removed) {
-      this.removeForcedGroup(removed.id);
+      this.search.removePanel(removed.id);
       delete this.open_state[removed.id];
       delete this.panelState[removed.id];
     }

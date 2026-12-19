@@ -1,0 +1,73 @@
+.host-rules-scroll,
+.subscription-rules-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.host-rules-scroll {
+  --rules-grid-columns-with-grip: var(--number-width) var(--address-width) minmax(12rem, 1fr) 7.5rem
+    5rem;
+}
+
+.host-subscription-rules {
+  --rules-grid-columns: var(--number-width) var(--address-width) minmax(12rem, 1fr) 7.5rem 5rem;
+}
+
+:is(.host-rules-scroll, .host-subscription-rules) {
+  & .rules-header {
+    /* Resolve ch against the same font as the address cells. */
+    font-size: 1rem;
+  }
+  & .rules-header-column {
+    font-size: 0.9rem;
+  }
+  & .rules-header-column.total {
+    padding: 0;
+  }
+  & .name,
+  & .subscription-rule-address {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    white-space: nowrap;
+    padding: 0.1rem;
+  }
+  & .name .invalid {
+    border-bottom-color: var(--red);
+  }
+  & .host-rule-address {
+    font: 400 1rem var(--font);
+  }
+  @media (min-width: 701px) {
+    & .rules-header,
+    & .group-rules,
+    & .subscription-rules {
+      min-width: calc(var(--address-width) + var(--number-width) + 26.5rem);
+    }
+  }
+  @media (max-width: 700px) {
+    & .rules-row .grip {
+      display: none;
+    }
+    & .rules-row .actions {
+      grid-row: 1 / span 3;
+    }
+    & .rules-row :is(.name, .type, .pattern, .subscription-rule-address) {
+      display: grid;
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      gap: 0.35rem;
+      padding: 0.05rem 0;
+      grid-column: 1;
+    }
+    & .rules-row .label {
+      width: 4.5rem;
+    }
+    & .group-rules {
+      min-width: calc(var(--address-width) + 12rem);
+    }
+    & .subscription-rules {
+      min-width: calc(var(--address-width) + 8.95rem);
+    }
+  }
+}

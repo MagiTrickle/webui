@@ -1,20 +1,9 @@
-.rule[data-duplicate-highlighted="true"] .rule-row {
-  background-color: color-mix(in oklab, var(--yellow) 10%, transparent);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--yellow) 56%, transparent),
-    0 0 0 1px color-mix(in oklab, var(--yellow) 24%, transparent),
-    0 12px 28px -24px color-mix(in oklab, var(--yellow) 56%, transparent);
+.rule[data-duplicate-highlighted="true"] .rule-row,
+.subscription-rule[data-focused="true"] .subscription-rule-row {
   animation: duplicate-focus-apple 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes duplicate-focus-apple {
-  0% {
-    background-color: color-mix(in oklab, var(--yellow) 2%, transparent);
-    box-shadow:
-      inset 0 0 0 0 color-mix(in oklab, var(--yellow) 68%, transparent),
-      0 0 0 0 color-mix(in oklab, var(--yellow) 22%, transparent),
-      0 0 0 0 color-mix(in oklab, var(--yellow) 58%, transparent);
-  }
   18% {
     background-color: color-mix(in oklab, var(--yellow) 15%, transparent);
     box-shadow:
@@ -29,20 +18,21 @@
       0 0 0 1px color-mix(in oklab, var(--yellow) 24%, transparent),
       0 12px 28px -24px color-mix(in oklab, var(--yellow) 56%, transparent);
   }
-  78% {
-    background-color: color-mix(in oklab, var(--yellow) 7%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 48%, transparent),
-      0 0 0 1px color-mix(in oklab, var(--yellow) 16%, transparent),
-      0 8px 16px -24px color-mix(in oklab, var(--yellow) 40%, transparent);
-  }
   100% {
-    background-color: color-mix(in oklab, var(--yellow) 0%, transparent);
-    box-shadow:
-      inset 0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent),
-      0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent),
-      0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent);
+    background-color: transparent;
+    box-shadow: none;
   }
+}
+
+.rule-table {
+  --number-width: 2.5rem;
+  --rules-grid-tracks: minmax(0, 5.5fr) minmax(7.5rem, 1fr) minmax(4.75rem, 0.6fr);
+  --rules-grid-columns: var(--number-width) var(--rules-grid-tracks);
+  --rules-grid-columns-with-grip: calc(1.1rem + var(--number-width)) var(--rules-grid-tracks);
+}
+
+.rule-table.large {
+  --number-width: 4rem;
 }
 
 html.dnd-possible,
@@ -58,50 +48,28 @@ html.dnd-dragging * {
   cursor: grabbing !important;
 }
 
-.rule-row {
+.rules-row {
   display: grid;
   gap: 0.5rem;
+  grid-template-columns: var(--rules-grid-columns);
+  padding: 0.1rem 0;
   background: inherit;
   border-radius: inherit;
-  & .search-highlight-overlay {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    pointer-events: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: pre;
-    color: var(--text);
-    font-size: 1rem;
-    font-family: var(--font);
+  &.rule-row {
+    grid-template-columns: var(--rules-grid-columns-with-grip);
   }
-
-  & .search-highlight-overlay mark {
-    background: color-mix(in oklab, var(--yellow) 34%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 62%, transparent),
-      0 1px 0 color-mix(in oklab, var(--yellow) 30%, transparent);
-    color: inherit;
-    border-radius: 0.22rem;
+  & .rule-index {
+    display: grid;
+    grid-template-columns: 1.1rem minmax(0, 1fr);
+    align-items: center;
   }
-
-  & .table-input.search-text-hidden {
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-    caret-color: var(--text);
+  & .rule-number {
+    align-self: center;
+    font-size: 0.9rem;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
-
-  & .table-input.search-text-hidden:focus,
-  & .table-input.search-text-hidden:focus-visible {
-    color: var(--text);
-    -webkit-text-fill-color: var(--text);
-  }
-
-  & .table-input:focus + .search-highlight-overlay,
-  & .table-input:focus-visible + .search-highlight-overlay {
-    display: none;
-  }
-
   & .table-input {
     border: none;
     background-color: transparent;
@@ -151,6 +119,7 @@ html.dnd-dragging * {
   }
   & .type,
   & .pattern {
+    padding: 0 0.5rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -158,10 +127,19 @@ html.dnd-dragging * {
   }
   & .actions {
     display: flex;
+    justify-content: center;
+    gap: 0.3rem;
     align-items: center;
   }
   @media (max-width: 700px) {
-    grid-template-columns: minmax(0, 1fr) auto;
+    &,
+    &.rule-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    & .rule-index,
+    & .rule-number {
+      display: none;
+    }
     column-gap: 0.4rem;
     row-gap: 0.35rem;
     padding: 0.5rem 0.35rem 0.45rem;
@@ -192,6 +170,7 @@ html.dnd-dragging * {
     }
     & .actions {
       grid-column: 2;
+      grid-row: 1 / span 2;
       flex-direction: row;
       gap: 0.35rem;
       justify-content: center;

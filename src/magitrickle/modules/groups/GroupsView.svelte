@@ -4,11 +4,11 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
-  import PageSearch from "../../components/layout/PageSearch.svelte";
-  import PanelList from "../../components/layout/PanelList.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
@@ -127,10 +127,11 @@
     saveLabel={navigation.saveLabel}
   >
     {#snippet search()}
-      <PageSearch
+      <SearchField
+        expandable
         class="group-controls-search"
-        placeholder={t("Search groups and rules...")}
-        bind:value={store.searchValue}
+        label={t("Search groups and rules...")}
+        bind:value={store.search.value}
       />
     {/snippet}
   </PageControls>
@@ -143,7 +144,7 @@
     <Placeholder variant="loading" minHeight="auto">
       {t("Loading groups...")}
     </Placeholder>
-  {:else if store.noVisibleGroups}
+  {:else if store.search.empty}
     <Placeholder variant="empty" minHeight="auto">
       {t("No matches found")}
     </Placeholder>
@@ -160,16 +161,11 @@
     onchange={store.markDataRevision}
   >
     {#if ready}
-      <PanelList
-        {store}
-        kind="group"
-        focusId={store.duplicateFocusRequest?.groupId}
-        bind:this={panels}
-      >
-        {#snippet children(group_index)}
+      <PanelList {store} kind="group" bind:this={panels}>
+        {#snippet children(group_index, position)}
           {@const group = store.data[group_index]}
           <div class="group-wrapper">
-            {#if group_index === store.firstVisibleGroupIndex}
+            {#if position === 0}
               <div
                 class="group-drop-slot group-drop-slot--top"
                 aria-hidden="true"
@@ -190,7 +186,7 @@
                 selectionActive={selection.items.length > 0}
                 selected={selection.ids.has(group.id)}
                 ontoggleSelection={() => selection.toggle(group.id)}
-                on:importRules={() => openImportRulesModal(group_index)}
+                onimport={() => openImportRulesModal(group_index)}
               />
             </SelectionFrame>
 
@@ -225,7 +221,6 @@
 
 <style>
   .group-list {
-    padding-top: 1rem;
     min-height: 1px;
   }
 

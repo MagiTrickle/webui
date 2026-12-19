@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import {
   cloneGroupsWithNewIds,
@@ -57,11 +57,14 @@ describe("Groups data API", () => {
   });
 
   it("sorts and restores rule order", () => {
-    const group = makeGroup("g1", [makeRule("r1", "beta"), makeRule("r2", "alpha")]);
+    const group = makeGroup("g1", [
+      makeRule("r1", "a", "beta.example"),
+      makeRule("r2", "z", "alpha.example"),
+    ]);
     const initialOrder = group.rules.map((rule) => rule.id);
 
-    sortGroupRules(group, "name", "asc");
-    assert.strictEqual(group.rules[0].name, "alpha");
+    sortGroupRules(group, "pattern", "asc");
+    assert.strictEqual(group.rules[0].rule, "alpha.example");
 
     const restored = restoreGroupRulesOrder(group, initialOrder);
     assert.strictEqual(restored, true);
@@ -73,15 +76,15 @@ describe("Groups data API", () => {
 
   it("keeps rules added after sorting when restoring manual order", () => {
     const group = makeGroup("g1", [
-      makeRule("r1", "beta"),
-      makeRule("r2", "alpha"),
+      makeRule("r1", "a", "beta.example"),
+      makeRule("r2", "z", "alpha.example"),
       makeRule("r3", "gamma"),
     ]);
     const initialOrder = group.rules.map((rule) => rule.id);
 
-    sortGroupRules(group, "name", "asc");
+    sortGroupRules(group, "pattern", "asc");
     group.rules.unshift(makeRule("r4", "delta"));
-    sortGroupRules(group, "name", "desc");
+    sortGroupRules(group, "pattern", "desc");
 
     const restored = restoreGroupRulesOrder(group, initialOrder);
     assert.strictEqual(restored, true);

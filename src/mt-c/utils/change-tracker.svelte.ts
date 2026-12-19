@@ -661,6 +661,12 @@ export class ChangeTracker<T extends object> {
     return this.proxy;
   }
 
+  /** Read-only scans use the store revision instead of tracking every cell. */
+  get rawData(): Readonly<T> {
+    this.publication;
+    return this.state;
+  }
+
   get isDirty() {
     const _ = this.version;
     return this.dirtyObjectProps.size > 0 || this.dirtyArrays.size > 0;

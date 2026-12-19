@@ -4,12 +4,12 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
-  import PageSearch from "../../components/layout/PageSearch.svelte";
-  import PanelList from "../../components/layout/PanelList.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
@@ -83,10 +83,11 @@
     saveLabel={navigation.saveLabel}
   >
     {#snippet search()}
-      <PageSearch
+      <SearchField
+        expandable
         class="subscription-controls-search"
-        placeholder={t("Search subscriptions and rules...")}
-        bind:value={store.searchValue}
+        label={t("Search subscriptions and rules...")}
+        bind:value={store.search.value}
       />
     {/snippet}
   </PageControls>
@@ -99,7 +100,7 @@
     <Placeholder variant="loading" minHeight="auto">
       {t("Loading subscriptions...")}
     </Placeholder>
-  {:else if store.noVisibleSubscriptions}
+  {:else if store.search.empty}
     <Placeholder variant="empty" minHeight="auto">
       {t("No matches found")}
     </Placeholder>
@@ -120,16 +121,11 @@
     oninput={store.markDataRevision}
     onchange={store.markDataRevision}
   >
-    <PanelList
-      {store}
-      kind="subscription"
-      focusId={store.focusRequest?.subscriptionId}
-      bind:this={panels}
-    >
-      {#snippet children(sub_index)}
+    <PanelList {store} kind="subscription" bind:this={panels}>
+      {#snippet children(sub_index, position)}
         {@const sub = store.data[sub_index]}
         <div class="subscription-wrapper">
-          {#if sub_index === store.firstVisibleSubscriptionIndex}
+          {#if position === 0}
             <div
               class="subscription-drop-slot subscription-drop-slot--top"
               aria-hidden="true"
@@ -182,7 +178,6 @@
 
 <style>
   .subscription-list {
-    padding-top: 1rem;
     min-height: 1px;
     opacity: 0;
   }

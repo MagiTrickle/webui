@@ -1,43 +1,38 @@
-<script lang="ts">
-  import { t } from "../../../shared/data/locale.svelte";
-
-  import { SortAsc, SortDesc, SortNeutral } from "../../../shared/components/ui/icons";
+<script module lang="ts">
   import type { SortDirection } from "../../utils/rule-sorter";
+
+  export type RuleColumn = {
+    label: string;
+    direction?: SortDirection | null;
+    onSort?: () => void;
+  };
+</script>
+
+<script lang="ts">
+  import { t } from "../../data/locale.svelte";
+
+  import { SortAsc, SortDesc, SortNeutral } from "../ui/icons";
 
   type Props = {
     total: number;
-    hasGrip?: boolean;
+    leading?: RuleColumn;
+    kind: "group" | "subscription";
     sortDirection?: SortDirection | null;
     onSortPattern?: () => void;
-    class?: string;
-    columnClass?: string;
   };
 
-  let {
-    total,
-    hasGrip = false,
-    sortDirection = null,
-    onSortPattern,
-    class: className = "",
-    columnClass = "",
-  }: Props = $props();
+  let { total, leading, kind, sortDirection = null, onSortPattern }: Props = $props();
+  const columnClass = $derived(`rules-header-column ${kind}-rules-header-column`);
 </script>
 
-<div class={["rules-header", className]} class:with-grip={hasGrip}>
-  <div class={["rules-header-column total", columnClass]}>
-    #{total}
-  </div>
-  {#if onSortPattern}
-    <button
-      type="button"
-      class={["rules-header-column pattern clickable", columnClass]}
-      onclick={onSortPattern}
-    >
-      {t("Pattern")}
+{#snippet column({ label, direction, onSort }: RuleColumn)}
+  {#if onSort}
+    <button type="button" class={`${columnClass} clickable`} onclick={onSort}>
+      {label}
       <span class="sort-icon" aria-hidden="true">
-        {#if sortDirection === "desc"}
+        {#if direction === "desc"}
           <SortAsc size={16} />
-        {:else if sortDirection === "asc"}
+        {:else if direction === "asc"}
           <SortDesc size={16} />
         {:else}
           <SortNeutral size={16} />
@@ -45,12 +40,15 @@
       </span>
     </button>
   {:else}
-    <div class={["rules-header-column pattern", columnClass]}>
-      {t("Pattern")}
-    </div>
+    <div class={columnClass}>{label}</div>
   {/if}
-  <div class={["rules-header-column", columnClass]}>{t("Type")}</div>
-  <div class={["rules-header-column", columnClass]}>{t("Enabled")}</div>
+{/snippet}
+<div class={`rules-header ${kind}-rules-header`} class:with-grip={kind === "group"}>
+  <div class={`${columnClass} total`}>#{total}</div>
+  {#if leading}{@render column(leading)}{/if}
+  {@render column({ label: t("Pattern"), direction: sortDirection, onSort: onSortPattern })}
+  <div class={columnClass}>{t("Type")}</div>
+  <div class={columnClass}>{t("Enabled")}</div>
 </div>
 
 <style>
@@ -94,7 +92,7 @@
     font: inherit;
     min-height: 24px;
     padding: 0.1rem 0.4rem;
-    justify-self: center;
+    width: 100%;
     cursor: pointer;
     user-select: none;
     transition: color 0.12s ease;
@@ -118,12 +116,6 @@
 
   @media (max-width: 700px) {
     .rules-header {
-      height: 1px;
-      padding: 0;
-      border: none;
-    }
-
-    .rules-header-column {
       display: none;
     }
   }

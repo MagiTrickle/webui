@@ -387,6 +387,20 @@ test("one hosts address field detects IPv4 and replaces it with IPv6 only on exp
   await page.keyboard.press("Control+s");
   await expect(address).toBeFocused();
   expect(state.groupWrites).toHaveLength(0);
+  await card.locator("[data-collapsible-trigger]").click();
+  await card.locator(".group-invalid-indicator").click();
+  const error = page.getByRole("menuitem").filter({ hasText: "nas.home.arpa" });
+  await expect(error).toContainText("#1");
+  await error.click();
+  await expect(address).toBeFocused();
+  await expect(card.locator(".rules-header-column")).toHaveText([
+    "#1",
+    "IP address",
+    "Pattern",
+    "Type",
+    "Enabled",
+  ]);
+  expect(state.groupWrites).toHaveLength(0);
   await address.fill("192.168.1.10");
   await expect(address).toHaveAttribute("aria-invalid", "false");
   const type = card.locator(".rule .type [data-select-trigger]");
@@ -1109,8 +1123,8 @@ test("hosts subscription types stay separate from complete addresses on desktop 
   await expect(header.locator(".subscription-rules-header-column")).toHaveText([
     "#4",
     "IP address",
-    "Type",
     "Pattern",
+    "Type",
     "Enabled",
   ]);
   await expect(addressCells).toHaveText(addresses);
@@ -1163,7 +1177,7 @@ test("hosts subscription types stay separate from complete addresses on desktop 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(header).toBeHidden();
-  await expect(rows.first().locator(".label")).toHaveText(["IP address", "Type", "Pattern"]);
+  await expect(rows.first().locator(".label")).toHaveText(["IP address", "Pattern", "Type"]);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);
@@ -1428,8 +1442,8 @@ test("a standard Discord hosts list imports 24 independent address rows and copi
   await expect(card.locator(".group-rules-header-column")).toHaveText([
     "#24",
     "IP address",
-    "Type",
     "Pattern",
+    "Type",
     "Enabled",
   ]);
   await expect(
@@ -1499,7 +1513,7 @@ test("per-rule IP fields fit full IPv6 and keep column geometry on desktop and m
     await document.fonts.ready;
   });
   const headers = card.locator(".group-rules-header-column");
-  await expect(headers).toHaveText(["#1", "IP address", "Type", "Pattern", "Enabled"]);
+  await expect(headers).toHaveText(["#1", "IP address", "Pattern", "Type", "Enabled"]);
   const shortWidth = await headers.nth(1).evaluate((node) => node.getBoundingClientRect().width);
   await field.fill(longest);
   await expect
@@ -1514,12 +1528,12 @@ test("per-rule IP fields fit full IPv6 and keep column geometry on desktop and m
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
       true,
     );
-    const scroll = card.locator(".wide-name-column").first();
+    const scroll = card.locator(".host-rules-scroll").first();
     if (width === 1280) {
       const offsets = await card.evaluate((node) => {
         const headers = [...node.querySelectorAll(".group-rules-header-column")].slice(1, 4);
-        const cells = [".name", ".type", ".pattern"].map((selector) =>
-          node.querySelector(`.rule-row ${selector}`)!,
+        const cells = [".name", ".pattern", ".type"].map(
+          (selector) => node.querySelector(`.rule-row ${selector}`)!,
         );
         return headers.map((header, index) =>
           Math.abs(header.getBoundingClientRect().left - cells[index].getBoundingClientRect().left),
@@ -1527,7 +1541,7 @@ test("per-rule IP fields fit full IPv6 and keep column geometry on desktop and m
       });
       expect(offsets.every((offset) => offset < 2)).toBe(true);
     } else {
-      await expect(card.locator(".rule-row .label")).toHaveText(["IP address", "Type", "Pattern"]);
+      await expect(card.locator(".rule-row .label")).toHaveText(["IP address", "Pattern", "Type"]);
       expect(await scroll.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
       await scroll.evaluate((node) => {
         node.scrollLeft = node.scrollWidth;
@@ -1550,7 +1564,7 @@ test("per-rule IP fields fit full IPv6 and keep column geometry on desktop and m
   await expect
     .poll(() =>
       card
-        .locator(".wide-name-column")
+        .locator(".host-rules-scroll")
         .first()
         .evaluate((node) => node.scrollWidth - node.clientWidth),
     )

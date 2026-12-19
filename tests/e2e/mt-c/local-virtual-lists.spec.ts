@@ -80,8 +80,10 @@ for (const width of [1280, 390]) {
     );
     const buttons = popup.locator(".duplicate-conflict-button");
     await expect.poll(() => buttons.count()).toBeLessThan(50);
-    await expect(buttons.filter({ hasText: "Target conflict 0000" })).toBeVisible();
-    await expect(buttons.filter({ hasText: "Source duplicate" })).toHaveCount(0);
+    await expect(buttons.first()).toBeVisible();
+    await expect(buttons.first()).toContainText("Popup target");
+    await expect(buttons.first()).not.toContainText("Target conflict");
+    await expect(buttons.filter({ hasText: "Popup source" })).toHaveCount(0);
 
     await popup.evaluate((element) => (element.scrollTop = element.scrollHeight));
     // Measurements may refine the estimated last page; keep the local scroll
@@ -89,12 +91,12 @@ for (const width of [1280, 390]) {
     await expect
       .poll(async () => {
         await popup.evaluate((element) => (element.scrollTop = element.scrollHeight));
-        return buttons.filter({ hasText: "Source duplicate" }).count();
+        return buttons.filter({ hasText: "Popup source" }).count();
       })
       .toBe(1);
     await expect.poll(() => buttons.count()).toBeLessThan(50);
     expect(await page.evaluate(() => scrollY)).toBe(documentTop);
-    const lastTarget = buttons.filter({ hasText: "Target conflict 1199" });
+    const lastTarget = buttons.filter({ hasText: "Popup target" }).last();
     await expect(lastTarget).toBeVisible();
     await lastTarget.click();
 

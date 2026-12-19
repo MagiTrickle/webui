@@ -205,6 +205,7 @@
 
 <style>
   .page-controls {
+    --pad-y: 0.3rem;
     --row-h: 48px;
     display: flex;
     align-items: center;
@@ -212,7 +213,7 @@
     min-height: var(--row-h);
     flex-wrap: nowrap;
     gap: 0.75rem;
-    padding: 0.3rem 0rem;
+    padding: var(--pad-y) 0;
     margin-bottom: 1rem;
     position: sticky;
     top: 0;
@@ -223,11 +224,17 @@
     );
   }
 
+  .page-controls:global(.collection-controls) {
+    --pad-y: 0.4rem;
+    min-height: 0;
+  }
+
   .page-controls.no-search {
     justify-content: flex-end;
   }
 
   .page-controls-search {
+    --search-width: min(700px, 50vw);
     min-width: 0;
   }
 
@@ -307,11 +314,10 @@
   @media (max-width: 570px) {
     .page-controls {
       display: block;
-      padding: 0.3rem 0;
       transition: padding-bottom 220ms cubic-bezier(0.2, 0, 0.2, 1);
       --row-h: calc(22px + 1.2rem + 2px);
       --gap: 10px;
-      --actions-top: 0.3rem;
+      --actions-top: var(--pad-y);
       --actions-reserve: var(--actions-reserve-size);
     }
 
@@ -334,8 +340,8 @@
 
     .page-controls:has(:global(.search-container:focus-within)),
     .page-controls:has(:global(.search-input:not(:placeholder-shown))) {
-      padding-bottom: calc(var(--row-h) + var(--gap) + 0.3rem);
-      --actions-top: calc(var(--row-h) + var(--gap) + 0.3rem);
+      padding-bottom: calc(var(--row-h) + var(--gap) + var(--pad-y));
+      --actions-top: calc(var(--row-h) + var(--gap) + var(--pad-y));
       --actions-reserve: 0px;
     }
 

@@ -1,6 +1,7 @@
 import { SvelteSet } from "svelte/reactivity";
 
 import { t } from "../../data/locale.svelte";
+import type { RuleFilter } from "../../modules/rule-search.svelte";
 
 import { copyRulePatternsToClipboard } from "../../utils/copy-rule-patterns";
 
@@ -13,8 +14,7 @@ type Item = {
 
 type Collection = {
   readonly data: readonly Item[];
-  readonly searchActive: boolean;
-  readonly visibilityMap: { has(index: number): boolean };
+  readonly search: RuleFilter;
   markDataRevision(): void;
 };
 
@@ -41,8 +41,8 @@ export class BulkSelection {
 
   selectAll() {
     this.ids.clear();
-    this.store.data.forEach((item, index) => {
-      if (!this.store.searchActive || this.store.visibilityMap.has(index)) this.ids.add(item.id);
+    this.store.data.forEach((item) => {
+      if (!this.store.search.active || this.store.search.rows.has(item.id)) this.ids.add(item.id);
     });
   }
 

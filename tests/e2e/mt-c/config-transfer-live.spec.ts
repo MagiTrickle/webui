@@ -957,13 +957,12 @@ for (const width of [1280, 390]) {
     await expect(page.locator("input.group-name").first()).toHaveValue("TikTok");
     await page.locator("input.group-name").first().fill("TikTok edited");
     await page.locator(".group-header [data-collapsible-trigger]").first().click();
-    const ruleName = page.locator(".rule .name input").first();
-    await ruleName.fill("Edited rule");
+    await page.locator(".rule .pattern input").first().fill("edited.example");
     await saveImported(page);
     const first = await backend.snapshot();
     expect(first.config.groups).toHaveLength(22);
     expect(first.config.groups[0].name).toBe("TikTok edited");
-    expect(first.config.groups[0].rules[0].name).toBe("Edited rule");
+    expect(first.config.groups[0].rules[0].rule).toBe("edited.example");
     expect(backend.writes).toHaveLength(1);
     dialog = await upload(page, file, filename);
     await dialog.getByRole("switch", { name: "Replace", exact: true }).click();
@@ -979,6 +978,7 @@ for (const width of [1280, 390]) {
     expect(restored.map((item) => item.id)).toEqual(groups.map((item) => item.id));
     expect(restored[0].name).toBe("TikTok");
     expect(restored[0].rules[0].name ?? "").toBe("");
+    expect(restored[0].rules[0].rule).toBe(groups[0].rules[0].rule);
     dialog = await upload(page, file, filename);
     await dialog.getByRole("switch", { name: "Replace", exact: true }).click();
     await dialog.getByRole("button", { name: "Import", exact: true }).click();

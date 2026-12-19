@@ -6,12 +6,12 @@
   import Button from "../../../../shared/components/ui/Button.svelte";
   import GenericDialog from "../../../../shared/components/ui/GenericDialog.svelte";
   import Placeholder from "../../../../shared/components/ui/Placeholder.svelte";
+  import SearchField from "../../../../shared/components/ui/SearchField.svelte";
   import Select from "../../../../shared/components/ui/Select.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { requireAuthentication, token } from "../../../../shared/data/auth.svelte";
   import { locales, t } from "../../../../shared/data/locale.svelte";
   import PanelSurface from "../../../components/ui/PanelSurface.svelte";
-  import SearchField from "../../../components/ui/SearchField.svelte";
   import SectionDescription from "../../../components/ui/SectionDescription.svelte";
 
   import {

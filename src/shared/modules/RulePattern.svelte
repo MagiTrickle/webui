@@ -43,8 +43,6 @@
     min-width: 0;
     padding: 2px 0;
     min-height: 1.5rem;
-    display: flex;
-    align-items: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

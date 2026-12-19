@@ -1,8 +1,5 @@
 :root {
   --violet-light: #ae81ff;
-  --rules-grid-tracks: minmax(0, 5.5fr) minmax(7.5rem, 1fr) minmax(4.75rem, 0.6fr);
-  --rules-grid-columns: 2.5rem var(--rules-grid-tracks);
-  --rules-grid-columns-with-grip: 3.6rem var(--rules-grid-tracks);
 }
 
 html {

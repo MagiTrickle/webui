@@ -696,13 +696,13 @@ test.describe("Import/Export", () => {
     await page.reload();
     await groupsPage.setGroupName(0, "Unsaved name");
     await page.locator(".group-header [data-collapsible-trigger]").click();
-    await groupsPage.setRuleName(0, 0, "Unsaved rule");
+    await groupsPage.setRulePattern(0, 0, "unsaved.example");
     const dialog = await openTransfer(page, { groups: [makeGroup("55667788", "Imported")] });
     await dialog.getByRole("button", { name: "Import", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".groups-page .group-list")).toBeVisible();
     await expectInputValues(page.locator("input.group-name"), ["Unsaved name", "Imported"]);
-    await expect(page.locator(".rule .name input")).toHaveValue("Unsaved rule");
+    await expect(page.locator(".rule .pattern input")).toHaveValue("unsaved.example");
     expect(serverGroups[0].name).toBe("Existing");
     expect(serverGroups[0].rules[0].name).toBe("Saved rule");
     await expect(groupsPage.saveButton).toBeEnabled();
@@ -718,8 +718,8 @@ test.describe("Import/Export", () => {
     ]);
     expect(payload.config.groups[0].rules[0]).toMatchObject({
       id: "22334455",
-      name: "Unsaved rule",
-      rule: "example.org",
+      name: "Saved rule",
+      rule: "unsaved.example",
       type: "namespace",
       enable: true,
     });
@@ -784,14 +784,15 @@ test.describe("Import/Export", () => {
     const exported = JSON.parse(fs.readFileSync(await (await pendingExport).path(), "utf8"));
     expect(exported.groups).toHaveLength(2);
     expect(exported.groups[0].rules[0].id).not.toBe(exported.groups[1].rules[0].id);
+    for (const group of exported.groups) expect(group.rules[0].name).toBe("Saved rule");
     await page.locator(".group-header [data-collapsible-trigger]").nth(0).click();
     await page.locator(".group-header [data-collapsible-trigger]").nth(1).click();
-    await groupsPage.setRuleName(0, 0, "Original draft");
-    await groupsPage.setRuleName(1, 0, "Copied draft");
-    await groupsPage.setRuleName(1, 0, "Saved rule");
+    await groupsPage.setRulePattern(0, 0, "original.example");
+    await groupsPage.setRulePattern(1, 0, "copied.example");
+    await groupsPage.setRulePattern(1, 0, "example.org");
     await expect(groupsPage.saveButton).toBeEnabled();
-    await expect((await groupsPage.getRule(0, 0)).locator(".name input")).toHaveValue(
-      "Original draft",
+    await expect((await groupsPage.getRule(0, 0)).locator(".pattern input")).toHaveValue(
+      "original.example",
     );
   });
 
@@ -799,7 +800,6 @@ test.describe("Import/Export", () => {
     serverGroups = [makeGroup("11223344", "Existing")];
     await page.reload();
     await groupsPage.addRuleToGroup(0);
-    await groupsPage.setRuleName(0, 0, "Local rule");
     await groupsPage.setRulePattern(0, 0, "local.example");
     const downloadPromise = page.waitForEvent("download");
     await page.locator(".group-controls-actions button[aria-label='Export Config']").click();
@@ -824,11 +824,13 @@ test.describe("Import/Export", () => {
       entry.rules.map((rule) => rule.id),
     );
     expect(new Set(ruleIds).size).toBe(ruleIds.length);
-    await expect((await groupsPage.getRule(0, 0)).locator(".name input")).toHaveValue("Local rule");
+    await expect((await groupsPage.getRule(0, 0)).locator(".pattern input")).toHaveValue(
+      "local.example",
+    );
     await expect(groupsPage.saveButton).toBeEnabled();
     await saveImported(page);
     expect(serverGroups).toHaveLength(2);
-    expect(serverGroups.every((entry) => entry.rules[0].name === "Local rule")).toBe(true);
+    expect(serverGroups.every((entry) => entry.rules[0].rule === "local.example")).toBe(true);
   });
 
   test("append preserves subscription rule drafts without saving them in the import request", async ({
