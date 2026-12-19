@@ -1,0 +1,96 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { defineConfig, normalizePath, type Plugin } from "vite";
+import { ViteMinifyPlugin } from "vite-plugin-minify";
+
+import { buildTarget } from "./tools/target";
+
+const { target, product, keenetic } = buildTarget();
+const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const isGo = product === "magitrickle";
+const publicDir = `static/${product}`;
+const manifest = JSON.parse(readFileSync(root(`${publicDir}/manifest.json`), "utf8"));
+const version = process.env.WEBUI_VERSION ?? "dev";
+if (!/^(dev|v\d+\.\d+\.\d+(?:-rc\.\d+)?)$/.test(version)) throw Error("Invalid WEBUI_VERSION");
+
+// Also guard dynamic imports, CSS, and workers, before Rollup can tree-shake them.
+function boundaries(): Plugin {
+  const other = isGo ? "mt-c" : "magitrickle";
+  const forbidden = [`src/${other}/`, `static/${other}/`];
+  if (!keenetic) forbidden.push("src/mt-c/modules/settings/keenetic/");
+  const prefixes = forbidden.map((dir) => normalizePath(root(dir)));
+  return {
+    name: "product-boundaries",
+    enforce: "pre",
+    load(id) {
+      if (prefixes.some((prefix) => normalizePath(id).startsWith(prefix))) {
+        this.error(`${target} must not import ${id}`);
+      }
+    },
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  publicDir,
+  define: {
+    "import.meta.env.VITE_WEBUI_VERSION": JSON.stringify(version),
+    "import.meta.env.VITE_APP_TITLE": JSON.stringify(manifest.name),
+    "import.meta.env.VITE_ISSUE_LABEL": JSON.stringify(isGo ? "Bug Tracker" : "Issue Tracker"),
+    "import.meta.env.VITE_APP_REPOSITORY": JSON.stringify(
+      `https://github.com/MagiTrickle/${isGo ? "MagiTrickle" : "mt-c"}`,
+    ),
+  },
+  resolve: {
+    alias: {
+      "#platform/settings": root(
+        keenetic
+          ? "src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"
+          : "src/mt-c/modules/settings/PlatformSettings.empty.svelte",
+      ),
+    },
+  },
+  worker: { plugins: () => [boundaries()] },
+  plugins: [
+    boundaries(),
+    {
+      name: "product-entry",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          const { src, type, sizes } = manifest.icons[0];
+          const icon = `<link rel="icon" type="${type}" sizes="${sizes}" href="${src}">`;
+          return html
+            .replace(
+              "__ICONS__",
+              isGo ? icon + `<link rel="apple-touch-icon" href="${src}">` : icon,
+            )
+            .replace("__APP_TITLE__", manifest.name)
+            .replace("/src/entry.ts", `/src/${product}/main.ts`);
+        },
+      },
+    },
+    svelte({
+      compilerOptions:
+        command === "build"
+          ? { cssHash: ({ hash, filename, css }) => `s-${hash(filename ?? css)}` }
+          : {},
+      onwarn(warning, defaultHandler) {
+        if (warning.code === "a11y_interactive_supports_focus") return;
+        if (warning.code === "a11y_click_events_have_key_events") return;
+        if (warning.code === "a11y_no_static_element_interactions") return;
+        defaultHandler(warning);
+      },
+    }),
+    ViteMinifyPlugin(),
+  ],
+  build: {
+    outDir: `dist/${target}`,
+    modulePreload: { polyfill: false },
+    minify: "terser" as const,
+    terserOptions: { compress: { hoist_funs: true, passes: 2 } },
+    cssTarget: "firefox115",
+    emptyOutDir: true,
+    target: "esnext",
+  },
+}));
