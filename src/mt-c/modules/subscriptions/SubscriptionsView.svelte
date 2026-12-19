@@ -310,6 +310,7 @@
   }
 
   .subscription-wrapper-inner {
+    min-width: 0;
     min-height: 0;
     overflow: visible;
   }
