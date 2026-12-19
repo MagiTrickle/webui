@@ -656,9 +656,8 @@ for (const width of [390, 540, 700, 701, 1280]) {
           await route.click({ position: { x: 6, y: selected.height - 3 } });
           await expect(list).toBeVisible();
           await page.keyboard.press("Escape");
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth),
-          ).toBeLessThanOrEqual(width);
+          const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+          expect(scrollWidth, section + " / " + value).toBeLessThanOrEqual(width);
         }
         expect(widths.get("blackhole")!).toBeGreaterThan(widths.get("VPN")! + 10);
         expect(widths.get(longName)!).toBeGreaterThan(widths.get("VPN")! + 20);
