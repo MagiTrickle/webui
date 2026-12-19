@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onDestroy, onMount, setContext, tick } from "svelte";
 
+  import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
+  import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import BulkActions from "../../components/bulk/BulkActions.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import PageSearch from "../../components/layout/PageSearch.svelte";
+  import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
   import ImportRulesDialog from "./dialogs/ImportRulesDialog.svelte";
@@ -18,7 +20,6 @@
   } from "./groups.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
-  import { copyRulePatternsToClipboard } from "../../../shared/utils/copy-rule-patterns";
   import { toast } from "../../../shared/utils/events";
   import type { Rule } from "../../types";
 
@@ -35,26 +36,7 @@
   setContext(GROUPS_STORE_CONTEXT, store);
   navigation.groups = store;
 
-  let selectedIds = $state<string[]>([]);
-  let selectedItems = $derived(store.data.filter((item) => selectedIds.includes(item.id)));
-  function toggleSelection(id: string) {
-    selectedIds = selectedIds.includes(id)
-      ? selectedIds.filter((value) => value !== id)
-      : [...selectedIds, id];
-  }
-  function applyToSelected(update: { interface: string } | { enable: boolean }) {
-    for (const item of selectedItems) Object.assign(item, update);
-    store.markDataRevision();
-  }
-  async function deleteSelected() {
-    if (!confirm(`${t("Delete selected items?")} (${selectedItems.length})`)) return;
-    const ids = selectedItems.map((item) => item.id);
-    for (const id of ids) {
-      const index = store.data.findIndex((item) => item.id === id);
-      if (index >= 0) await store.deleteGroup(index, true);
-    }
-    selectedIds = selectedIds.filter((id) => store.data.some((item) => item.id === id));
-  }
+  const selection = new BulkSelection(store, (index) => store.deleteGroup(index, true));
 
   let importRulesModal = $state<{ open: boolean; groupIndex: number | null }>({
     open: false,
@@ -192,16 +174,12 @@
           ></div>
         {/if}
 
-        <SelectionFrame
-          selected={selectedIds.includes(group.id)}
-          name={group.name}
-          ontoggle={() => toggleSelection(group.id)}
-        >
+        <SelectionFrame {selection} item={group}>
           <GroupPanel
             {group_index}
-            selectionActive={selectedItems.length > 0}
-            selected={selectedIds.includes(group.id)}
-            ontoggleSelection={() => toggleSelection(group.id)}
+            selectionActive={selection.items.length > 0}
+            selected={selection.ids.has(group.id)}
+            ontoggleSelection={() => selection.toggle(group.id)}
             on:importRules={() => openImportRulesModal(group_index)}
           />
         </SelectionFrame>
@@ -229,26 +207,8 @@
   on:import={handleImportRules}
 />
 
-{#if selectedItems.length}
-  <BulkActions
-    count={selectedItems.length}
-    totalCount={store.data.length}
-    currentInterface={selectedItems.every((item) => item.interface === selectedItems[0]?.interface)
-      ? selectedItems[0]?.interface
-      : undefined}
-    onclear={() => (selectedIds = [])}
-    onapply={(value) => applyToSelected({ interface: value })}
-    currentEnabled={selectedItems.every((item) => item.enable === selectedItems[0]?.enable)
-      ? selectedItems[0]?.enable
-      : undefined}
-    onenable={(enable) => applyToSelected({ enable })}
-    ondelete={deleteSelected}
-    oncopy={() => copyRulePatternsToClipboard(selectedItems.flatMap((item) => item.rules))}
-    onselectall={() =>
-      (selectedIds = store.data
-        .filter((_, index) => !store.searchActive || store.visibilityMap.has(index))
-        .map((item) => item.id))}
-  />
+{#if selection.items.length}
+  <BulkActions {selection} RouteSelect={InterfaceSelect} />
 {/if}
 
 <style>

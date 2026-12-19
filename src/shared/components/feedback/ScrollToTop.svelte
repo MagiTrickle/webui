@@ -2,9 +2,9 @@
   import { onMount } from "svelte";
   import { fly } from "svelte/transition";
 
-  import { t } from "../../../shared/data/locale.svelte";
+  import { ToTop } from "../ui/icons";
 
-  import { ToTop } from "../../../shared/components/ui/icons";
+  let { label, onclick = scrollToTop }: { label: string; onclick?: () => void } = $props();
 
   let sentinelEl = $state<HTMLDivElement | null>(null);
   let scrolled = $state(false);
@@ -36,7 +36,7 @@
   }
 
   function scrollToTop() {
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
   }
 </script>
 
@@ -45,9 +45,9 @@
 {#if visible}
   <button
     type="button"
-    aria-label={t("Scroll to top")}
+    aria-label={label}
     transition:fly={{ duration: prefersReducedMotion() ? 0 : 400 }}
-    onclick={scrollToTop}
+    {onclick}
   >
     <ToTop size={20} />
   </button>

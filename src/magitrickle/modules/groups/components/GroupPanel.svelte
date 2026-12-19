@@ -7,12 +7,11 @@
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
-  import Select from "../../../../shared/components/ui/Select.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
-  import { interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import RulesHeader from "../../../components/layout/RulesHeader.svelte";
+  import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupsStore } from "../groups.svelte";
   import GroupDuplicateMenu from "./GroupDuplicateMenu.svelte";
   import RuleRow from "./RuleRow.svelte";
@@ -341,14 +340,7 @@
         </div>
 
         <div class="group-actions">
-          <Select
-            options={interfaces.list.map((item) => ({
-              value: item.id,
-              label: item.id,
-              description: item.name,
-            }))}
-            bind:selected={group.interface}
-          />
+          <InterfaceSelect bind:selected={group.interface} />
 
           <Tooltip value={t(group.enable ? "Disable Group" : "Enable Group")}>
             <Switch class="enable-group" bind:checked={group.enable} />

@@ -15,6 +15,24 @@ test.describe("Feedback Components", () => {
     await groupsPage.goto();
   });
 
+  test("Scroll to top appears on desktop and respects reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 668, height: 500 });
+    await expect(groupsPage.addGroupButton).toBeVisible();
+    await page.evaluate(() => {
+      document.body.style.minHeight = "3000px";
+      window.scrollTo(0, 500);
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
+    const button = page.getByRole("button", { name: "Scroll to top", exact: true });
+    await expect(button).toBeHidden();
+    await page.setViewportSize({ width: 669, height: 500 });
+    await expect(button).toBeVisible();
+    await button.click();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(button).toBeHidden();
+  });
+
   test("should show toast on success", async ({ page }) => {
     await groupsPage.createGroup();
 

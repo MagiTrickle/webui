@@ -31,9 +31,9 @@
   import Select from "../../../../shared/components/ui/Select.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
-  import { interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import RulesHeader from "../../../components/layout/RulesHeader.svelte";
+  import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import {
     fetchInterfaceOptions,
     fromFetchSelect,
@@ -306,12 +306,7 @@
 
         <div class="subscription-actions">
           <div class="action interface">
-            <Select
-              options={interfaces.list.map((item) => ({
-                value: item.id,
-                label: item.id,
-                description: item.name,
-              }))}
+            <InterfaceSelect
               bind:selected={subscription.interface}
               class="subscription-interface"
             />

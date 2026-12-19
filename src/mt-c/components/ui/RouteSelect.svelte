@@ -17,6 +17,7 @@
   } from "../../modules/settings/profiles-data";
 
   type Props = {
+    items?: readonly RouteChoice[];
     interface?: string;
     profile?: string;
     onChange?: (choice: RouteChoice) => void;
@@ -26,6 +27,7 @@
     [key: string]: unknown;
   };
   let {
+    items,
     interface: iface = $bindable(""),
     profile = $bindable<string | undefined>(),
     onChange,
@@ -36,7 +38,15 @@
   }: Props = $props();
   const transfer = getContext<ConfigTransferControls | undefined>(CONFIG_TRANSFER_CONTEXT);
   const availableProfiles = $derived(transfer?.routeProfiles() ?? profiles.list);
-  const selected = $derived(routeValue({ interface: iface, profile }));
+  const current = $derived.by(() => {
+    if (!items) return { interface: iface, profile };
+    const first = items[0];
+    if (!first || items.some((item) => item.profile !== first.profile)) return { interface: "" };
+    return {
+      profile: first.profile,
+      interface: items.every((item) => item.interface === first.interface) ? first.interface : "",
+    };
+  });
   const options = $derived([
     ...availableProfiles.map((item) => ({
       value: `profile/${item.id}`,
@@ -54,8 +64,10 @@
   function change(value: string) {
     const choice = routeFromValue(value, availableProfiles);
     if (!choice) return;
-    iface = choice.interface;
-    profile = choice.profile;
+    if (!items) {
+      iface = choice.interface;
+      profile = choice.profile;
+    }
     onChange?.(choice);
   }
 </script>
@@ -63,12 +75,14 @@
 <div class="route-select">
   <Select
     {options}
-    {selected}
-    {disabled}
+    selected={routeValue(current)}
+    disabled={disabled || (items !== undefined && !options.length)}
     onValueChange={change}
     ariaLabel={ariaLabel ?? t("Route")}
-    missingLabel={profile ? `${t("Missing profile")}: ${profile}` : iface || placeholder}
-    compact={Boolean(profile)}
+    missingLabel={current.profile
+      ? `${t("Missing profile")}: ${current.profile}`
+      : current.interface || placeholder}
+    compact={Boolean(current.profile)}
     bounded
     {...rest}
   />

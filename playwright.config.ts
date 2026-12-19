@@ -6,7 +6,8 @@ const { target, product, keenetic } = buildTarget();
 process.env.VITE_ENTWARE_KN = keenetic ? "1" : "0";
 
 export default defineConfig({
-  testDir: `./tests/e2e/${product}`,
+  testDir: "./tests/e2e",
+  testMatch: [`**/e2e/${product}/**/*.spec.ts`, "**/e2e/shared/**/*.spec.ts"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+import { buildTarget } from "../../../tools/target";
+
+const { product } = buildTarget();
+
 for (const kind of ["groups", "subscriptions"] as const) {
   test(`${kind}: corner selection, bulk interface, clear and delete`, async ({ page, context }) => {
     const items = ["First", "Second", "Third"].map((name, i) => ({
@@ -36,7 +40,7 @@ for (const kind of ["groups", "subscriptions"] as const) {
         await route.fulfill({
           json: {
             [kind]:
-              route.request().method() === "PUT"
+              product === "mt-c" && route.request().method() === "PUT"
                 ? saved.map((item) => ({ ...items.find((old) => old.id === item.id), ...item }))
                 : items,
           },
@@ -135,7 +139,9 @@ for (const kind of ["groups", "subscriptions"] as const) {
       .toBeLessThan(0.001);
     await bar.getByRole("button", { name: "Copy to Clipboard" }).click();
     await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .poll(async () =>
+        (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n"),
+      )
       .toBe("0.example.com\n2.example.com");
     await expect(frames).toHaveCount(3);
     await expect(page.locator(".selection-frame.selected")).toHaveCount(2);
@@ -225,6 +231,14 @@ for (const kind of ["groups", "subscriptions"] as const) {
     await bar.getByRole("button", { name: "Delete selected", exact: true }).click();
     await expect(frames).toHaveCount(0);
     await expect(bar).toHaveCount(0);
-    if (kind === "subscriptions") expect(deleted).toEqual(items.map((item) => item.id));
+    if (product === "magitrickle") {
+      expect(deleted).toEqual([]);
+      const saveButton = page.locator(kind === "groups" ? "#save-changes" : "#save-subscriptions");
+      await expect(saveButton).not.toHaveClass(/inactive/);
+      await saveButton.click();
+      await expect.poll(() => saved).toEqual([]);
+    } else if (kind === "subscriptions") {
+      expect(deleted).toEqual(items.map((item) => item.id));
+    }
   });
 }
