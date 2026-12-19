@@ -14,7 +14,6 @@ export { default as Copy } from "@lucide/svelte/icons/copy";
 export { default as Locale } from "@lucide/svelte/icons/languages";
 export { default as User } from "@lucide/svelte/icons/user";
 export { default as Github } from "./GithubIcon.svelte";
-export { default as Sponsorship } from "@lucide/svelte/icons/heart";
 export { default as Save } from "@lucide/svelte/icons/save";
 export { default as ScrollToBottom } from "@lucide/svelte/icons/arrow-down-to-line";
 export { default as WrapText } from "@lucide/svelte/icons/wrap-text";
