@@ -4,15 +4,15 @@
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
+  import { intervals } from "../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import VirtualList from "../../components/ui/VirtualList.svelte";
   import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
-  import SubscriptionPanel, {
-    intervals,
-  } from "../subscriptions/components/SubscriptionPanel.svelte";
+  import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
+  import SubscriptionPanel from "../subscriptions/components/SubscriptionPanel.svelte";
   import SubscriptionSearch from "../subscriptions/components/SubscriptionSearch.svelte";
-  import AddSubscriptionDialog from "../subscriptions/dialogs/AddSubscriptionDialog.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
     type SubscriptionDropSlotData,
@@ -48,7 +48,7 @@
   let root: HTMLDivElement;
   let list: VirtualList;
   let adding = $state(false);
-  const previewRules = new Map<string, HostSubscriptionRule[]>();
+
   const intervalOptions = [{ value: 0, labelKey: "Manually" }, ...intervals];
   const ruleSize = new SizeEstimate({ desktop: 33, mobile: 108 });
   const panelSize = new SizeEstimate({ desktop: 100, mobile: 100 });
@@ -69,20 +69,16 @@
     );
   }
 
-  function previewKey(url: string, fetchInterface = "") {
-    return JSON.stringify([url, fetchInterface]);
-  }
-
   async function loadSummary(url: string, signal: AbortSignal, fetchInterface: string) {
-    previewRules.clear();
     const response = await fetcher.get<{ rules: unknown }>(
       `/hosts/subscriptions/rules?url=${encodeURIComponent(url)}&fetchInterface=${encodeURIComponent(fetchInterface)}`,
       { signal, silent: true },
     );
     const rules = readHostSubscriptionRules(response?.rules);
     if (signal.aborted) throw new DOMException("Preview cancelled", "AbortError");
-    previewRules.set(previewKey(url, fetchInterface), rules);
+
     return {
+      rules,
       count: rules.length,
       types: {
         IPv4: rules.filter((rule) => validHostIPv4(rule.address)).length,
@@ -92,14 +88,9 @@
   }
 
   async function handleAdd(
-    event: CustomEvent<{ url: string; name: string; interval: number; fetchInterface?: string }>,
+    value: { url: string; name: string; interval: number; fetchInterface: string },
+    { rules }: { rules: HostSubscriptionRule[] },
   ) {
-    const value = event.detail;
-    const rules = previewRules.get(previewKey(value.url, value.fetchInterface));
-    if (!rules) {
-      toast.error(t("Failed to fetch rules"));
-      return;
-    }
     store.addHostSubscription({
       ...value,
       rules,
@@ -107,7 +98,7 @@
       enable: true,
       priority: DEFAULT_SUBSCRIPTION_PRIORITY,
     });
-    previewRules.clear();
+
     await tick();
     await list?.scrollToIndex(0, "start");
   }
@@ -299,17 +290,14 @@
 
 <AddSubscriptionDialog
   open={adding}
-  showRoute={false}
-  requireName
+  {FetchInterfaceSelect}
+  validateName={(name) => !!name.trim() && new TextEncoder().encode(name.trim()).length <= 255}
   {intervalOptions}
   validateUrl={validHostsUrl}
-  {loadSummary}
+  loadPreview={loadSummary}
   existingUrls={store.data.map((sub) => sub.url)}
-  on:close={() => {
-    adding = false;
-    previewRules.clear();
-  }}
-  on:add={handleAdd}
+  onclose={() => (adding = false)}
+  onadd={handleAdd}
 />
 
 <style>

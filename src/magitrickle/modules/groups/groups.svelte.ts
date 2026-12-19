@@ -3,6 +3,7 @@ import { tick, untrack } from "svelte";
 import { t } from "../../../shared/data/locale.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
 
+import type { DuplicateConflict } from "../../../shared/modules/groups/duplicates";
 import { searchHighlights } from "../../../shared/modules/groups/highlights";
 import { captureRuleMove } from "../../../shared/modules/groups/rule-motion";
 import { fetcher } from "../../../shared/utils/fetcher";
@@ -49,18 +50,7 @@ export type GroupDropSlotData = {
   insert: "before" | "after";
 };
 
-export type GroupDuplicateConflict = {
-  ruleId: string;
-  rulePattern: string;
-  ruleType: string;
-  groupId: string;
-  groupName: string;
-  groupColor: string;
-  inCurrentGroup: boolean;
-  duplicateKey: string;
-  totalRulesWithSameKey: number;
-};
-
+export type GroupDuplicateConflict = DuplicateConflict & { duplicateKey: string };
 export type DuplicateRuleFocusRequest = {
   groupId: string;
   ruleId: string;

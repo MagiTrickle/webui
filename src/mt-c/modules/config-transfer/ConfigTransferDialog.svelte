@@ -4,15 +4,14 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Checkbox from "../../../shared/components/ui/Checkbox.svelte";
-  import GenericDialog from "../../../shared/components/ui/GenericDialog.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
-  import Switch from "../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import ImportConfigDialog from "../../../shared/modules/groups/ImportConfigDialog.svelte";
+  import ImportSelection from "../../../shared/modules/groups/ImportSelection.svelte";
   import SectionTabs from "../../components/ui/SectionTabs.svelte";
 
-  import { Check, Scan } from "../../../shared/components/ui/icons";
   import { unsupportedSettings } from "./adapter";
   import type { ImportPreview, PlannerRequest, PlannerResponse } from "./import-planner";
   import {
@@ -466,25 +465,12 @@
 </script>
 
 {#snippet selectionList()}
-  <div class="controls-row">
-    <div class="controls">
-      <Button
-        type="button"
-        disabled={working || !visibleEntries.length}
-        onclick={() => selectAll(true)}
-      >
-        <Check size={16} /><span class="with-icon">{t("All")}</span>
-      </Button>
-      <Button
-        type="button"
-        disabled={working || !visibleEntries.length}
-        onclick={() => selectAll(false)}
-      >
-        <Scan size={16} /><span class="with-icon">{t("Reset")}</span>
-      </Button>
-    </div>
-    <div class="selected-count">{tabEntriesSelected} / {visibleEntries.length}</div>
-  </div>
+  <ImportSelection
+    selected={tabEntriesSelected}
+    total={visibleEntries.length}
+    {selectAll}
+    disabled={working}
+  />
   <div class="import-list">
     {#each sections as section}
       {#if visibleEntries.some((entry) => entry.section === section)}
@@ -516,8 +502,8 @@
   </div>
 {/snippet}
 
-<GenericDialog {open} title={t("Import Config")} maxWidth={480} on:close={onclose}>
-  <div slot="body" class="import-config" aria-busy={working || pending}>
+<ImportConfigDialog {open} maxWidth={480} {onclose} {working} bind:replaceMode>
+  <div class="import-config" aria-busy={working || pending}>
     <Tabs.Root value={activeTab} onValueChange={showTab}>
       {#snippet child({ props })}
         <!-- Keep keyboard navigation within this row; nested tabs have their own root. -->
@@ -613,27 +599,19 @@
       </section>
     {/if}
   </div>
-  <div slot="actions" class="dialog-actions">
-    <div class="mode-toggle">
-      <span class:active={!replaceMode}>{t("Append")}</span>
-      <Switch bind:checked={replaceMode} disabled={working} aria-label={t("Replace")} />
-      <span class:active={replaceMode}>{t("Replace")}</span>
-    </div>
-    <div class="buttons">
-      <Button type="button" onclick={onclose} disabled={working}>{t("Cancel")}</Button>
-      <Tooltip value={errors.join("\n") || t("Import")}
-        ><Button
-          type="button"
-          aria-description={errors.length ? errors.join("\n") : undefined}
-          disabled={working || pending || !selectedCount || !!errors.length}
-          onclick={applyPlan}
-        >
-          {working ? t("Applying…") : t("Import")}
-        </Button></Tooltip
+  {#snippet apply()}
+    <Tooltip value={errors.join("\n") || t("Import")}
+      ><Button
+        type="button"
+        aria-description={errors.length ? errors.join("\n") : undefined}
+        disabled={working || pending || !selectedCount || !!errors.length}
+        onclick={applyPlan}
       >
-    </div>
-  </div>
-</GenericDialog>
+        {working ? t("Applying…") : t("Import")}
+      </Button></Tooltip
+    >
+  {/snippet}
+</ImportConfigDialog>
 
 <style>
   .import-config {
@@ -645,40 +623,6 @@
     max-height: 60vh;
     overflow-y: auto;
     overflow-wrap: anywhere;
-  }
-
-  .controls-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .controls {
-    display: inline-flex;
-    gap: 0.5rem;
-  }
-
-  .with-icon {
-    margin-left: 0.25rem;
-  }
-
-  .mode-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--text-2);
-  }
-
-  .mode-toggle span {
-    transition: color 0.2s ease;
-  }
-
-  .mode-toggle span.active {
-    color: var(--text);
-    font-weight: 500;
   }
 
   .import-list {
@@ -733,36 +677,6 @@
 
   .subscription-info .group-meta {
     max-width: 100%;
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 0.75rem;
-  }
-
-  @media (max-width: 500px) {
-    .dialog-actions {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 1rem;
-    }
-
-    .mode-toggle {
-      justify-content: center;
-    }
-
-    .buttons {
-      display: flex;
-      width: 100%;
-      justify-content: space-between;
-    }
-  }
-
-  .buttons {
-    display: flex;
-    gap: 0.5rem;
   }
 
   .selected-count {

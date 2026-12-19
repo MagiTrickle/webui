@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Button from "../../../../shared/components/ui/Button.svelte";
-  import Checkbox from "../../../../shared/components/ui/Checkbox.svelte";
-  import GenericDialog from "../../../../shared/components/ui/GenericDialog.svelte";
-  import Switch from "../../../../shared/components/ui/Switch.svelte";
-  import { t } from "../../../../shared/data/locale.svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
-  import { Check, Scan } from "../../../../shared/components/ui/icons";
+  import Checkbox from "../../../../shared/components/ui/Checkbox.svelte";
+  import { t } from "../../../../shared/data/locale.svelte";
+  import ImportConfigDialog from "../../../../shared/modules/groups/ImportConfigDialog.svelte";
+  import ImportSelection from "../../../../shared/modules/groups/ImportSelection.svelte";
+
   import type { Group, Subscription } from "../../../types";
 
   let {
@@ -25,7 +25,7 @@
   } = $props();
 
   let triedSubmit = $state(false);
-  let selection = $state(new Set<string>());
+  let selection = $state.raw(new SvelteSet<string>());
   let replaceMode = $state(false);
 
   const allKeys = () => [
@@ -35,7 +35,7 @@
 
   $effect(() => {
     if (open) {
-      selection = new Set(allKeys());
+      selection = new SvelteSet(allKeys());
       triedSubmit = false;
       replaceMode = false;
     }
@@ -45,14 +45,12 @@
   let selectedCount = $derived(selection.size);
 
   function toggleItem(key: string, checked: boolean) {
-    const next = new Set(selection);
-    if (checked) next.add(key);
-    else next.delete(key);
-    selection = next;
+    if (checked) selection.add(key);
+    else selection.delete(key);
   }
 
   function selectAll(value: boolean) {
-    selection = value ? new Set(allKeys()) : new Set();
+    selection = value ? new SvelteSet(allKeys()) : new SvelteSet<string>();
   }
 
   function submit() {
@@ -77,11 +75,11 @@
   }
 </script>
 
-<GenericDialog {open} title={t("Import Config")} maxWidth={420} on:close={close} on:submit={submit}>
-  <div slot="body" class="import-config">
-    {@const promptText = subscriptions.length
-      ? t("Select items to import")
-      : t("Select groups to import")}
+<ImportConfigDialog {open} onclose={close} onsubmit={submit} bind:replaceMode>
+  {@const promptText = subscriptions.length
+    ? t("Select items to import")
+    : t("Select groups to import")}
+  <div class="import-config">
     <p class="file-name">
       {#if fileName}
         {promptText} - <i>{fileName}</i>
@@ -89,22 +87,7 @@
         {promptText}
       {/if}
     </p>
-    <div class="controls-row">
-      <div class="controls">
-        <Button type="button" onclick={() => selectAll(true)}>
-          <Check size={16} />
-          <span class="with-icon">{t("All")}</span>
-        </Button>
-        <Button type="button" onclick={() => selectAll(false)}>
-          <Scan size={16} />
-          <span class="with-icon">{t("Reset")}</span>
-        </Button>
-      </div>
-
-      <div class="selected-count">
-        {selectedCount} / {totalCount}
-      </div>
-    </div>
+    <ImportSelection selected={selectedCount} total={totalCount} {selectAll} />
     <div class="group-list">
       {#if groups.length}
         {#if subscriptions.length}
@@ -149,18 +132,7 @@
       </div>
     {/if}
   </div>
-  <div slot="actions" class="dialog-actions">
-    <div class="mode-toggle">
-      <span class:active={!replaceMode}>{t("Append")}</span>
-      <Switch bind:checked={replaceMode} />
-      <span class:active={replaceMode}>{t("Replace")}</span>
-    </div>
-    <div class="buttons">
-      <Button type="button" onclick={close}>{t("Cancel")}</Button>
-      <Button type="submit">{t("Import")}</Button>
-    </div>
-  </div>
-</GenericDialog>
+</ImportConfigDialog>
 
 <style>
   .import-config {
@@ -175,40 +147,6 @@
     color: var(--text-2);
     margin: 0;
     line-height: 1.4;
-  }
-
-  .controls-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .controls {
-    display: inline-flex;
-    gap: 0.5rem;
-  }
-
-  .with-icon {
-    margin-left: 0.25rem;
-  }
-
-  .mode-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--text-2);
-  }
-
-  .mode-toggle span {
-    transition: color 0.2s ease;
-  }
-
-  .mode-toggle span.active {
-    color: var(--text);
-    font-weight: 500;
   }
 
   .group-list {
@@ -287,40 +225,5 @@
   .validation {
     color: var(--danger);
     font-size: 0.85rem;
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 0.75rem;
-  }
-
-  @media (max-width: 500px) {
-    .dialog-actions {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 1rem;
-    }
-
-    .mode-toggle {
-      justify-content: center;
-    }
-
-    .buttons {
-      display: flex;
-      width: 100%;
-      justify-content: space-between;
-    }
-  }
-
-  .buttons {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .selected-count {
-    font-size: 0.85rem;
-    color: var(--text-2);
   }
 </style>

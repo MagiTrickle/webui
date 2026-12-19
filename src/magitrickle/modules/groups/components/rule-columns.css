@@ -1,0 +1,40 @@
+.rule-row {
+  & .pattern-field {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-width: 0;
+  }
+  & .rule-index {
+    display: grid;
+    grid-template-columns: 1.1rem minmax(0, 1fr);
+    align-items: center;
+    font-size: 0.9rem;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  & .rule-number {
+    text-align: center;
+  }
+  @media (min-width: 701px) {
+    grid-template-columns: var(--rules-grid-columns-with-grip);
+    padding: 0.1rem 0;
+    & .type,
+    & .pattern {
+      padding: 0 0.5rem;
+    }
+    & .actions {
+      justify-content: center;
+      gap: 0.3rem;
+    }
+  }
+  @media (max-width: 700px) {
+    & .rule-index {
+      display: none;
+    }
+    & .actions {
+      grid-row: 1 / span 2;
+    }
+  }
+}

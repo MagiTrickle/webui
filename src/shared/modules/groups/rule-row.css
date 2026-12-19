@@ -1,0 +1,201 @@
+.rule[data-duplicate-highlighted="true"] .rule-row {
+  background-color: color-mix(in oklab, var(--yellow) 10%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--yellow) 56%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--yellow) 24%, transparent),
+    0 12px 28px -24px color-mix(in oklab, var(--yellow) 56%, transparent);
+  animation: duplicate-focus-apple 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes duplicate-focus-apple {
+  0% {
+    background-color: color-mix(in oklab, var(--yellow) 2%, transparent);
+    box-shadow:
+      inset 0 0 0 0 color-mix(in oklab, var(--yellow) 68%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--yellow) 22%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--yellow) 58%, transparent);
+  }
+  18% {
+    background-color: color-mix(in oklab, var(--yellow) 15%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 66%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--yellow) 30%, transparent),
+      0 16px 34px -20px color-mix(in oklab, var(--yellow) 62%, transparent);
+  }
+  48% {
+    background-color: color-mix(in oklab, var(--yellow) 10%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 56%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--yellow) 24%, transparent),
+      0 12px 28px -24px color-mix(in oklab, var(--yellow) 56%, transparent);
+  }
+  78% {
+    background-color: color-mix(in oklab, var(--yellow) 7%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 48%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--yellow) 16%, transparent),
+      0 8px 16px -24px color-mix(in oklab, var(--yellow) 40%, transparent);
+  }
+  100% {
+    background-color: color-mix(in oklab, var(--yellow) 0%, transparent);
+    box-shadow:
+      inset 0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--yellow) 0%, transparent);
+  }
+}
+
+html.dnd-possible,
+html.dnd-possible * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.dnd-dragging,
+html.dnd-dragging * {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing !important;
+}
+
+.rule-row {
+  display: grid;
+  gap: 0.5rem;
+  background: inherit;
+  border-radius: inherit;
+  & .search-highlight-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    pointer-events: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    color: var(--text);
+    font-size: 1rem;
+    font-family: var(--font);
+  }
+
+  & .search-highlight-overlay mark {
+    background: color-mix(in oklab, var(--yellow) 34%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 62%, transparent),
+      0 1px 0 color-mix(in oklab, var(--yellow) 30%, transparent);
+    color: inherit;
+    border-radius: 0.22rem;
+  }
+
+  & .table-input.search-text-hidden {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--text);
+  }
+
+  & .table-input.search-text-hidden:focus,
+  & .table-input.search-text-hidden:focus-visible {
+    color: var(--text);
+    -webkit-text-fill-color: var(--text);
+  }
+
+  & .table-input:focus + .search-highlight-overlay,
+  & .table-input:focus-visible + .search-highlight-overlay {
+    display: none;
+  }
+
+  & .table-input {
+    border: none;
+    background-color: transparent;
+    font-size: 1rem;
+    font-family: var(--font);
+    color: var(--text);
+    border-bottom: 1px solid transparent;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+  & .table-input:focus-visible {
+    outline: none;
+    border-bottom: 1px solid var(--accent);
+  }
+
+  & .grip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    cursor: grab;
+    color: var(--text-2);
+    position: relative;
+    left: 0.1rem;
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  & .grip:hover {
+    color: var(--text);
+  }
+
+  & .label {
+    font-size: 0.9rem;
+    color: var(--text-2);
+    width: 3.2rem;
+    text-align: right;
+    padding-right: 0.2rem;
+    display: none;
+  }
+
+  & .search-highlight-field {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+  }
+  & .type,
+  & .pattern {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  & .actions {
+    display: flex;
+    align-items: center;
+  }
+  @media (max-width: 700px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.4rem;
+    row-gap: 0.35rem;
+    padding: 0.5rem 0.35rem 0.45rem;
+    align-items: start;
+    & .label {
+      display: block;
+    }
+    & .type,
+    & .pattern {
+      display: grid;
+      grid-template-columns: 3.2rem minmax(0, 1fr);
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.05rem 0;
+      grid-column: 1;
+    }
+    & .label {
+      justify-self: end;
+      text-align: right;
+      position: static;
+    }
+    & .table-input {
+      width: 100%;
+      min-width: 0;
+    }
+    & .type [data-select-trigger] {
+      justify-content: flex-start;
+    }
+    & .actions {
+      grid-column: 2;
+      flex-direction: row;
+      gap: 0.35rem;
+      justify-content: center;
+      align-self: stretch;
+    }
+  }
+}

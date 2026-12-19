@@ -6,12 +6,13 @@
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import PageSearch from "../../components/layout/PageSearch.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
+  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
-  import AddSubscriptionDialog from "./dialogs/AddSubscriptionDialog.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
     SubscriptionsStore,
@@ -20,21 +21,13 @@
   } from "./subscriptions.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
+  import { fetcher } from "../../../shared/utils/fetcher";
   import type { SubscriptionRule } from "../../types";
 
   type Props = {
     onExport?: () => void;
     onImport?: (event: Event) => void;
     onRenderComplete?: () => void;
-  };
-
-  type AddSubscriptionEvent = {
-    url: string;
-    name: string;
-    rules: SubscriptionRule[];
-    interface: string;
-    fetchInterface: string;
-    interval: number;
   };
 
   let { onExport, onImport, onRenderComplete }: Props = $props();
@@ -47,8 +40,16 @@
 
   let addSubscriptionModal = $state(false);
 
-  async function handleAdd(event: CustomEvent<AddSubscriptionEvent>) {
-    await store.addSubscription(event.detail);
+  async function loadPreview(url: string, signal: AbortSignal, fetchInterface: string) {
+    const query = new URLSearchParams({ url });
+    if (fetchInterface) query.set("fetchInterface", fetchInterface);
+    const { rules } = await fetcher.get<{ rules: SubscriptionRule[] }>(
+      "/subscriptions/rules?" + query,
+      { signal, silent: true },
+    );
+    const types: Record<string, number> = {};
+    for (const rule of rules) types[rule.type] = (types[rule.type] ?? 0) + 1;
+    return { count: rules.length, types, rules };
   }
 
   onMount(() => {
@@ -156,8 +157,12 @@
 <AddSubscriptionDialog
   open={addSubscriptionModal}
   existingUrls={store.data.map((subscription) => subscription.url)}
-  on:close={() => (addSubscriptionModal = false)}
-  on:add={handleAdd}
+  onclose={() => (addSubscriptionModal = false)}
+  {FetchInterfaceSelect}
+  {loadPreview}
+  RouteSelect={InterfaceSelect}
+  routeLabel={t("Interface")}
+  onadd={(fields, { rules }) => store.addSubscription({ ...fields, rules })}
 />
 
 {#if selection.items.length}

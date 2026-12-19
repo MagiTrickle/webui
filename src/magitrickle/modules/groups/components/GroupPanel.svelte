@@ -5,28 +5,16 @@
 
   import Pagination from "../../../../shared/components/Pagination.svelte";
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
-  import Button from "../../../../shared/components/ui/Button.svelte";
-  import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
-  import Switch from "../../../../shared/components/ui/Switch.svelte";
-  import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import GroupDuplicateMenu from "../../../../shared/modules/groups/GroupDuplicateMenu.svelte";
+  import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
+  import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
   import RulesHeader from "../../../components/layout/RulesHeader.svelte";
   import InterfaceSelect from "../../../components/ui/InterfaceSelect.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupsStore } from "../groups.svelte";
-  import GroupDuplicateMenu from "./GroupDuplicateMenu.svelte";
-  import RuleRow from "./RuleRow.svelte";
 
-  import {
-    Add,
-    Copy,
-    Delete,
-    Dots,
-    Grip,
-    GroupCollapse,
-    GroupExpand,
-    ImportList,
-  } from "../../../../shared/components/ui/icons";
-  import { createDragPreview, draggable, droppable } from "../../../../shared/lib/dnd";
+  import "./rule-columns.css";
+
   import { copyRulePatternsToClipboard } from "../../../../shared/utils/copy-rule-patterns";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
   import { type Rule } from "../../../types";
@@ -56,19 +44,8 @@
   const PAGE_SIZE = 50;
   let currentPage = $state(1);
 
-  let client_width = $state<number>(Infinity);
-  let is_desktop = $derived(client_width > 668);
-
   let group = $derived(store.data[group_index]);
   let searchActive = $derived(store.searchActive);
-  let searchQuery = $derived(store.normalizedSearch);
-  let isGroupSearchMatched = $derived(group ? store.searchMatchedGroupIds.has(group.id) : false);
-  let groupNameHighlightParts = $derived(
-    group && isGroupSearchMatched
-      ? store.getSearchHighlightParts(group.name ?? "", searchQuery)
-      : undefined,
-  );
-  let hasGroupNameSearchHighlight = $derived(Boolean(groupNameHighlightParts));
   let visibleRuleIndices = $derived(store.visibilityMap.get(group_index));
   let effectiveOpen = $derived(group ? (store.open_state[group.id] ?? false) : false);
   let duplicateConflicts = $derived(group ? store.getDuplicateConflictsForGroup(group.id) : []);
@@ -93,14 +70,6 @@
   function copyRulePatterns() {
     if (group) copyRulePatternsToClipboard(group.rules);
   }
-
-  type GroupDnD = {
-    group_id: string;
-    group_index: number;
-    name: string;
-    color: string;
-    count: number;
-  };
 
   let totalRulesCount = $derived(
     searchActive && Array.isArray(visibleRuleIndices)
@@ -238,485 +207,116 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={client_width} />
-
 {#if group}
-  <div
-    class="group"
-    role="listitem"
-    data-uuid={group.id}
-    use:draggable={{
-      data: {
-        group_id: group.id,
-        group_index,
-        name: group.name,
-        color: group.color,
-        count: group.rules.length,
-      } as GroupDnD,
-      scope: "group",
-      handle: ".group-grip",
-      effects: { effectAllowed: "move", dropEffect: "move" },
-      dragImage: (node) =>
-        createDragPreview({
-          sourceEl: (node.querySelector(".group-header") ?? node) as HTMLElement,
-          label: group.name || "group",
-          gripSelector: ".group-grip",
-          color: group.color || "",
-          count: group.rules.length,
-        }),
+  <GroupFrame
+    {group}
+    {group_index}
+    open={effectiveOpen}
+    {toggleOpen}
+    {selectionActive}
+    {selected}
+    {ontoggleSelection}
+    highlight={store.searchMatchedGroupIds.has(group.id) ? store.normalizedSearch : undefined}
+    ondropRule={(from, index) => store.changeRuleIndex(from, index, group_index, 0)}
+    onimport={() => dispatch("importRules")}
+    oncopy={copyRulePatterns}
+    ondelete={() => store.deleteGroup(group_index)}
+    onadd={() => {
+      store.addRuleToGroup(group_index, defaultRule(), true);
+      store.open_state[group.id] = true;
     }}
+    warning={hasWarnings}
+    toggleLabel={t(effectiveOpen ? "Collapse" : "Expand")}
   >
-    <Collapsible.Root open={effectiveOpen} onOpenChange={toggleOpen}>
-      <div
-        class="group-header"
-        data-group-index={group_index}
-        use:droppable={{
-          data: { rule_id: "", rule_index: 0, group_id: group.id, group_index },
-          scope: "rule",
-          canDrop: (src) => src.group_id !== group.id || src.rule_index !== 0,
-          onDrop: (source) =>
-            store.changeRuleIndex(source.group_index, source.rule_index, group_index, 0),
-        }}
-      >
-        <div class="group-left">
-          {#if selectionActive}
-            <button
-              class="group-color"
-              style="background: {group.color}"
-              type="button"
-              aria-label={`${t("Toggle selection")}: ${group.name}`}
-              aria-pressed={selected}
-              title={t(selected ? "Deselect item" : "Select item")}
-              onclick={ontoggleSelection}
-            ></button>
-          {:else}
-            <label class="group-color" style="background: {group.color}">
-              <input type="color" bind:value={group.color} />
-            </label>
-          {/if}
-
-          <div class="group-grip" title={t("Drag Group")}>
-            <Grip />
-          </div>
-
-          <div class="group-name-wrap">
-            <div class="group-name-field">
-              <input
-                type="text"
-                placeholder={t("group name...")}
-                class="group-name"
-                class:search-text-hidden={hasGroupNameSearchHighlight}
-                class:has-warning={hasWarnings}
-                bind:value={group.name}
-              />
-              {#if hasGroupNameSearchHighlight && groupNameHighlightParts}
-                <div
-                  class="search-highlight-overlay group-name-search-overlay"
-                  class:has-warning={hasWarnings}
-                  aria-hidden="true"
-                >
-                  {#each groupNameHighlightParts as part}
-                    {#if part.matched}
-                      <mark>{part.text}</mark>
-                    {:else}
-                      {part.text}
-                    {/if}
-                  {/each}
-                </div>
-              {/if}
-            </div>
-            {#if hasInvalidRules}
-              <div class="group-invalid-indicator">
-                <AlertIndicator tooltip={t("Invalid rules")} />
-              </div>
-            {:else if duplicateConflicts.length > 0}
-              <GroupDuplicateMenu
-                conflicts={duplicateConflicts}
-                isRuleHighlighted={store.isRuleHighlighted}
-                onConflictClick={handleDuplicateConflictClick}
+    {#snippet destination()}
+      <InterfaceSelect bind:interface={group.interface} />
+    {/snippet}
+    {#snippet indicator()}
+      {#if hasInvalidRules}
+        <div class="group-invalid-indicator">
+          <AlertIndicator tooltip={t("Invalid rules")} />
+        </div>
+      {:else if duplicateConflicts.length > 0}
+        <GroupDuplicateMenu
+          title={t("Duplicate rules")}
+          getConflicts={() => duplicateConflicts}
+          isRuleHighlighted={store.isRuleHighlighted}
+          onConflictClick={handleDuplicateConflictClick}
+        />
+      {/if}
+    {/snippet}
+    <Collapsible.Content forceMount>
+      {#snippet child({ props, open })}
+        {#if open}
+          <div {...props} transition:slide={slideParams()}>
+            {#if totalRulesCount > 0}
+              <RulesHeader
+                total={totalRulesCount}
+                hasGrip
+                {sortDirection}
+                onSortPattern={handleSortPattern}
+                class="group-rules-header"
+                columnClass="group-rules-header-column"
               />
             {/if}
-          </div>
-        </div>
-
-        <div class="group-actions">
-          <InterfaceSelect bind:selected={group.interface} />
-
-          <Tooltip value={t(group.enable ? "Disable Group" : "Enable Group")}>
-            <Switch class="enable-group" bind:checked={group.enable} />
-          </Tooltip>
-
-          {#if is_desktop}
-            <Tooltip value={t("Delete Group")}>
-              <Button small onclick={() => store.deleteGroup(group_index)}>
-                <Delete size={20} />
-              </Button>
-            </Tooltip>
-            <Tooltip value={t("Add Rule")}>
-              <Button
-                small
-                onclick={() => {
-                  store.addRuleToGroup(group_index, defaultRule(), true);
-                  store.open_state[group.id] = true;
-                }}
-              >
-                <Add size={20} />
-              </Button>
-            </Tooltip>
-            <Tooltip value={t("Import Rule List")}>
-              <Button small onclick={() => dispatch("importRules")}>
-                <ImportList size={20} />
-              </Button>
-            </Tooltip>
-            <Tooltip value={t("Copy to Clipboard")}>
-              <Button small onclick={copyRulePatterns}>
-                <Copy size={20} />
-              </Button>
-            </Tooltip>
-          {:else}
-            <DropdownMenu>
-              {#snippet trigger()}
-                <Dots size={20} />
-              {/snippet}
-              {#snippet item1()}
-                <Button
-                  general
-                  onclick={() => {
-                    store.addRuleToGroup(group_index, defaultRule(), true);
-                    store.open_state[group.id] = true;
-                  }}
-                >
-                  <div class="dd-icon"><Add size={20} /></div>
-                  <div class="dd-label">{t("Add Rule")}</div>
-                </Button>
-              {/snippet}
-              {#snippet item2()}
-                <Button general onclick={() => dispatch("importRules")}>
-                  <div class="dd-icon"><ImportList size={20} /></div>
-                  <div class="dd-label">{t("Import Rule List")}</div>
-                </Button>
-              {/snippet}
-              {#snippet item3()}
-                <Button general onclick={copyRulePatterns}>
-                  <div class="dd-icon"><Copy size={20} /></div>
-                  <div class="dd-label">{t("Copy to Clipboard")}</div>
-                </Button>
-              {/snippet}
-              {#snippet item4()}
-                <Button general onclick={() => store.deleteGroup(group_index)}>
-                  <div class="dd-icon"><Delete size={20} /></div>
-                  <div class="dd-label">{t("Delete Group")}</div>
-                </Button>
-              {/snippet}
-            </DropdownMenu>
-          {/if}
-
-          <Tooltip value={t(effectiveOpen ? "Collapse" : "Expand")}>
-            <Collapsible.Trigger>
-              {#if effectiveOpen}
-                <GroupCollapse size={20} />
-              {:else}
-                <GroupExpand size={20} />
-              {/if}
-            </Collapsible.Trigger>
-          </Tooltip>
-        </div>
-      </div>
-
-      <Collapsible.Content forceMount>
-        {#snippet child({ props, open })}
-          {#if open}
-            <div {...props} transition:slide={slideParams()}>
+            <div class="group-rules">
               {#if totalRulesCount > 0}
-                <RulesHeader
-                  total={totalRulesCount}
-                  hasGrip
-                  {sortDirection}
-                  onSortPattern={handleSortPattern}
-                  class="group-rules-header"
-                  columnClass="group-rules-header-column"
-                />
-              {/if}
-              <div class="group-rules">
-                {#if totalRulesCount > 0}
-                  {#each displayedRules as { rule, originalIndex }, i (rule.id)}
-                    <RuleRow
-                      key={rule.id}
-                      bind:rule={group.rules[originalIndex]}
-                      rule_index={originalIndex}
-                      {group_index}
-                      rule_id={rule.id}
-                      group_id={group.id}
-                      isDuplicate={store.isRuleDuplicate(rule.id)}
-                      isHighlighted={store.isRuleHighlighted(rule.id)}
-                      style={i % 2 ? "" : "background-color: var(--bg-light)"}
-                    />
-                  {/each}
-                {/if}
-              </div>
-              {#if usePagination}
-                <Pagination totalItems={totalRulesCount} pageSize={PAGE_SIZE} bind:currentPage />
+                {#each displayedRules as { rule, originalIndex }, i (rule.id)}
+                  {@const isPatternInvalid = !isValidRule(rule)}
+                  {@const isDuplicate = store.isRuleDuplicate(rule.id)}
+                  <RuleRow
+                    {store}
+                    {rule}
+                    group_id={group.id}
+                    {group_index}
+                    rule_index={originalIndex}
+                    style={i % 2 ? "" : "background-color: var(--bg-light)"}
+                    dragLabel={rule.rule}
+                    invalid={isPatternInvalid}
+                    highlight={store.searchMatchedRuleIds.has(rule.id)
+                      ? store.normalizedSearch
+                      : undefined}
+                  >
+                    {#snippet columns(grip, typeCell, pattern)}
+                      <div class="rule-index">
+                        {@render grip()}<span class="rule-number">{originalIndex + 1}</span>
+                      </div>
+                      <div class="pattern">
+                        <div class="label">{t("Pattern")}</div>
+                        <div class="pattern-field">
+                          {@render pattern()}
+                          <AlertIndicator
+                            reserveSpace
+                            tooltip={isPatternInvalid
+                              ? t("Invalid rule")
+                              : isDuplicate
+                                ? t("Duplicate rule")
+                                : ""}
+                            variant={isPatternInvalid ? "error" : "warning"}
+                            class={isPatternInvalid
+                              ? "rule-invalid-indicator"
+                              : "duplicate-indicator"}
+                          />
+                        </div>
+                      </div>
+                      {@render typeCell()}
+                    {/snippet}
+                  </RuleRow>
+                {/each}
               {/if}
             </div>
-          {/if}
-        {/snippet}
-      </Collapsible.Content>
-    </Collapsible.Root>
-  </div>
+            {#if usePagination}
+              <Pagination totalItems={totalRulesCount} pageSize={PAGE_SIZE} bind:currentPage />
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
+    </Collapsible.Content>
+  </GroupFrame>
 {/if}
 
 <style>
-  .group {
-    & {
-      background-color: var(--bg-medium);
-      border-radius: 0.5rem;
-      border: 1px solid var(--bg-light-extra);
-      transition:
-        transform 0.12s ease,
-        opacity 0.12s ease,
-        box-shadow 0.12s ease;
-    }
-  }
-
-  .group-header {
-    & {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0.5rem;
-      border-radius: 0.5rem;
-      background-color: var(--bg-light);
-      position: relative;
-    }
-  }
-
-  .group-left {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .group-color {
-    & {
-      display: inline-block;
-      padding: 0;
-      border: 0;
-      width: 2rem;
-      height: 100%;
-      border-top-left-radius: calc(0.5rem - 1px);
-      border-bottom-left-radius: calc(0.5rem - 1px);
-      position: absolute;
-      left: 0;
-      top: 0;
-      overflow: hidden;
-      cursor: pointer;
-    }
-
-    & input {
-      margin-left: 0.5rem;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
-  }
-
-  .group-grip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-left: 2.2rem;
-    color: var(--text-2);
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-user-drag: none;
-  }
-  .group-grip:hover {
-    color: var(--text);
-  }
-
-  .group-name {
-    & {
-      border: none;
-      background-color: transparent;
-      font-size: 1.3rem;
-      font-weight: 600;
-      font-family: var(--font);
-      color: var(--text);
-      border-bottom: 1px solid transparent;
-      position: relative;
-      top: 0.1rem;
-      min-width: 0;
-      width: 100%;
-      box-sizing: border-box;
-    }
-
-    &.has-warning {
-      padding-right: 2.2rem;
-    }
-
-    &:focus-visible {
-      outline: none;
-      border-bottom: 1px solid var(--accent);
-    }
-  }
-
-  .group-name-wrap {
-    display: flex;
-    position: relative;
-    align-items: center;
-    margin-left: 0.4rem;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .group-name-wrap :global([data-dropdown-menu-trigger]),
-  .group-invalid-indicator {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    z-index: 2;
-  }
-
-  .group-name-field {
-    position: relative;
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .search-highlight-overlay {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    pointer-events: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: pre;
-    color: var(--text);
-    padding: 0;
-    margin: 0;
-    box-sizing: border-box;
-  }
-
-  .search-highlight-overlay.has-warning {
-    padding-right: 2.2rem;
-  }
-
-  .group-name-search-overlay {
-    transform: translateY(0.1rem);
-    font: 600 1.3rem var(--font);
-  }
-
-  .search-highlight-overlay mark {
-    background: color-mix(in oklab, var(--yellow) 34%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in oklab, var(--yellow) 62%, transparent),
-      0 1px 0 color-mix(in oklab, var(--yellow) 30%, transparent);
-    color: inherit;
-    border-radius: 0.22rem;
-  }
-
-  .group-name.search-text-hidden {
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-    caret-color: var(--text);
-  }
-
-  .group-name.search-text-hidden:focus,
-  .group-name.search-text-hidden:focus-visible {
-    color: var(--text);
-    -webkit-text-fill-color: var(--text);
-  }
-
-  .group-name:focus + .search-highlight-overlay,
-  .group-name:focus-visible + .search-highlight-overlay {
-    display: none;
-  }
-
-  .group-actions {
-    & {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.2rem;
-    }
-    &:global([data-switch-root]) {
-      margin: 0 0.3rem;
-    }
-  }
-
-  :global {
-    [data-collapsible-trigger] {
-      & {
-        color: var(--text-2);
-        background-color: transparent;
-        border: 1px solid transparent;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.4rem;
-        border-radius: 0.5rem;
-        cursor: pointer;
-      }
-
-      &:hover {
-        background-color: var(--bg-dark);
-        color: var(--text);
-        border: 1px solid var(--bg-light-extra);
-      }
-    }
-  }
-
-  input[type="color"] {
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
-    background: transparent;
-    width: auto;
-    height: 0;
-    padding: 0;
-    border: none;
-    cursor: pointer;
-  }
-
   @media (max-width: 700px) {
-    .group-header {
-      display: flex;
-      flex-direction: column;
-      align-items: start;
-      justify-content: center;
-      padding: 0.4rem 0.5rem;
-    }
-
-    .group-left {
-      flex: none;
-      width: 100%;
-    }
-
-    .group-name-wrap {
-      width: calc(100% - 2rem);
-      margin-left: 2rem;
-    }
-
-    .group-grip {
-      display: none;
-    }
-
-    .group-actions {
-      width: calc(100% - 2rem);
-      justify-content: stretch;
-      gap: 0.25rem;
-      margin-left: 2rem;
-    }
-
     :global(.group-actions > *:nth-child(1)) {
       margin-right: auto;
       width: 150px;

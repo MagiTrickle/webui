@@ -1,34 +1,14 @@
-<script module lang="ts">
-  export const intervals = [
-    { value: 3600, labelKey: "hour" },
-    { value: 21600, labelKey: "6 hours" },
-    { value: 86400, labelKey: "day" },
-    { value: 604800, labelKey: "week" },
-  ];
-
-  export function parseIntervalSeconds(value: string) {
-    const next = Number(value);
-    if (!Number.isFinite(next)) return null;
-    return next;
-  }
-
-  export function handleIntervalChange(value: string, apply: (next: number) => void) {
-    const next = parseIntervalSeconds(value);
-    if (next === null) return;
-    apply(next);
-  }
-</script>
-
 <script lang="ts">
   import { Collapsible } from "bits-ui";
   import { getContext, onMount, tick, type Snippet } from "svelte";
 
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
-  import Select from "../../../../shared/components/ui/Select.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
+  import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
   import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
   import VirtualList from "../../../components/ui/VirtualList.svelte";
@@ -38,17 +18,15 @@
   import SubscriptionRuleRow from "./SubscriptionRuleRow.svelte";
 
   import {
-    CloudSync,
     Delete,
     Dots,
     Grip,
     GroupCollapse,
     GroupExpand,
-    Link,
     Network,
     Refresh,
   } from "../../../../shared/components/ui/icons";
-  import { draggable } from "../../../../shared/lib/dnd";
+  import { createDragPreview, draggable } from "../../../../shared/lib/dnd";
   import type { SubscriptionRule } from "../../../types";
   import { ipAddressColumnWidth } from "../../../utils/ip-address-column";
 
@@ -84,18 +62,6 @@
   if (!store) {
     throw new Error("SubscriptionsStore context is missing");
   }
-
-  const lastUpdateDateFormatter = new Intl.DateTimeFormat("ru-RU", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-  const lastUpdateTimeFormatter = new Intl.DateTimeFormat("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
 
   let ruleList = $state<VirtualList>();
   onMount(() => {
@@ -142,51 +108,12 @@
     return searchActive && Array.isArray(visibleRuleIndices) ? visibleRuleIndices[index] : index;
   }
 
-  function formatTime(timestamp: number | undefined | null) {
-    if (!timestamp) return t("Never updated");
-    const date = new Date(timestamp * 1000);
-    return `${lastUpdateDateFormatter.format(date)} ${lastUpdateTimeFormatter.format(date)}`;
-  }
-
   type SubscriptionDnD = {
     group_id: string;
     group_index: number;
     name: string;
     count: number;
   };
-
-  function createSubscriptionDragPreview(headerEl: HTMLElement, name: string, count: number) {
-    const badge = document.createElement("div");
-    badge.style.cssText =
-      "position:fixed;top:-1000px;left:-1000px;pointer-events:none;z-index:2147483647;transform:translateZ(0);font:600 13px/1.2 var(--font, -apple-system, system-ui, Segoe UI, Roboto, sans-serif);color:var(--text,#e5e7eb);";
-
-    const inner = document.createElement("div");
-    inner.style.cssText =
-      "display:flex;align-items:center;gap:.55rem;padding:.42rem .7rem;border-radius:.7rem;background:var(--bg-light,rgba(30,30,36,.92));border:1px solid var(--bg-light-extra,rgba(255,255,255,.12));box-shadow:0 6px 18px rgba(0,0,0,.35);backdrop-filter:saturate(120%) blur(6px);";
-
-    const title = document.createElement("span");
-    title.textContent = name || "subscription";
-    title.style.cssText =
-      "max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
-    inner.appendChild(title);
-
-    const cnt = document.createElement("span");
-    cnt.textContent = `• ${count}`;
-    cnt.style.opacity = "0.8";
-    inner.appendChild(cnt);
-
-    const gripClone = headerEl
-      .querySelector(".subscription-grip")
-      ?.cloneNode(true) as HTMLElement | null;
-    if (gripClone) {
-      gripClone.style.cssText += "opacity:.9;display:flex;align-items:center;margin-left:.25rem;";
-      inner.appendChild(gripClone);
-    }
-
-    badge.appendChild(inner);
-    document.body.appendChild(badge);
-    return badge;
-  }
 </script>
 
 <svelte:window bind:innerWidth={client_width} />
@@ -207,11 +134,12 @@
       handle: ".subscription-grip",
       effects: { effectAllowed: "move", dropEffect: "move" },
       dragImage: (node) =>
-        createSubscriptionDragPreview(
-          (node.querySelector(".subscription-header") ?? node) as HTMLElement,
-          subscription.name,
-          subscription.rules.length,
-        ),
+        createDragPreview({
+          sourceEl: (node.querySelector(".subscription-header") ?? node) as HTMLElement,
+          label: subscription.name || "subscription",
+          gripSelector: ".subscription-grip",
+          count: subscription.rules.length,
+        }),
     }}
   >
     <Collapsible.Root open={effectiveOpen} onOpenChange={toggleOpen}>
@@ -220,51 +148,13 @@
           <div class="subscription-grip" title={t("Drag Subscription")}>
             <Grip />
           </div>
-          <div class="subscription-info">
-            <input
-              type="text"
-              placeholder={t("subscription name...")}
-              class="subscription-name"
-              aria-invalid={!subscription.name.trim()}
-              bind:value={subscription.name}
-            />
-            <div class="subscription-url">
-              <label class="url-line" for={`subscription-url-${subscription.id}`}>
-                <span class="icon-wrap"><Link size={14} /></span>
-                <input
-                  id={`subscription-url-${subscription.id}`}
-                  type="url"
-                  class="subscription-url-input"
-                  class:invalid={Boolean(urlError)}
-                  aria-invalid={Boolean(urlError)}
-                  bind:value={subscription.url}
-                  placeholder="https://example.com/list.txt"
-                  aria-label={t("URL")}
-                  title={subscription.url}
-                  onblur={() => store.normalizeSubscriptionUrl(subscription_index)}
-                />
-              </label>
-              <span class="update-line">
-                <span class="icon-wrap"><CloudSync size={14} /></span>
-                <span class="update-text">{formatTime(subscription.lastUpdate)}</span>
-                <span class="update-sep">•</span>
-                <span class="update-interval">
-                  <span class="interval-label">{t("Update every")}</span>
-                  <Select
-                    options={intervalOptions.map((item) => ({
-                      value: String(item.value),
-                      label: t(item.labelKey),
-                    }))}
-                    selected={String(subscription.interval ?? 86400)}
-                    onValueChange={(value) =>
-                      handleIntervalChange(value, (next) => {
-                        subscription.interval = next;
-                      })}
-                    class="subscription-interval"
-                    ariaLabel={t("Update every")}
-                  />
-                </span>
-              </span>
+          <SubscriptionInfo
+            {subscription}
+            {urlError}
+            normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
+            {intervalOptions}
+          >
+            {#snippet download()}
               {#if showFetchInterface}
                 <span class="download-line">
                   <span class="icon-wrap"><Network size={14} /></span>
@@ -272,8 +162,8 @@
                   <FetchInterfaceSelect bind:value={subscription.fetchInterface} />
                 </span>
               {/if}
-            </div>
-          </div>
+            {/snippet}
+          </SubscriptionInfo>
         </div>
 
         <div class="subscription-actions">
@@ -469,72 +359,14 @@
     }
   }
 
-  .subscription-info {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-    gap: 0.2rem;
-  }
-
-  .subscription-url {
-    font-size: 0.8rem;
-    color: var(--text-2);
-    margin-left: 0.4rem;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
-  }
-
-  .url-line {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
-  }
-
-  .subscription-url-input {
-    min-width: 0;
-    width: 100%;
-    border: none;
-    border-bottom: 1px solid transparent;
-    background: transparent;
-    color: var(--text-2);
-    font: inherit;
-    line-height: 1.3;
-    padding: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .subscription-url-input:focus-visible {
-    outline: none;
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
-
-  .subscription-url-input.invalid {
+  .subscription-panel :global(.subscription-url-input.invalid) {
     color: var(--red);
     border-bottom-color: var(--red);
   }
-
-  .update-line {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
-    width: 100%;
-    max-width: 100%;
+  .subscription-panel :global(.subscription-name) {
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .download-line {
@@ -558,24 +390,24 @@
   }
 
   .download-line :global([data-select-trigger]),
-  .update-interval :global([data-select-trigger]) {
+  .subscription-panel :global(.update-interval [data-select-trigger]) {
     padding: 0;
     font: inherit;
     color: inherit;
   }
 
   .download-line :global(.selected),
-  .update-interval :global(.selected) {
+  .subscription-panel :global(.update-interval .selected) {
     gap: 0.25em;
   }
 
   .download-line :global(.selected-text),
-  .update-interval :global(.selected-text) {
+  .subscription-panel :global(.update-interval .selected-text) {
     height: auto;
   }
 
   .download-line :global(.selected-value),
-  .update-interval :global(.selected-value) {
+  .subscription-panel :global(.update-interval .selected-value) {
     padding-left: 0;
     line-height: inherit;
   }
@@ -585,29 +417,6 @@
     align-items: center;
     opacity: 0.7;
   }
-
-  .subscription-name {
-    box-sizing: border-box;
-    min-width: 0;
-    border: none;
-    background-color: transparent;
-    font-size: 1.3rem;
-    font-weight: 600;
-    font-family: var(--font);
-    color: var(--text);
-    border-bottom: 1px solid transparent;
-    margin-left: 0.4rem;
-    width: calc(100% - 0.4rem);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-
-    &:focus-visible {
-      outline: none;
-      border-bottom: 1px solid var(--accent);
-    }
-  }
-
   .subscription-actions {
     min-height: 2.25rem;
     display: flex;
@@ -626,17 +435,10 @@
     align-items: center;
   }
 
-  .update-sep {
-    opacity: 0.5;
-  }
-
-  .update-interval {
-    display: inline-flex;
-    align-items: center;
+  .subscription-panel :global(.update-interval) {
     gap: 0.25em;
   }
-
-  .update-interval :global([data-select-content]) {
+  .subscription-panel :global(.update-interval [data-select-content]) {
     z-index: 1;
   }
 
@@ -686,37 +488,19 @@
     font-size: 0.9rem;
   }
 
-  :global {
-    [data-collapsible-trigger] {
-      color: var(--text-2);
-      background-color: transparent;
-      border: 1px solid transparent;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.4rem;
-      border-radius: 0.5rem;
-      cursor: pointer;
 
-      &:hover {
-        background-color: var(--bg-dark);
-        color: var(--text);
-        border: 1px solid var(--bg-light-extra);
-      }
-    }
-  }
 
   @media (min-width: 701px) {
-    .update-line {
+    .subscription-panel :global(.update-line) {
       flex-wrap: nowrap;
     }
-    .update-text {
+    .subscription-panel :global(.update-text) {
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .update-interval {
+    .subscription-panel :global(.update-interval) {
       flex-shrink: 0;
     }
   }
@@ -753,30 +537,6 @@
       gap: 0.35rem;
       margin-left: 0;
       margin-top: 0;
-    }
-
-    .subscription-url {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      gap: 0.2rem;
-      align-items: start;
-      max-width: 100%;
-      overflow: hidden;
-    }
-
-    .url-line {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .subscription-url-input {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     .subscription-actions .action.interface {

@@ -5,14 +5,15 @@
   import { Network, SelectOpen } from "../../../shared/components/ui/icons";
 
   let {
-    selected = $bindable(""),
+    interface: selected = $bindable(""),
     items,
     disabled = false,
     onChange,
     placeholder,
     ...rest
   }: {
-    selected?: string;
+    interface?: string;
+    id?: string;
     items?: readonly { interface: string }[];
     disabled?: boolean;
     onChange?: (route: { interface: string }) => void;
