@@ -1,17 +1,41 @@
 <script lang="ts">
-  import { Switch } from "bits-ui";
+  import type { HTMLButtonAttributes } from "svelte/elements";
 
-  type Props = {
+  import Tooltip from "./Tooltip.svelte";
+
+  type Props = Omit<HTMLButtonAttributes, "onclick"> & {
+    tooltip?: string;
     checked: boolean;
-    [key: string]: any;
+    onCheckedChange?: (value: boolean) => void;
   };
 
-  let { checked = $bindable(false), ...rest }: Props = $props();
+  let { checked = $bindable(false), onCheckedChange, tooltip, ...rest }: Props = $props();
+  const state = $derived(checked ? "checked" : "unchecked");
 </script>
 
-<Switch.Root bind:checked {...rest}>
-  <Switch.Thumb />
-</Switch.Root>
+{#snippet control()}
+  <button
+    aria-label={tooltip}
+    {...rest}
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    data-switch-root=""
+    data-state={state}
+    onclick={() => {
+      checked = !checked;
+      onCheckedChange?.(checked);
+    }}
+  >
+    <span data-switch-thumb="" data-state={state}></span>
+  </button>
+{/snippet}
+
+{#if tooltip}
+  <Tooltip value={tooltip}>{@render control()}</Tooltip>
+{:else}
+  {@render control()}
+{/if}
 
 <style>
   :global {

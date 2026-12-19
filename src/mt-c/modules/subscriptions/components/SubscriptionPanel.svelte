@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Collapsible } from "bits-ui";
   import { getContext, onMount, tick, type Snippet } from "svelte";
 
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
+  import PanelToggle from "../../../../shared/components/ui/PanelToggle.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import VirtualList from "../../../../shared/components/ui/VirtualList.svelte";
@@ -17,15 +17,7 @@
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import SubscriptionRuleRow from "./SubscriptionRuleRow.svelte";
 
-  import {
-    Delete,
-    Dots,
-    Grip,
-    GroupCollapse,
-    GroupExpand,
-    Network,
-    Refresh,
-  } from "../../../../shared/components/ui/icons";
+  import { Delete, Dots, Grip, Network, Refresh } from "../../../../shared/components/ui/icons";
   import { createDragPreview, draggable } from "../../../../shared/lib/dnd";
   import type { SubscriptionRule } from "../../../types";
   import { ipAddressColumnWidth } from "../../../utils/ip-address-column";
@@ -79,6 +71,7 @@
     };
   });
 
+  const contentId = $props.id();
   let client_width = $state<number>(Infinity);
   let is_desktop = $derived(client_width > 668);
 
@@ -142,173 +135,162 @@
         }),
     }}
   >
-    <Collapsible.Root open={effectiveOpen} onOpenChange={toggleOpen}>
-      <div class="subscription-header">
-        <div class="subscription-left">
-          <div class="subscription-grip" title={t("Drag Subscription")}>
-            <Grip />
-          </div>
-          <SubscriptionInfo
-            {subscription}
-            {urlError}
-            normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
-            {intervalOptions}
-          >
-            {#snippet download()}
-              {#if showFetchInterface}
-                <span class="download-line">
-                  <span class="icon-wrap"><Network size={14} /></span>
-                  <span class="download-label">{t("Download via")}</span>
-                  <FetchInterfaceSelect bind:value={subscription.fetchInterface} />
-                </span>
-              {/if}
-            {/snippet}
-          </SubscriptionInfo>
+    <div class="subscription-header">
+      <div class="subscription-left">
+        <div class="subscription-grip" title={t("Drag Subscription")}>
+          <Grip />
         </div>
-
-        <div class="subscription-actions">
-          <div class="action interface">
-            {#if destination}
-              {@render destination()}
-            {:else}
-              <RouteSelect
-                bind:interface={subscription.interface}
-                bind:profile={subscription.profile}
-              />
+        <SubscriptionInfo
+          {subscription}
+          {urlError}
+          normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
+          {intervalOptions}
+        >
+          {#snippet download()}
+            {#if showFetchInterface}
+              <span class="download-line">
+                <span class="icon-wrap"><Network size={14} /></span>
+                <span class="download-label">{t("Download via")}</span>
+                <FetchInterfaceSelect bind:value={subscription.fetchInterface} />
+              </span>
             {/if}
-          </div>
-
-          <div class="action toggle">
-            <Tooltip
-              value={t(subscription.enable ? "Disable Subscription" : "Enable Subscription")}
-            >
-              <Switch class="enable-subscription" bind:checked={subscription.enable} />
-            </Tooltip>
-          </div>
-
-          <div class="action sync">
-            <Tooltip value={t("Sync Subscription")}>
-              <Button small onclick={() => store.syncSubscription(subscription_index)}>
-                <Refresh size={20} />
-              </Button>
-            </Tooltip>
-          </div>
-
-          <div class="action delete">
-            {#if is_desktop}
-              <Tooltip value={t("Delete Subscription")}>
-                <Button small onclick={() => store.deleteSubscription(subscription_index)}>
-                  <Delete size={20} />
-                </Button>
-              </Tooltip>
-            {:else}
-              <DropdownMenu>
-                {#snippet trigger()}
-                  <Dots size={20} />
-                {/snippet}
-                {#snippet item1()}
-                  <Button general onclick={() => store.syncSubscription(subscription_index)}>
-                    <div class="dd-icon"><Refresh size={20} /></div>
-                    <div class="dd-label">{t("Sync")}</div>
-                  </Button>
-                {/snippet}
-                {#snippet item2()}
-                  <Button general onclick={() => store.deleteSubscription(subscription_index)}>
-                    <div class="dd-icon"><Delete size={20} /></div>
-                    <div class="dd-label">{t("Delete Subscription")}</div>
-                  </Button>
-                {/snippet}
-              </DropdownMenu>
-            {/if}
-          </div>
-
-          <div class="action collapse">
-            <Tooltip value={t(effectiveOpen ? "Collapse" : "Expand")}>
-              <Collapsible.Trigger>
-                {#if effectiveOpen}
-                  <GroupCollapse size={20} />
-                {:else}
-                  <GroupExpand size={20} />
-                {/if}
-              </Collapsible.Trigger>
-            </Tooltip>
-          </div>
-        </div>
-        <EdgeNumberInput
-          title={t("Subscription priority")}
-          label={`${t("Subscription priority")}: ${subscription.name}`}
-          bind:value={subscription.priority}
-        />
+          {/snippet}
+        </SubscriptionInfo>
       </div>
 
-      <Collapsible.Content>
-        {#snippet child({ props })}
-          {#if effectiveOpen}
-            <div {...props} class:subscription-rules-scroll={!!ruleAddress}>
-              <div
-                class="subscription-rules-table"
-                class:has-address={!!ruleAddress}
-                style:--subscription-address-width={addressWidth}
-              >
-                {#if totalRulesCount > 0}
-                  <div class="subscription-rules-header">
-                    <div class="subscription-rules-header-column total">
-                      #{totalRulesCount}
-                    </div>
-                    {#snippet patternHeader()}
-                      <div class="subscription-rules-header-column pattern">{t("Pattern")}</div>
-                    {/snippet}
-                    {#if ruleAddress}
-                      <div class="subscription-rules-header-column">{t("IP address")}</div>
-                    {:else}
-                      {@render patternHeader()}
-                    {/if}
-                    <div class="subscription-rules-header-column">
-                      {typeColumnLabel ?? t("Type")}
-                    </div>
-                    {#if ruleAddress}
-                      {@render patternHeader()}
-                    {/if}
-                    <div class="subscription-rules-header-column">{t("Enabled")}</div>
-                  </div>
-                {/if}
-                <div class="subscription-rules">
-                  {#if totalRulesCount > 0}
-                    <VirtualList
-                      bind:this={ruleList}
-                      recycle
-                      count={totalRulesCount}
-                      getKey={(index) => subscription.rules[originalRuleIndex(index)].id}
-                      estimateSize={ruleEstimate}
-                      measurementKey={subscription.rules}
-                      onmeasure={onmeasureRules}
-                      active={active && effectiveOpen}
-                      revision={visibleRuleIndices ?? subscription.rules}
-                    >
-                      {#snippet children(index)}
-                        {@const originalIndex = originalRuleIndex(index)}
-                        <SubscriptionRuleRow
-                          {ruleTypeCell}
-                          {typeColumnLabel}
-                          address={ruleAddress?.(subscription.rules[originalIndex])}
-                          key={subscription.rules[originalIndex].id}
-                          bind:rule={subscription.rules[originalIndex]}
-                          rule_index={originalIndex}
-                          {subscription_index}
-                          style={index % 2 ? "" : "background-color: var(--bg-light)"}
-                        />
-                      {/snippet}
-                    </VirtualList>
-                  {/if}
-                </div>
-              </div>
-            </div>
+      <div class="subscription-actions">
+        <div class="action interface">
+          {#if destination}
+            {@render destination()}
           {:else}
-            <div id={typeof props.id === "string" ? props.id : undefined} hidden></div>
+            <RouteSelect
+              bind:interface={subscription.interface}
+              bind:profile={subscription.profile}
+            />
           {/if}
-        {/snippet}
-      </Collapsible.Content>
-    </Collapsible.Root>
+        </div>
+
+        <div class="action toggle">
+          <Switch
+            tooltip={t(subscription.enable ? "Disable Subscription" : "Enable Subscription")}
+            class="enable-subscription"
+            bind:checked={subscription.enable}
+          />
+        </div>
+
+        <div class="action sync">
+          <Tooltip value={t("Sync Subscription")}>
+            <Button small onclick={() => store.syncSubscription(subscription_index)}>
+              <Refresh size={20} />
+            </Button>
+          </Tooltip>
+        </div>
+
+        <div class="action delete">
+          {#if is_desktop}
+            <Tooltip value={t("Delete Subscription")}>
+              <Button small onclick={() => store.deleteSubscription(subscription_index)}>
+                <Delete size={20} />
+              </Button>
+            </Tooltip>
+          {:else}
+            <DropdownMenu>
+              {#snippet trigger()}
+                <Dots size={20} />
+              {/snippet}
+              {#snippet item1()}
+                <Button general onclick={() => store.syncSubscription(subscription_index)}>
+                  <div class="dd-icon"><Refresh size={20} /></div>
+                  <div class="dd-label">{t("Sync")}</div>
+                </Button>
+              {/snippet}
+              {#snippet item2()}
+                <Button general onclick={() => store.deleteSubscription(subscription_index)}>
+                  <div class="dd-icon"><Delete size={20} /></div>
+                  <div class="dd-label">{t("Delete Subscription")}</div>
+                </Button>
+              {/snippet}
+            </DropdownMenu>
+          {/if}
+        </div>
+
+        <div class="action collapse">
+          <PanelToggle
+            open={effectiveOpen}
+            label={t(effectiveOpen ? "Collapse" : "Expand")}
+            controls={contentId}
+            onclick={toggleOpen}
+          />
+        </div>
+      </div>
+      <EdgeNumberInput
+        title={t("Subscription priority")}
+        label={`${t("Subscription priority")}: ${subscription.name}`}
+        bind:value={subscription.priority}
+      />
+    </div>
+
+    <div id={contentId} hidden={!effectiveOpen} class:subscription-rules-scroll={!!ruleAddress}>
+      {#if effectiveOpen}
+        <div
+          class="subscription-rules-table"
+          class:has-address={!!ruleAddress}
+          style:--subscription-address-width={addressWidth}
+        >
+          {#if totalRulesCount > 0}
+            <div class="subscription-rules-header">
+              <div class="subscription-rules-header-column total">
+                #{totalRulesCount}
+              </div>
+              {#snippet patternHeader()}
+                <div class="subscription-rules-header-column pattern">{t("Pattern")}</div>
+              {/snippet}
+              {#if ruleAddress}
+                <div class="subscription-rules-header-column">{t("IP address")}</div>
+              {:else}
+                {@render patternHeader()}
+              {/if}
+              <div class="subscription-rules-header-column">
+                {typeColumnLabel ?? t("Type")}
+              </div>
+              {#if ruleAddress}
+                {@render patternHeader()}
+              {/if}
+              <div class="subscription-rules-header-column">{t("Enabled")}</div>
+            </div>
+          {/if}
+          <div class="subscription-rules">
+            {#if totalRulesCount > 0}
+              <VirtualList
+                bind:this={ruleList}
+                recycle
+                count={totalRulesCount}
+                getKey={(index) => subscription.rules[originalRuleIndex(index)].id}
+                estimateSize={ruleEstimate}
+                measurementKey={subscription.rules}
+                onmeasure={onmeasureRules}
+                active={active && effectiveOpen}
+                revision={visibleRuleIndices ?? subscription.rules}
+              >
+                {#snippet children(index)}
+                  {@const originalIndex = originalRuleIndex(index)}
+                  <SubscriptionRuleRow
+                    {ruleTypeCell}
+                    {typeColumnLabel}
+                    address={ruleAddress?.(subscription.rules[originalIndex])}
+                    key={subscription.rules[originalIndex].id}
+                    bind:rule={subscription.rules[originalIndex]}
+                    rule_index={originalIndex}
+                    {subscription_index}
+                    style={index % 2 ? "" : "background-color: var(--bg-light)"}
+                  />
+                {/snippet}
+              </VirtualList>
+            {/if}
+          </div>
+        </div>
+      {/if}
+    </div>
   </div>
 {/if}
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Collapsible } from "bits-ui";
   import { createEventDispatcher, getContext, onMount, tick, untrack, type Snippet } from "svelte";
 
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
@@ -246,160 +245,142 @@
         </GroupDuplicateMenu>
       {/if}
     {/snippet}
-    <Collapsible.Content>
-      {#snippet child({ props })}
-        {#if effectiveOpen}
-          <div
-            {...props}
-            class:wide-name-column={Boolean(ruleNameMinWidth)}
-            style:--rule-name-min-width={ruleNameMinWidth}
-          >
-            {#if totalRulesCount > 0}
-              <div class="group-rules-header">
-                <div class="group-rules-header-column total">
-                  #{totalRulesCount}
-                </div>
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="group-rules-header-column clickable" onclick={() => handleSort("name")}>
-                  {t(ruleNameLabel)}
-                  <div class="sort-icon">
-                    {#if panelState.sortField === "name" && panelState.sortDirection === "desc"}
-                      <SortAsc size={16} />
-                    {:else if panelState.sortField === "name"}
-                      <SortDesc size={16} />
-                    {:else}
-                      <SortNeutral size={16} />
-                    {/if}
-                  </div>
-                </div>
-                <div class="group-rules-header-column">{t("Type")}</div>
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                  class="group-rules-header-column clickable"
-                  onclick={() => handleSort("pattern")}
-                >
-                  {t("Pattern")}
-                  <div class="sort-icon">
-                    {#if panelState.sortField === "pattern" && panelState.sortDirection === "desc"}
-                      <SortAsc size={16} />
-                    {:else if panelState.sortField === "pattern"}
-                      <SortDesc size={16} />
-                    {:else}
-                      <SortNeutral size={16} />
-                    {/if}
-                  </div>
-                </div>
-                <div class="group-rules-header-column">{t("Enabled")}</div>
-              </div>
-            {/if}
-            <div class="group-rules">
-              {#if totalRulesCount > 0}
-                <VirtualList
-                  bind:this={ruleList}
-                  recycle
-                  count={totalRulesCount}
-                  getKey={(index) => group.rules[originalIndexAt(index)].id}
-                  estimateSize={ruleEstimate}
-                  measurementKey={group.rules}
-                  onmeasure={onmeasureRules}
-                  active={active && effectiveOpen}
-                  revision={visibleRuleIndices ?? group.rules}
-                >
-                  {#snippet children(index)}
-                    {@const originalIndex = originalIndexAt(index)}
-                    {@const rule = group.rules[originalIndex]}
-                    {@const mask = store.searchRuleMatchMaskById.get(rule.id) ?? 0}
-                    {@const isDuplicate = store.isRuleDuplicate(rule.id)}
-                    <RuleRow
-                      {store}
-                      {rule}
-                      group_id={group.id}
-                      {group_index}
-                      rule_index={originalIndex}
-                      style={index % 2 ? "" : "background-color: var(--bg-light)"}
-                      {ruleTypes}
-                      dragScope={ruleScope}
-                      dragLabel={rule.name}
-                      invalid={isRulePatternValid
-                        ? !isRulePatternValid(rule)
-                        : !store.isRuleValid(group.id, rule)}
-                      highlight={mask & RULE_SEARCH_MATCH_PATTERN
-                        ? store.normalizedSearch
-                        : undefined}
-                    >
-                      {#snippet columns(grip, typeCell, pattern)}
-                        {@const nameInvalid = isRuleNameValid ? !isRuleNameValid(rule) : false}
-                        {@const nameHighlightParts =
-                          mask & RULE_SEARCH_MATCH_NAME
-                            ? store.getSearchHighlightParts(rule.name ?? "", store.normalizedSearch)
-                            : undefined}
-                        {@render grip()}
-                        <div class="name">
-                          <div class="label">{t(ruleNameLabel)}</div>
-                          <div class="search-highlight-field">
-                            <input
-                              type="text"
-                              placeholder={t(ruleNamePlaceholder)}
-                              aria-label={ruleNameLabel !== "Name" ? t(ruleNameLabel) : undefined}
-                              aria-invalid={isRuleNameValid ? nameInvalid : undefined}
-                              title={nameInvalid
-                                ? t("Enter a valid IPv4 or IPv6 address")
-                                : undefined}
-                              spellcheck={isRuleNameValid ? false : undefined}
-                              autocapitalize={isRuleNameValid ? "off" : undefined}
-                              autocomplete={isRuleNameValid ? "off" : undefined}
-                              class="table-input"
-                              class:invalid={nameInvalid}
-                              class:search-text-hidden={!!nameHighlightParts}
-                              bind:value={rule.name}
-                            />
-                            {#if nameHighlightParts}
-                              <div class="search-highlight-overlay" aria-hidden="true">
-                                {#each nameHighlightParts as part}
-                                  {#if part.matched}
-                                    <mark>{part.text}</mark>
-                                  {:else}
-                                    {part.text}
-                                  {/if}
-                                {/each}
-                              </div>
-                            {/if}
-                          </div>
-                        </div>
-                        {@render typeCell()}
-                        <div class="pattern">
-                          <div class="label">{t("Pattern")}</div>
-                          {@render pattern()}
-                        </div>
-                      {/snippet}
-                      {#snippet status()}
-                        <div class="duplicate-indicator-slot" class:is-empty={!isDuplicate}>
-                          {#if isDuplicate}
-                            <Tooltip value={t("Duplicate rule")}>
-                              <div class="duplicate-indicator">
-                                <TriangleAlert size={18} />
-                              </div>
-                            </Tooltip>
-                          {/if}
-                        </div>
-                      {/snippet}
-                    </RuleRow>
-                  {/snippet}
-                </VirtualList>
+    <div
+      class:wide-name-column={Boolean(ruleNameMinWidth)}
+      style:--rule-name-min-width={ruleNameMinWidth}
+    >
+      {#if totalRulesCount > 0}
+        <div class="group-rules-header">
+          <div class="group-rules-header-column total">
+            #{totalRulesCount}
+          </div>
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="group-rules-header-column clickable" onclick={() => handleSort("name")}>
+            {t(ruleNameLabel)}
+            <div class="sort-icon">
+              {#if panelState.sortField === "name" && panelState.sortDirection === "desc"}
+                <SortAsc size={16} />
+              {:else if panelState.sortField === "name"}
+                <SortDesc size={16} />
+              {:else}
+                <SortNeutral size={16} />
               {/if}
             </div>
           </div>
-        {:else}
-          <!-- Keep the ARIA target without attaching Bits' measurement
-                 observer or creating a nested rule list for closed panels. -->
-          <div id={typeof props.id === "string" ? props.id : undefined} hidden></div>
+          <div class="group-rules-header-column">{t("Type")}</div>
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="group-rules-header-column clickable" onclick={() => handleSort("pattern")}>
+            {t("Pattern")}
+            <div class="sort-icon">
+              {#if panelState.sortField === "pattern" && panelState.sortDirection === "desc"}
+                <SortAsc size={16} />
+              {:else if panelState.sortField === "pattern"}
+                <SortDesc size={16} />
+              {:else}
+                <SortNeutral size={16} />
+              {/if}
+            </div>
+          </div>
+          <div class="group-rules-header-column">{t("Enabled")}</div>
+        </div>
+      {/if}
+      <div class="group-rules">
+        {#if totalRulesCount > 0}
+          <VirtualList
+            bind:this={ruleList}
+            recycle
+            count={totalRulesCount}
+            getKey={(index) => group.rules[originalIndexAt(index)].id}
+            estimateSize={ruleEstimate}
+            measurementKey={group.rules}
+            onmeasure={onmeasureRules}
+            active={active && effectiveOpen}
+            revision={visibleRuleIndices ?? group.rules}
+          >
+            {#snippet children(index)}
+              {@const originalIndex = originalIndexAt(index)}
+              {@const rule = group.rules[originalIndex]}
+              {@const mask = store.searchRuleMatchMaskById.get(rule.id) ?? 0}
+              {@const isDuplicate = store.isRuleDuplicate(rule.id)}
+              <RuleRow
+                {store}
+                {rule}
+                group_id={group.id}
+                {group_index}
+                rule_index={originalIndex}
+                style={index % 2 ? "" : "background-color: var(--bg-light)"}
+                {ruleTypes}
+                dragScope={ruleScope}
+                dragLabel={rule.name}
+                invalid={isRulePatternValid
+                  ? !isRulePatternValid(rule)
+                  : !store.isRuleValid(group.id, rule)}
+                highlight={mask & RULE_SEARCH_MATCH_PATTERN ? store.normalizedSearch : undefined}
+              >
+                {#snippet columns(grip, typeCell, pattern)}
+                  {@const nameInvalid = isRuleNameValid ? !isRuleNameValid(rule) : false}
+                  {@const nameHighlightParts =
+                    mask & RULE_SEARCH_MATCH_NAME
+                      ? store.getSearchHighlightParts(rule.name ?? "", store.normalizedSearch)
+                      : undefined}
+                  {@render grip()}
+                  <div class="name">
+                    <div class="label">{t(ruleNameLabel)}</div>
+                    <div class="search-highlight-field">
+                      <input
+                        type="text"
+                        placeholder={t(ruleNamePlaceholder)}
+                        aria-label={ruleNameLabel !== "Name" ? t(ruleNameLabel) : undefined}
+                        aria-invalid={isRuleNameValid ? nameInvalid : undefined}
+                        title={nameInvalid ? t("Enter a valid IPv4 or IPv6 address") : undefined}
+                        spellcheck={isRuleNameValid ? false : undefined}
+                        autocapitalize={isRuleNameValid ? "off" : undefined}
+                        autocomplete={isRuleNameValid ? "off" : undefined}
+                        class="table-input"
+                        class:invalid={nameInvalid}
+                        class:search-text-hidden={!!nameHighlightParts}
+                        bind:value={rule.name}
+                      />
+                      {#if nameHighlightParts}
+                        <div class="search-highlight-overlay" aria-hidden="true">
+                          {#each nameHighlightParts as part}
+                            {#if part.matched}
+                              <mark>{part.text}</mark>
+                            {:else}
+                              {part.text}
+                            {/if}
+                          {/each}
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                  {@render typeCell()}
+                  <div class="pattern">
+                    <div class="label">{t("Pattern")}</div>
+                    {@render pattern()}
+                  </div>
+                {/snippet}
+                {#snippet status()}
+                  <div class="duplicate-indicator-slot" class:is-empty={!isDuplicate}>
+                    {#if isDuplicate}
+                      <Tooltip value={t("Duplicate rule")}>
+                        <div class="duplicate-indicator">
+                          <TriangleAlert size={18} />
+                        </div>
+                      </Tooltip>
+                    {/if}
+                  </div>
+                {/snippet}
+              </RuleRow>
+            {/snippet}
+          </VirtualList>
         {/if}
-      {/snippet}
-    </Collapsible.Content>
+      </div>
+    </div>
   </GroupFrame>
 {/if}
 

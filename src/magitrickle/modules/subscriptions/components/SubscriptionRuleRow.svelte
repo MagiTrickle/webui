@@ -4,7 +4,6 @@
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Select from "../../../../shared/components/ui/Select.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
-  import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
 
@@ -58,9 +57,10 @@
       <Select options={RULE_TYPES} bind:selected={rule.type} onValueChange={handleTypeChange} />
     </div>
     <div class="subscription-rule-actions">
-      <Tooltip value={t(rule.enable ? "Disable Rule" : "Enable Rule")}>
-        <Switch bind:checked={rule.enable} />
-      </Tooltip>
+      <Switch
+        tooltip={t(rule.enable ? "Disable Rule" : "Enable Rule")}
+        bind:checked={rule.enable}
+      />
     </div>
   </div>
 </div>
