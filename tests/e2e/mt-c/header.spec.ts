@@ -82,9 +82,7 @@ test.describe("Header Settings", () => {
       await expect(page.locator(".version .version-text")).toHaveText(
         process.env.PW_PACKAGE_VERSION!,
       );
-      await expect(dialog.locator(".build")).toContainText(
-        `${process.env.PW_PACKAGE_VERSION} · WebUI ${process.env.WEBUI_VERSION}`,
-      );
+      await expect(dialog.locator(".build")).toHaveText(`Build: ${process.env.PW_PACKAGE_VERSION}`);
     }
 
     // Check for some content

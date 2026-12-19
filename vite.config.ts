@@ -18,9 +18,6 @@ const scopes = new Map(
 const isGo = product === "magitrickle";
 const publicDir = `static/${product}`;
 const manifest = JSON.parse(readFileSync(root(`${publicDir}/manifest.json`), "utf8"));
-const version = process.env.WEBUI_VERSION ?? "dev";
-if (!/^(dev|\d+\.\d+\.\d+(?:\.\d+)?(?:-rev\d+)?)$/.test(version))
-  throw Error("Invalid WEBUI_VERSION");
 
 // Also guard dynamic imports, CSS, and workers, before Rollup can tree-shake them.
 function boundaries(): Plugin {
@@ -54,7 +51,6 @@ export default defineConfig(({ command, isPreview }) => ({
       : undefined,
   publicDir,
   define: {
-    "import.meta.env.VITE_WEBUI_VERSION": JSON.stringify(version),
     "import.meta.env.VITE_APP_TITLE": JSON.stringify(manifest.name),
     "import.meta.env.VITE_ISSUE_LABEL": JSON.stringify(isGo ? "Bug Tracker" : "Issue Tracker"),
     "import.meta.env.VITE_APP_REPOSITORY": JSON.stringify(
