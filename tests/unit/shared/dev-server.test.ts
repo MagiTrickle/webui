@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 async function withDevServer(target: string, check: (url: string) => Promise<void>) {
+  const deadline = AbortSignal.timeout(20000);
   const child = Bun.spawn([process.execPath, "--no-install", "dev/start.ts"], {
     env: {
       ...process.env,
@@ -12,7 +13,7 @@ async function withDevServer(target: string, check: (url: string) => Promise<voi
     },
     stdout: "pipe",
     stderr: "inherit",
-    signal: AbortSignal.timeout(20000),
+    signal: deadline,
   });
   try {
     const reader = child.stdout.getReader();
@@ -26,8 +27,10 @@ async function withDevServer(target: string, check: (url: string) => Promise<voi
       if (url) return await check(url);
     }
   } finally {
-    child.kill();
+    // Ctrl+C ends the single process that owns both listening sockets.
+    child.kill("SIGINT");
     await child.exited;
+    expect(deadline.aborted).toBe(false);
   }
 }
 
@@ -38,7 +41,11 @@ for (const target of ["magitrickle", "mt-c", "mt-c-keenetic"]) {
       await withDevServer(target, async (url) => {
         const mt = target === "magitrickle";
         const html = await (await fetch(url)).text();
-        expect(html).toContain(mt ? "/src/magitrickle/main.ts" : "/src/mt-c/main.ts");
+        const entry = mt ? "/src/magitrickle/main.ts" : "/src/mt-c/main.ts";
+        expect(html).toContain(entry);
+        const script = await fetch(url + entry);
+        expect(script.ok).toBe(true);
+        expect(await script.text()).toContain("App.svelte");
         const auth = await fetch(url + "/api/v1/auth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
