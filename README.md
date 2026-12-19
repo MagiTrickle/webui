@@ -11,16 +11,14 @@ bun install --frozen-lockfile
 bun run dev:frontend
 ```
 
-По умолчанию `bun run dev:frontend` запускает `mt-c`.
+По умолчанию `bun run dev:frontend` и `bun run dev:backend` запускают MagiTrickle.
 Если на `localhost:6969` нет бэкенда, запустите мок в отдельном терминале.
 
-| `WEBUI_TARGET` | Платформа | Мок API |
-| --- | --- | --- |
-| `mt-c` | OpenWrt, Entware | `bun run dev:backend:mtc` |
-| `mt-c-keenetic` | Entware `_kn` | `bun run dev:backend:mtc` |
-| `magitrickle` | Все платформы MagiTrickle | `bun run dev:backend:mt` |
-
-`bun run dev:backend` — сокращение для `bun run dev:backend:mt`.
+| `WEBUI_TARGET`  | Платформа                 | Веб-интерфейс                 | Мок API                   |
+| --------------- | ------------------------- | ----------------------------- | ------------------------- |
+| `magitrickle`   | Все платформы MagiTrickle | `bun run dev:frontend:mt`     | `bun run dev:backend:mt`  |
+| `mt-c`          | OpenWrt, Entware          | `bun run dev:frontend:mtc`    | `bun run dev:backend:mtc` |
+| `mt-c-keenetic` | Entware `_kn`             | `bun run dev:frontend:mtc:kn` | `bun run dev:backend:mtc` |
 
 ## Сборка
 
@@ -31,7 +29,7 @@ bun run build:all                      # все три
 
 Сборки лежат в `dist/<target>/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
 
-[Подключение к бэкенду](integrations/README.md)
+[Схема сборки и подключение к бэкендам](integrations/README.md)
 
 ## Тесты
 
