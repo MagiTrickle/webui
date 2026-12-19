@@ -2,16 +2,20 @@ name: WebUI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  WEBUI_VERSION: ${{ github.event.release.tag_name || 'dev' }}
+
 concurrency:
   group: webui-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
   check:
@@ -26,8 +30,6 @@ jobs:
   build:
     name: Build WebUI
     runs-on: ubuntu-24.04
-    env:
-      WEBUI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-rc.0' }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
@@ -62,7 +64,6 @@ jobs:
       WEBUI_TARGET: ${{ matrix.target }}
       PW_PREVIEW_DIR: .preview
       PW_PACKAGE_VERSION: ${{ matrix.target == 'magitrickle' && '0.9.3' || '0.9.1' }}
-      WEBUI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-rc.0' }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
@@ -81,7 +82,7 @@ jobs:
   release:
     name: Publish tested WebUI
     needs: [check, build, browser]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'release'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -90,11 +91,7 @@ jobs:
         with:
           name: webui
           path: artifacts
-      - name: Publish all files together
+      - name: Attach tested archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          args=()
-          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes "${args[@]}"
+        run: gh release upload "$WEBUI_VERSION" artifacts/*.tar.gz --repo "$GITHUB_REPOSITORY"

@@ -3,7 +3,6 @@
   "description": "MagiTrickle WebUI",
   "license": "GPL-3.0-only",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "build": "vite build",
