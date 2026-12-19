@@ -143,6 +143,7 @@
         <SubscriptionInfo
           {subscription}
           {urlError}
+          hasInvalidRules={store.invalidRulePanels.has(subscription.id)}
           normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
           {intervalOptions}
         >
@@ -341,10 +342,6 @@
     }
   }
 
-  .subscription-panel :global(.subscription-url-input.invalid) {
-    color: var(--red);
-    border-bottom-color: var(--red);
-  }
   .subscription-panel :global(.subscription-name) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -504,6 +501,7 @@
 
     .subscription-left {
       width: 100%;
+      position: relative;
     }
 
     .subscription-grip {

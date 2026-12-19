@@ -91,7 +91,6 @@ const createStore = (groups: Group[] = []) => {
   const store = new GroupsStore();
   store.data.splice(0, store.data.length, ...structuredClone(groups));
   store.dataRevision = 0;
-  store.valid_rules = true;
   store.open_state = {};
   for (const group of store.data) {
     store.open_state[group.id] = false;

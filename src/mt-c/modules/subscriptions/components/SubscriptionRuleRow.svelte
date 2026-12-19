@@ -4,6 +4,7 @@
   import Select from "../../../../shared/components/ui/Select.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import RulePattern from "../../../../shared/modules/RulePattern.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
 
   import { RULE_TYPES, type SubscriptionRule } from "../../../types";
@@ -57,9 +58,7 @@
     {#snippet patternCell()}
       <div class="subscription-rule-pattern">
         <div class="label">{t("Pattern")}</div>
-        <div class="subscription-rule-value pattern-value" class:invalid={patternInvalid}>
-          {pattern}
-        </div>
+        <RulePattern {pattern} invalid={patternInvalid} />
       </div>
     {/snippet}
     {#if address !== undefined}
@@ -138,23 +137,6 @@
     grid-column: 5;
   }
 
-  .subscription-rule-value {
-    border: none;
-    background-color: transparent;
-    font-size: 1rem;
-    font-family: var(--font);
-    color: var(--text);
-    border-bottom: 1px solid transparent;
-    width: 100%;
-    padding: 2px 0;
-    min-height: 1.5rem;
-    display: flex;
-    align-items: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .subscription-rule-type,
   .subscription-rule-pattern,
   .subscription-rule-address,
@@ -181,10 +163,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .pattern-value.invalid {
-    border-bottom: 1px solid var(--red);
   }
 
   .label {

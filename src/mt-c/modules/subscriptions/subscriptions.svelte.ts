@@ -8,7 +8,7 @@ import {
 } from "../../../shared/modules/subscriptions/urls";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
-import { VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
+import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
 import { type Subscription, type SubscriptionRule } from "../../types";
 import { isAcceptedRegex } from "../../utils/accepted-regex";
 import { appliedSubscriptions } from "../../utils/applied-save";
@@ -100,7 +100,11 @@ export class SubscriptionsStore {
   );
   data = $derived.by(() => this.tracker.data);
   dataRevision = $state(0);
-  valid_rules = $state(true);
+  invalidRulePanels = $state.raw(new Set<string>());
+  get valid_rules() {
+    return this.invalidRulePanels.size === 0;
+  }
+
   #validatedRevision = -1;
   valid_priorities = $derived(
     this.data.every((subscription) => isValidPriority(subscription.priority)),
@@ -121,7 +125,7 @@ export class SubscriptionsStore {
       if (!subscription.name.trim()) yield { panelId, field: "name" };
       if (this.subscriptionUrlErrors.has(panelId)) yield { panelId, field: "url" };
       if (!isValidPriority(subscription.priority)) yield { panelId, field: "priority" };
-      if (!this.valid_rules) {
+      if (this.invalidRulePanels.has(panelId)) {
         for (const rule of subscription.rules) {
           if (!this.isRuleValid(panelId, rule)) yield { panelId, field: "rule", ruleId: rule.id };
         }
@@ -323,11 +327,14 @@ export class SubscriptionsStore {
       }
       savedRules.set(sub.id, rules);
     }
-    let validRules = true;
+    const invalidPanels = new Set<string>();
     for (const sub of next) {
       for (let index = 0; index < sub.rules.length; index++) {
         const rule = sub.rules[index];
-        if (!isSubscriptionRuleValid(rule, savedRules.get(sub.id))) validRules = false;
+        if (!isSubscriptionRuleValid(rule, savedRules.get(sub.id))) {
+          invalidPanels.add(sub.id);
+          break;
+        }
         if (index % 256 === 0 && performance.now() >= deadline) await pause();
       }
     }
@@ -344,7 +351,7 @@ export class SubscriptionsStore {
         this.tracker = tracker;
         this.fetchError = false;
         this.dataLoaded = true;
-        this.valid_rules = validRules;
+        this.invalidRulePanels = invalidPanels;
         this.markDataRevision();
         this.#validatedRevision = this.dataRevision;
       },
@@ -523,9 +530,7 @@ export class SubscriptionsStore {
 
   checkRulesValidityState = () => {
     this.#validatedRevision = this.dataRevision;
-    this.valid_rules = this.data.every((subscription) =>
-      subscription.rules.every((rule) => this.isRuleValid(subscription.id, rule)),
-    );
+    this.invalidRulePanels = invalidRulePanels(this.data, this.isRuleValid);
   };
 
   markDataRevision = () => {

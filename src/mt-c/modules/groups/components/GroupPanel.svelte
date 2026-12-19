@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, getContext, onMount, tick, untrack, type Snippet } from "svelte";
 
-  import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import VirtualList from "../../../../shared/components/ui/VirtualList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import type { VirtualMeasurement } from "../../../../shared/lib/virtual/size-estimate.svelte";
@@ -17,7 +16,6 @@
     type GroupsStore,
   } from "../groups.svelte";
 
-  import { TriangleAlert } from "../../../../shared/components/ui/icons";
   import { scrollToRule } from "../../../../shared/modules/groups/rule-motion";
 
   import "./rule-columns.css";
@@ -217,7 +215,8 @@
     }}
     {groupScope}
     {ruleScope}
-    warning={hasDuplicateConflicts}
+    hasDuplicates={hasDuplicateConflicts}
+    hasInvalidRules={store.invalidRulePanels.has(group.id)}
     toggleLabel={t(effectiveOpen ? "Collapse Group" : "Expand Group")}
     destination={showDestination ? routePicker : undefined}
   >
@@ -229,21 +228,19 @@
       />
     {/snippet}
     {#snippet indicator()}
-      {#if hasDuplicateConflicts}
-        <GroupDuplicateMenu
-          getConflicts={() => store.getDuplicateConflictsForGroup(group.id)}
-          isRuleHighlighted={store.isRuleHighlighted}
-          onConflictClick={handleDuplicateConflictClick}
-          title={t("Contains duplicate rules")}
-          fallback={t("Unnamed rule")}
-        >
-          {#snippet detail(conflict)}
-            {#if conflict.ruleName.trim()}<span class="duplicate-conflict-rule-name"
-                >{conflict.ruleName.trim()}</span
-              >{/if}
-          {/snippet}
-        </GroupDuplicateMenu>
-      {/if}
+      <GroupDuplicateMenu
+        getConflicts={() => store.getDuplicateConflictsForGroup(group.id)}
+        isRuleHighlighted={store.isRuleHighlighted}
+        onConflictClick={handleDuplicateConflictClick}
+        title={t("Contains duplicate rules")}
+        fallback={t("Unnamed rule")}
+      >
+        {#snippet detail(conflict)}
+          {#if conflict.ruleName.trim()}<span class="duplicate-conflict-rule-name"
+              >{conflict.ruleName.trim()}</span
+            >{/if}
+        {/snippet}
+      </GroupDuplicateMenu>
     {/snippet}
     <div
       class:wide-name-column={Boolean(ruleNameMinWidth)}
@@ -305,7 +302,6 @@
               {@const originalIndex = originalIndexAt(index)}
               {@const rule = group.rules[originalIndex]}
               {@const mask = store.searchRuleMatchMaskById.get(rule.id) ?? 0}
-              {@const isDuplicate = store.isRuleDuplicate(rule.id)}
               <RuleRow
                 {store}
                 {rule}
@@ -362,17 +358,6 @@
                   <div class="pattern">
                     <div class="label">{t("Pattern")}</div>
                     {@render pattern()}
-                  </div>
-                {/snippet}
-                {#snippet status()}
-                  <div class="duplicate-indicator-slot" class:is-empty={!isDuplicate}>
-                    {#if isDuplicate}
-                      <Tooltip value={t("Duplicate rule")}>
-                        <div class="duplicate-indicator">
-                          <TriangleAlert size={18} />
-                        </div>
-                      </Tooltip>
-                    {/if}
                   </div>
                 {/snippet}
               </RuleRow>

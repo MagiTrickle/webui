@@ -1,7 +1,6 @@
 <script lang="ts">
   import { getContext } from "svelte";
 
-  import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
   import PanelToggle from "../../../../shared/components/ui/PanelToggle.svelte";
@@ -47,12 +46,6 @@
   let hasInvalidRules = $derived.by(() => {
     store.dataRevision;
     return subscription ? subscription.rules.some((rule) => !isValidRule(rule)) : false;
-  });
-  let invalidReason = $derived.by(() => {
-    const reasons: string[] = [];
-    if (urlError) reasons.push(t(urlError));
-    if (hasInvalidRules) reasons.push(t("Invalid rules"));
-    return reasons.join(" · ");
   });
 
   function toggleOpen() {
@@ -118,7 +111,7 @@
           {subscription}
           {urlError}
           normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
-          warning={Boolean(invalidReason)}
+          {hasInvalidRules}
         >
           {#snippet inlineDownload()}
             <span class="update-interval update-fetch">
@@ -132,11 +125,6 @@
             </span>
           {/snippet}
         </SubscriptionInfo>
-        {#if invalidReason}
-          <div class="subscription-invalid-indicator">
-            <AlertIndicator tooltip={invalidReason} />
-          </div>
-        {/if}
       </div>
 
       <div class="subscription-actions">
@@ -272,13 +260,6 @@
     }
   }
 
-  .subscription-invalid-indicator {
-    display: inline-flex;
-    align-items: center;
-    margin-right: -0.5rem;
-    flex-shrink: 0;
-  }
-
   .subscription-actions {
     display: flex;
     align-items: center;
@@ -335,13 +316,6 @@
     .subscription-left {
       width: 100%;
       position: relative;
-    }
-
-    .subscription-invalid-indicator {
-      position: absolute;
-      top: 0;
-      right: 0;
-      margin-right: 0;
     }
 
     .subscription-grip {

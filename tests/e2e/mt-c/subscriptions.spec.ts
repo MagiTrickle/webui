@@ -114,6 +114,10 @@ test.describe("Subscriptions", () => {
     await urlInputs.first().fill("https://two.example/list.txt");
 
     await expect(urlInputs.first()).toHaveClass(/invalid/);
+    await expect(
+      page.locator(".subscription-invalid-indicator .alert-indicator.error").first(),
+    ).toBeVisible();
+    await expect(urlInputs.first()).not.toHaveCSS("color", "rgb(248, 81, 73)");
     await expect(page.locator(".url-error")).toHaveCount(0);
     const save = page.locator("#save-subscriptions");
     await expect(save).toHaveAttribute("data-save-blocked");

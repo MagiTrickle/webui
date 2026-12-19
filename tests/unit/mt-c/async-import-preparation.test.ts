@@ -245,6 +245,32 @@ for (const kind of ["groups", "subscriptions"] as const) {
 }
 
 for (const kind of ["groups", "subscriptions"] as const) {
+  test(kind + ": markers follow every invalid panel across imports and corrections", async () => {
+    const store = kind === "groups" ? new GroupsStore() : new SubscriptionsStore();
+    const panels = ["one", "two", "three"].map((id) => {
+      const panel = { ...subscription(), ...group(), id };
+      panel.rules[0].type = "domain";
+      panel.rules[0].rule = id === "two" ? "valid.example" : "invalid..example";
+      return panel;
+    });
+    try {
+      store.stageImport([], structuredClone(panels));
+      store.checkRulesValidityState();
+      assert.deepEqual([...store.invalidRulePanels], ["one", "three"]);
+      store.data[0].rules[0].rule = "fixed.example";
+      store.checkRulesValidityState();
+      assert.deepEqual([...store.invalidRulePanels], ["three"]);
+      store.data[2].rules[0].rule = "valid.example";
+      store.checkRulesValidityState();
+      assert.equal(store.valid_rules, true);
+      const prepared = await store.prepareImport([], panels);
+      prepared.commit();
+      assert.deepEqual([...store.invalidRulePanels], ["one", "three"]);
+    } finally {
+      store.destroy();
+    }
+  });
+
   test(`${kind}: accepted PCRE baseline survives metadata and staged imports but not pattern edits`, async () => {
     const store = kind === "groups" ? new GroupsStore() : new SubscriptionsStore();
     const saved = { ...subscription(), ...group() };

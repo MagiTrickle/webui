@@ -15,6 +15,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import AlertIndicator from "../../components/ui/AlertIndicator.svelte";
   import { t } from "../../data/locale.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
@@ -23,7 +24,7 @@
   type Props = {
     subscription: { id: string; name: string; url: string; interval?: number; lastUpdate?: number };
     urlError?: string | null;
-    warning?: boolean;
+    hasInvalidRules: boolean;
     normalize: () => void;
     intervalOptions?: Interval[];
     inlineDownload?: Snippet;
@@ -32,12 +33,16 @@
   let {
     subscription,
     urlError,
-    warning,
+    hasInvalidRules,
     normalize,
     intervalOptions,
     inlineDownload,
     download,
   }: Props = $props();
+  const invalidReason = $derived(
+    [urlError && t(urlError), hasInvalidRules && t("Invalid rules")].filter(Boolean).join(" · "),
+  );
+
   function formatTime(timestamp: number | undefined | null) {
     if (!timestamp) return t("Never updated");
     const date = new Date(timestamp * 1000);
@@ -51,7 +56,7 @@
     placeholder={t("subscription name...")}
     class="subscription-name"
     aria-invalid={!subscription.name.trim()}
-    class:has-warning={warning}
+    class:has-warning={!!invalidReason}
     bind:value={subscription.name}
   />
   <div class="subscription-url">
@@ -88,7 +93,20 @@
   </div>
 </div>
 
+{#if invalidReason}
+  <div class="subscription-invalid-indicator">
+    <AlertIndicator tooltip={invalidReason} />
+  </div>
+{/if}
+
 <style>
+  .subscription-invalid-indicator {
+    display: inline-flex;
+    align-items: center;
+    margin-right: -0.5rem;
+    flex-shrink: 0;
+  }
+
   .subscription-info {
     display: flex;
     flex-direction: column;
@@ -186,6 +204,13 @@
   }
 
   @media (max-width: 700px) {
+    .subscription-invalid-indicator {
+      position: absolute;
+      top: 0;
+      right: 0;
+      margin-right: 0;
+    }
+
     .subscription-name.has-warning {
       padding-right: 2.4rem;
     }
