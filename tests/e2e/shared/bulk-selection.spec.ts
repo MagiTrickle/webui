@@ -69,6 +69,18 @@ for (const kind of ["groups", "subscriptions"] as const) {
     const firstTail = frames.first().locator(".selection-tail");
     const firstSurface = frames.first().locator(".tail-surface");
     await firstTail.click({ position: { x: 8, y: 8 } });
+    // A mixed selection changes the state label while the bar is still flying in.
+    const offset = await frames
+      .nth(1)
+      .locator(".selection-tail")
+      .evaluate(async (tail: HTMLButtonElement) => {
+        tail.click();
+        await new Promise(requestAnimationFrame);
+        const { x, width } = document.querySelector(".bulk-actions")!.getBoundingClientRect();
+        tail.click();
+        return x + width / 2 - innerWidth / 2;
+      });
+    expect(Math.abs(offset)).toBeLessThan(0.001);
     await page.mouse.move(1, 1);
     await expect(firstSurface).toHaveCSS("visibility", "visible");
     await firstTail.click({ position: { x: 8, y: 8 } });

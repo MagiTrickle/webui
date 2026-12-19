@@ -132,7 +132,7 @@
     position: fixed;
     bottom: max(1.25rem, env(safe-area-inset-bottom));
     left: 50%;
-    transform: translateX(-50%);
+    translate: -50%;
     z-index: 5;
     display: flex;
     align-items: center;
