@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Collapsible } from "bits-ui";
   import { getContext } from "svelte";
 
   import AlertIndicator from "../../../../shared/components/ui/AlertIndicator.svelte";
   import Button from "../../../../shared/components/ui/Button.svelte";
   import DropdownMenu from "../../../../shared/components/ui/DropdownMenu.svelte";
+  import PanelToggle from "../../../../shared/components/ui/PanelToggle.svelte";
   import Switch from "../../../../shared/components/ui/Switch.svelte";
   import Tooltip from "../../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
@@ -15,14 +15,7 @@
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import SubscriptionRuleRow from "./SubscriptionRuleRow.svelte";
 
-  import {
-    Delete,
-    Dots,
-    Grip,
-    GroupCollapse,
-    GroupExpand,
-    Refresh,
-  } from "../../../../shared/components/ui/icons";
+  import { Delete, Dots, Grip, Refresh } from "../../../../shared/components/ui/icons";
   import { createDragPreview, draggable } from "../../../../shared/lib/dnd";
   import { scrollToRule } from "../../../../shared/modules/groups/rule-motion";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
@@ -40,6 +33,7 @@
 
   let ruleList = $state<RuleList>();
 
+  const contentId = $props.id();
   let client_width = $state<number>(Infinity);
   let is_desktop = $derived(client_width > 668);
 
@@ -115,123 +109,119 @@
         }),
     }}
   >
-    <Collapsible.Root open={effectiveOpen} onOpenChange={toggleOpen}>
-      <div class="subscription-header">
-        <div class="subscription-left">
-          <div class="subscription-grip" title={t("Drag Subscription")}>
-            <Grip />
+    <div class="subscription-header">
+      <div class="subscription-left">
+        <div class="subscription-grip" title={t("Drag Subscription")}>
+          <Grip />
+        </div>
+        <SubscriptionInfo
+          {subscription}
+          {urlError}
+          normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
+          warning={Boolean(invalidReason)}
+        >
+          {#snippet inlineDownload()}
+            <span class="update-interval update-fetch">
+              <span class="update-sep">•</span>
+              <span class="interval-label">{t("via")}</span>
+              <FetchInterfaceSelect
+                bind:value={subscription.fetchInterface}
+                class="subscription-fetch-interface"
+                title={t("Interface to download the list through")}
+              />
+            </span>
+          {/snippet}
+        </SubscriptionInfo>
+        {#if invalidReason}
+          <div class="subscription-invalid-indicator">
+            <AlertIndicator tooltip={invalidReason} />
           </div>
-          <SubscriptionInfo
-            {subscription}
-            {urlError}
-            normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
-            warning={Boolean(invalidReason)}
-          >
-            {#snippet inlineDownload()}
-              <span class="update-interval update-fetch">
-                <span class="update-sep">•</span>
-                <span class="interval-label">{t("via")}</span>
-                <FetchInterfaceSelect
-                  bind:value={subscription.fetchInterface}
-                  class="subscription-fetch-interface"
-                  title={t("Interface to download the list through")}
-                />
-              </span>
-            {/snippet}
-          </SubscriptionInfo>
-          {#if invalidReason}
-            <div class="subscription-invalid-indicator">
-              <AlertIndicator tooltip={invalidReason} />
-            </div>
+        {/if}
+      </div>
+
+      <div class="subscription-actions">
+        <div class="action interface">
+          <InterfaceSelect bind:interface={subscription.interface} class="subscription-interface" />
+        </div>
+
+        <div class="action toggle">
+          <Switch
+            tooltip={t(subscription.enable ? "Disable Subscription" : "Enable Subscription")}
+            class="enable-subscription"
+            bind:checked={subscription.enable}
+          />
+        </div>
+
+        <div class="action sync">
+          <Tooltip value={t("Sync Subscription")}>
+            <Button small onclick={() => store.syncSubscription(subscription_index)}>
+              <Refresh size={20} />
+            </Button>
+          </Tooltip>
+        </div>
+
+        <div class="action delete">
+          {#if is_desktop}
+            <Tooltip value={t("Delete Subscription")}>
+              <Button small onclick={() => store.deleteSubscription(subscription_index)}>
+                <Delete size={20} />
+              </Button>
+            </Tooltip>
+          {:else}
+            <DropdownMenu>
+              {#snippet trigger()}
+                <Dots size={20} />
+              {/snippet}
+              {#snippet item1()}
+                <Button general onclick={() => store.syncSubscription(subscription_index)}>
+                  <div class="dd-icon"><Refresh size={20} /></div>
+                  <div class="dd-label">{t("Sync")}</div>
+                </Button>
+              {/snippet}
+              {#snippet item2()}
+                <Button general onclick={() => store.deleteSubscription(subscription_index)}>
+                  <div class="dd-icon"><Delete size={20} /></div>
+                  <div class="dd-label">{t("Delete Subscription")}</div>
+                </Button>
+              {/snippet}
+            </DropdownMenu>
           {/if}
         </div>
 
-        <div class="subscription-actions">
-          <div class="action interface">
-            <InterfaceSelect
-              bind:interface={subscription.interface}
-              class="subscription-interface"
-            />
-          </div>
-
-          <div class="action toggle">
-            <Tooltip
-              value={t(subscription.enable ? "Disable Subscription" : "Enable Subscription")}
-            >
-              <Switch class="enable-subscription" bind:checked={subscription.enable} />
-            </Tooltip>
-          </div>
-
-          <div class="action sync">
-            <Tooltip value={t("Sync Subscription")}>
-              <Button small onclick={() => store.syncSubscription(subscription_index)}>
-                <Refresh size={20} />
-              </Button>
-            </Tooltip>
-          </div>
-
-          <div class="action delete">
-            {#if is_desktop}
-              <Tooltip value={t("Delete Subscription")}>
-                <Button small onclick={() => store.deleteSubscription(subscription_index)}>
-                  <Delete size={20} />
-                </Button>
-              </Tooltip>
-            {:else}
-              <DropdownMenu>
-                {#snippet trigger()}
-                  <Dots size={20} />
-                {/snippet}
-                {#snippet item1()}
-                  <Button general onclick={() => store.syncSubscription(subscription_index)}>
-                    <div class="dd-icon"><Refresh size={20} /></div>
-                    <div class="dd-label">{t("Sync")}</div>
-                  </Button>
-                {/snippet}
-                {#snippet item2()}
-                  <Button general onclick={() => store.deleteSubscription(subscription_index)}>
-                    <div class="dd-icon"><Delete size={20} /></div>
-                    <div class="dd-label">{t("Delete Subscription")}</div>
-                  </Button>
-                {/snippet}
-              </DropdownMenu>
-            {/if}
-          </div>
-
-          <div class="action collapse">
-            <Tooltip value={t(effectiveOpen ? "Collapse" : "Expand")}>
-              <Collapsible.Trigger>
-                {#if effectiveOpen}
-                  <GroupCollapse size={20} />
-                {:else}
-                  <GroupExpand size={20} />
-                {/if}
-              </Collapsible.Trigger>
-            </Tooltip>
-          </div>
+        <div class="action collapse">
+          <PanelToggle
+            open={effectiveOpen}
+            label={t(effectiveOpen ? "Collapse" : "Expand")}
+            controls={contentId}
+            onclick={toggleOpen}
+          />
         </div>
       </div>
+    </div>
 
-      <RuleList
-        kind="subscription"
-        rules={subscription.rules}
-        indices={visibleRuleIndices}
-        bind:this={ruleList}
-      >
-        {#snippet children(rule, originalIndex, i)}
-          <SubscriptionRuleRow
-            key={rule.id}
-            data-uuid={rule.id}
-            data-subscription-uuid={subscription.id}
-            data-focused={store.focusedRuleId === rule.id ? "true" : undefined}
-            bind:rule={subscription.rules[originalIndex]}
-            rule_index={originalIndex}
-            {subscription_index}
-            style={i % 2 ? "" : "background-color: var(--bg-light)"}
-          />
-        {/snippet}
-      </RuleList>
-    </Collapsible.Root>
+    <div id={contentId} hidden={!effectiveOpen}>
+      {#if effectiveOpen}
+        <RuleList
+          kind="subscription"
+          rules={subscription.rules}
+          indices={visibleRuleIndices}
+          bind:this={ruleList}
+        >
+          {#snippet children(rule, originalIndex, i)}
+            <SubscriptionRuleRow
+              key={rule.id}
+              data-uuid={rule.id}
+              data-subscription-uuid={subscription.id}
+              data-focused={store.focusedRuleId === rule.id ? "true" : undefined}
+              bind:rule={subscription.rules[originalIndex]}
+              rule_index={originalIndex}
+              {subscription_index}
+              style={i % 2 ? "" : "background-color: var(--bg-light)"}
+            />
+          {/snippet}
+        </RuleList>
+      {/if}
+    </div>
   </div>
 {/if}
 

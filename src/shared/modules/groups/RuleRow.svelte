@@ -200,9 +200,10 @@
     {@render columns(grip, typeCell, pattern)}
     <div class="actions">
       {@render status?.()}
-      <Tooltip value={t(rule.enable ? "Disable Rule" : "Enable Rule")}>
-        <Switch bind:checked={rule.enable} />
-      </Tooltip>
+      <Switch
+        tooltip={t(rule.enable ? "Disable Rule" : "Enable Rule")}
+        bind:checked={rule.enable}
+      />
       <Tooltip value={t("Delete Rule")}>
         <Button
           small

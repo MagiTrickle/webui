@@ -4,7 +4,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { streamSSE } from "hono/streaming";
 
-import type { Interfaces } from "../src/magitrickle/types.ts";
+import type { Group, Interfaces } from "../src/magitrickle/types.ts";
 
 const API_BASE = "/api/v1";
 
@@ -18,7 +18,7 @@ const INTERFACES: Interfaces = {
 };
 
 const groups = Bun.file("./dev/groups.json");
-const DATA = (await groups.exists()) ? await groups.json() : { groups: [] };
+const DATA: { groups: Group[] } = (await groups.exists()) ? await groups.json() : { groups: [] };
 const SUBSCRIPTIONS = [
   {
     id: "a1b2c3d4",
@@ -36,16 +36,13 @@ const SUBSCRIPTIONS = [
 ];
 
 function randomLogLine() {
-  function randomIndex(array: any[]) {
-    return array[Math.round(Math.random() * (array.length - 1))];
-  }
   function randomIP(): string {
     return `${Math.round(Math.random() * 255)}.${Math.round(Math.random() * 255)}.${Math.round(
       Math.random() * 255,
     )}.${Math.round(Math.random() * 255)}`;
   }
 
-  const level = randomIndex(["trace", "debug", "info", "warn", "error", "fatal", "panic"]);
+  const level = randomPick(["trace", "debug", "info", "warn", "error", "fatal", "panic"]);
 
   return {
     time: new Date().toISOString(),
@@ -53,7 +50,7 @@ function randomLogLine() {
     error: ["error", "fatal", "panic"].includes(level) ? "random error" : undefined,
     message: ["error", "fatal", "panic"].includes(level)
       ? "error message"
-      : `group: ${randomIndex(DATA.groups).name}, ip: ${randomIP()} > int: ${randomIndex(
+      : `group: ${randomPick(DATA.groups)?.name ?? "-"}, ip: ${randomIP()} > int: ${randomPick(
           INTERFACES.interfaces.map((item) => item.id),
         )}`,
   };
@@ -98,7 +95,7 @@ function randomJournalEntry() {
   ]);
 
   const roll = Math.random();
-  if (roll < 0.15) {
+  if (roll < 0.15 && SUBSCRIPTIONS[0]?.rules?.length) {
     const sub = SUBSCRIPTIONS[0];
     const rule = randomPick(sub.rules);
     name = `www.${rule.rule}`;
@@ -113,10 +110,10 @@ function randomJournalEntry() {
     });
   }
   if (roll > 0.4) {
-    const group = randomPick(DATA.groups as any[]);
-    const rule = group.rules.length ? randomPick(group.rules as any[]) : null;
+    const group = randomPick(DATA.groups);
+    const rule = group?.rules?.length ? randomPick(group.rules) : undefined;
     const domain = rule && domainForRule(rule);
-    if (domain) {
+    if (rule && domain) {
       name = domain;
       matches.push({
         kind: "group",
@@ -218,18 +215,14 @@ app.post(`${API_BASE}/auth`, async (c) => {
 
 app.get(`${API_BASE}/groups`, (c) => c.json(DATA));
 app.put(`${API_BASE}/groups`, async (c) => {
-  console.debug("recieved", (await c.req.json())?.groups?.length, "groups");
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  if (Math.random() < 0.5) {
-    return c.json({ error: "random error" }, 500);
-  }
+  const { groups } = await c.req.json();
+  DATA.groups = groups;
   return c.json({ status: "ok" });
 });
 
 app.get(`${API_BASE}/subscriptions`, (c) => c.json({ subscriptions: SUBSCRIPTIONS }));
 
 app.put(`${API_BASE}/subscriptions`, async (c) => {
-  console.debug("recieved", (await c.req.json())?.subscriptions?.length, "subscriptions");
   const body = await c.req.json();
   SUBSCRIPTIONS.splice(0, SUBSCRIPTIONS.length, ...body.subscriptions);
   return c.json({ status: "ok" });
@@ -237,17 +230,11 @@ app.put(`${API_BASE}/subscriptions`, async (c) => {
 
 app.post(`${API_BASE}/subscriptions`, async (c) => {
   const body = await c.req.json();
-  console.debug("created subscription", body);
   SUBSCRIPTIONS.push(body);
   return c.json({ status: "ok" });
 });
 
 app.get(`${API_BASE}/subscriptions/rules`, (c) => {
-  if (Math.random() < 0.5) {
-    return c.json({ error: "random error" }, 500);
-  }
-  const url = c.req.query("url");
-
   const count = Math.floor(Math.random() * 50) + 5;
   const rules = Array.from({ length: count }).map(() => ({
     enable: true,
@@ -262,7 +249,6 @@ app.get(`${API_BASE}/subscriptions/rules`, (c) => {
 app.post(`${API_BASE}/subscriptions/:id/sync`, async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json();
-  console.debug("updated subscription, syncing rules", id, body);
   const index = SUBSCRIPTIONS.findIndex((s) => s.id === id);
 
   if (index !== -1) {

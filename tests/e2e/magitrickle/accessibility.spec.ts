@@ -23,6 +23,27 @@ test.describe("Accessibility", () => {
     await expect(groupNameInput).toBeFocused();
   });
 
+  test("supports Enter and Space on the group switch and disclosure", async ({ page }) => {
+    await groupsPage.createGroup();
+    const header = page.locator(".group-header").first();
+    const toggle = header.getByRole("switch");
+    await expect(toggle).toHaveAccessibleName("Disable Group");
+    await toggle.press("Space");
+    await expect(toggle).not.toBeChecked();
+    await toggle.press("Enter");
+    await expect(toggle).toBeChecked();
+
+    const disclosure = header.locator("[data-collapsible-trigger]");
+    const controls = await disclosure.getAttribute("aria-controls");
+    await disclosure.press("Enter");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator('[id="' + controls + '"]')).toHaveCount(1);
+    await expect(page.locator(".group-rules")).toHaveCount(0);
+    await disclosure.press("Space");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".group-rules .rule")).toBeVisible();
+  });
+
   test("should tab through group controls", async ({ page }) => {
     await groupsPage.createGroup();
     const groupNameInput = page.locator(".group-wrapper").first().locator("input.group-name");

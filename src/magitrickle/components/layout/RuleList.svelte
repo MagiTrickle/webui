@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Collapsible } from "bits-ui";
   import { getContext, tick, type Snippet } from "svelte";
   import { innerWidth } from "svelte/reactivity/window";
 
@@ -35,42 +34,32 @@
   }
 </script>
 
-<Collapsible.Content>
-  {#snippet child({ props, open })}
-    {#if open}
-      <div {...props}>
-        {#if total > 0}
-          <RulesHeader
-            {total}
-            hasGrip={kind === "group"}
-            {sortDirection}
-            {onSortPattern}
-            class={kind + "-rules-header"}
-            columnClass={kind + "-rules-header-column"}
-          />
-        {/if}
-        <div class={kind + "-rules"}>
-          {#if total}
-            <VirtualList
-              bind:this={list}
-              recycle
-              count={total}
-              getKey={(i) => rules[original(i)].id}
-              estimateSize={size.forWidth(width)}
-              measurementKey={rules}
-              onmeasure={(items) => size.learn(width, items)}
-              revision={indices ?? rules}
-            >
-              {#snippet children(index)}
-                {@const source = original(index)}
-                {@render row(rules[source], source, index)}
-              {/snippet}
-            </VirtualList>
-          {/if}
-        </div>
-      </div>
-    {:else}
-      <div id={typeof props.id === "string" ? props.id : undefined} hidden></div>
-    {/if}
-  {/snippet}
-</Collapsible.Content>
+{#if total > 0}
+  <RulesHeader
+    {total}
+    hasGrip={kind === "group"}
+    {sortDirection}
+    {onSortPattern}
+    class={kind + "-rules-header"}
+    columnClass={kind + "-rules-header-column"}
+  />
+{/if}
+<div class={kind + "-rules"}>
+  {#if total}
+    <VirtualList
+      bind:this={list}
+      recycle
+      count={total}
+      getKey={(i) => rules[original(i)].id}
+      estimateSize={size.forWidth(width)}
+      measurementKey={rules}
+      onmeasure={(items) => size.learn(width, items)}
+      revision={indices ?? rules}
+    >
+      {#snippet children(index)}
+        {@const source = original(index)}
+        {@render row(rules[source], source, index)}
+      {/snippet}
+    </VirtualList>
+  {/if}
+</div>
