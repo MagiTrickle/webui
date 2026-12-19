@@ -12,9 +12,11 @@ test.describe("Header Settings", () => {
   });
 
   test("should display version", async ({ page }) => {
-    // Version is in .version span.version-text
     const version = page.locator(".version .version-text");
     await expect(version).toBeVisible();
+    await version.hover();
+    await expect(page.locator(".version [data-tooltip-trigger], .version [title]")).toHaveCount(0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await expect(version).not.toHaveText("");
   });
 
