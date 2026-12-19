@@ -37,11 +37,15 @@ const page = await context.newPage();
 const browserErrors: string[] = [];
 page.on("pageerror", (error) => browserErrors.push(error.message));
 
-await page.route(`${RELEASE_API}?per_page=100`, async (route) => {
-  const response = await fetch(new URL("/releases", fixture));
-  assert.equal(response.status, 200, "release fixture must be reachable");
-  await route.fulfill({ contentType: "application/json", body: await response.text() });
-});
+// The installed release may still request the repository's pre-transfer URL.
+for (const api of [RELEASE_API, "https://api.github.com/repos/dan0102dan/mt-c/releases"]) {
+  const endpoint = new URL(api + "?per_page=100");
+  await page.route(endpoint.href, async (route) => {
+    const response = await fetch(new URL(endpoint.pathname + endpoint.search, fixture));
+    assert.equal(response.status, 200, "release fixture must be reachable");
+    await route.fulfill({ contentType: "application/json", body: await response.text() });
+  });
+}
 
 async function info() {
   const response = await context.request.get(new URL("/api/v1/system/update", router).href, {
