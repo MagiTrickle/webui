@@ -4,14 +4,12 @@
 
 ## Запуск
 
-Bun 1.4.5.
-
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-`dev` запускает Vite и мок API. Логин и пароль мока — `root` и `keenetic`. Ctrl+C останавливает оба сервера.
+Вход в мок API — `root` / `keenetic`.
 
 | Платформа                  | Запуск               | Сборка                 | Playwright                |
 | -------------------------- | -------------------- | ---------------------- | ------------------------- |
@@ -19,15 +17,14 @@ bun run dev
 | mt-c для OpenWrt и Entware | `bun run dev:mtc`    | `bun run build:mtc`    | `bun run test:e2e:mtc`    |
 | mt-c для Entware `_kn`     | `bun run dev:mtc:kn` | `bun run build:mtc:kn` | `bun run test:e2e:mtc:kn` |
 
-Без суффикса запускается MagiTrickle. Для отдельных процессов есть `dev:frontend` с теми же суффиксами и `dev:backend:mt` или `dev:backend:mtc`. Оба варианта mt-c используют один мок. По умолчанию отдельный мок слушает порт 6969.
-
 ## Работа с роутером
 
 ```sh
 API_URL=http://192.168.1.1:6969 bun run dev:frontend:mtc
 ```
 
-Укажите адрес без `/api/v1`. Vite слушает только локальный адрес и проксирует запросы к API, включая потоки событий. Изменения сохраняются на роутере.
+> [!WARNING]
+> Изменения сохраняются на роутере.
 
 ## Сборка и тесты
 
