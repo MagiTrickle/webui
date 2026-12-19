@@ -42,3 +42,14 @@ export function captureRuleMove(movingRuleId: string) {
     }
   };
 }
+
+export function scrollToRule(rowSelector: string, panelSelector: string) {
+  requestAnimationFrame(() => {
+    const target = document.querySelector(rowSelector) ?? document.querySelector(panelSelector);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  });
+}

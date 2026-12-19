@@ -11,7 +11,7 @@ const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // A stable, unique scope per component keeps repeated selectors short in router packages.
 const scopes = new Map(
   readdirSync(root("src"), { recursive: true })
-    .filter((file) => file.endsWith(".svelte"))
+    .filter((file) => typeof file === "string" && file.endsWith(".svelte"))
     .sort()
     .map((file, i) => [normalizePath("src/" + file), "s" + i.toString(36)]),
 );

@@ -104,6 +104,30 @@ async function setupSubscriptions(page: Page, data: Subscription[]) {
 }
 
 test.describe("Subscriptions", () => {
+  test("saves a rule on the second page at its original index", async ({ page }) => {
+    const sub = makeSubscription("a1b2c3d4", "https://example.com/list.txt");
+    sub.rules = Array.from({ length: 51 }, (_, i) => ({
+      ...sub.rules[0],
+      id: String(10000000 + i),
+      rule: "rule" + i + ".example.com",
+    }));
+    const state = await setupSubscriptions(page, [sub]);
+    const panel = page.locator(".subscription-panel");
+    await panel.locator("[data-collapsible-trigger]").click();
+    const rows = panel.locator(".subscription-rule");
+    await expect(rows).toHaveCount(50);
+    await panel.getByTitle("Next Page").click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator(".subscription-rule-number")).toHaveText("51");
+    await rows.locator("[data-switch-root]").click();
+    await page.locator("#save-subscriptions").click();
+    await expect(page.getByText("Saved")).toBeVisible();
+    const saved = state.savedBody?.subscriptions[0].rules;
+    expect(saved?.filter((rule) => !rule.enable).map((rule) => rule.id)).toEqual([
+      sub.rules[50].id,
+    ]);
+  });
+
   test("edits an existing subscription URL and saves it", async ({ page }) => {
     const state = await setupSubscriptions(page, [
       makeSubscription("a1b2c3d4", "https://old.example/list.txt"),
