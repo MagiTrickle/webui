@@ -4,7 +4,7 @@
 
 ## Запуск
 
-Для разработки нужен Bun 1.4.5, для проверки архивов — Python 3.
+Bun 1.4.5.
 
 ```sh
 bun install --frozen-lockfile
@@ -16,16 +16,15 @@ bun run dev:frontend
 
 | `WEBUI_TARGET` | Платформа | Мок API |
 | --- | --- | --- |
-| `mt-c` | OpenWrt, Entware | `bun run dev:backend` |
-| `mt-c-keenetic` | Entware `_kn` | `bun run dev:backend` |
-| `magitrickle` | Все платформы MagiTrickle | `bun run dev:magitrickle` |
+| `mt-c` | OpenWrt, Entware | `bun run dev:backend:mtc` |
+| `mt-c-keenetic` | Entware `_kn` | `bun run dev:backend:mtc` |
+| `magitrickle` | Все платформы MagiTrickle | `bun run dev:backend:mt` |
 
 ## Сборка
 
 ```sh
 WEBUI_TARGET=magitrickle bun run build  # один вариант
 bun run build:all                      # все три
-bun run verify
 ```
 
 Сборки лежат в `dist/<target>/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
@@ -37,7 +36,6 @@ bun run verify
 ```sh
 bun run check
 bun run test:unit
-python3 -m unittest discover -s tools
 
 bun x --bun --no-install playwright install chromium
 WEBUI_TARGET=mt-c bun run test:e2e --grep-invert @entware_kn
