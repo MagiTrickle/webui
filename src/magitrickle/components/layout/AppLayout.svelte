@@ -3,6 +3,7 @@
   import { tick } from "svelte";
 
   import Overlay from "../../../shared/components/feedback/Overlay.svelte";
+  import ScrollToTop from "../../../shared/components/feedback/ScrollToTop.svelte";
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import HeaderSettings from "../../../shared/components/layout/HeaderSettings.svelte";
   import { t } from "../../../shared/data/locale.svelte";
@@ -11,7 +12,6 @@
   import GroupsView from "../../modules/groups/GroupsView.svelte";
   import JournalView from "../../modules/journal/JournalView.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
-  import ScrollToTop from "../feedback/ScrollToTop.svelte";
   import BuildVersion from "./BuildVersion.svelte";
 
   import { Journal, LayoutList, Menu, RSS } from "../../../shared/components/ui/icons";
@@ -207,7 +207,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <Overlay />
-<ScrollToTop />
+<ScrollToTop label={t("Scroll to top")} />
 {#if [11, 0, 1].includes(new Date().getMonth())}
   <SnowField visible={isRenderComplete} />
 {/if}

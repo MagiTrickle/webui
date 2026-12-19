@@ -1,12 +1,14 @@
 <script lang="ts">
   import { getContext, onDestroy, onMount, setContext, tick, type Snippet } from "svelte";
 
+  import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
+  import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import BulkActions from "../../components/bulk/BulkActions.svelte";
   import CollectionNavigation from "../../components/layout/CollectionNavigation.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
+  import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import VirtualList from "../../components/ui/VirtualList.svelte";
   import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
@@ -20,7 +22,6 @@
   } from "./subscriptions.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
-  import { copyRulePatternsToClipboard } from "../../../shared/utils/copy-rule-patterns";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     focusSaveValidationField,
@@ -53,7 +54,6 @@
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   const unregisterTransfer = transfer.registerSubscriptions(store);
 
-  let selectedIds = $state<string[]>([]);
   let list: VirtualList;
   let viewportWidth = $state(1280);
   const ruleSize = new SizeEstimate({ desktop: 33, mobile: 82 });
@@ -133,25 +133,7 @@
     }
   }
 
-  let selectedItems = $derived(store.data.filter((item) => selectedIds.includes(item.id)));
-  function toggleSelection(id: string) {
-    selectedIds = selectedIds.includes(id)
-      ? selectedIds.filter((value) => value !== id)
-      : [...selectedIds, id];
-  }
-  function applyToSelected(update: { interface: string; profile?: string } | { enable: boolean }) {
-    for (const item of selectedItems) Object.assign(item, update);
-    store.markDataRevision();
-  }
-  async function deleteSelected() {
-    if (!confirm(`${t("Delete selected items?")} (${selectedItems.length})`)) return;
-    const ids = selectedItems.map((item) => item.id);
-    for (const id of ids) {
-      const index = store.data.findIndex((item) => item.id === id);
-      if (index >= 0) await store.deleteSubscription(index, true);
-    }
-    selectedIds = selectedIds.filter((id) => store.data.some((item) => item.id === id));
-  }
+  const selection = new BulkSelection(store, (index) => store.deleteSubscription(index, true));
 
   let addSubscriptionModal = $state(false);
 
@@ -263,11 +245,7 @@
               ></div>
             {/if}
 
-            <SelectionFrame
-              selected={selectedIds.includes(sub.id)}
-              name={sub.name}
-              ontoggle={() => toggleSelection(sub.id)}
-            >
+            <SelectionFrame {selection} item={sub}>
               <SubscriptionPanel
                 subscription_index={sub_index}
                 {active}
@@ -301,33 +279,8 @@
   on:add={handleAdd}
 />
 
-{#if selectedItems.length}
-  <BulkActions
-    count={selectedItems.length}
-    totalCount={store.data.length}
-    currentInterface={selectedItems.every(
-      (item) =>
-        item.interface === selectedItems[0]?.interface &&
-        item.profile === selectedItems[0]?.profile,
-    )
-      ? selectedItems[0]?.interface
-      : undefined}
-    onclear={() => (selectedIds = [])}
-    onapply={(value) => applyToSelected(value)}
-    currentProfile={selectedItems.every((item) => item.profile === selectedItems[0]?.profile)
-      ? selectedItems[0]?.profile
-      : undefined}
-    currentEnabled={selectedItems.every((item) => item.enable === selectedItems[0]?.enable)
-      ? selectedItems[0]?.enable
-      : undefined}
-    onenable={(enable) => applyToSelected({ enable })}
-    ondelete={deleteSelected}
-    oncopy={() => copyRulePatternsToClipboard(selectedItems.flatMap((item) => item.rules))}
-    onselectall={() =>
-      (selectedIds = store.data
-        .filter((_, index) => !store.searchActive || store.visibilityMap.has(index))
-        .map((item) => item.id))}
-  />
+{#if selection.items.length}
+  <BulkActions {selection} {RouteSelect} />
 {/if}
 
 <style>

@@ -2,20 +2,20 @@
   import type { Snippet } from "svelte";
 
   import { t } from "../../data/locale.svelte";
+  import type { BulkSelection } from "./selection.svelte";
 
   import { Check } from "../ui/icons";
 
   let {
-    selected,
-    name,
-    ontoggle,
+    selection,
+    item,
     children,
   }: {
-    selected: boolean;
-    name: string;
-    ontoggle: () => void;
+    selection: BulkSelection;
+    item: { id: string; name: string };
     children: Snippet;
   } = $props();
+  const selected = $derived(selection.ids.has(item.id));
 </script>
 
 <div class="selection-frame" class:selected>
@@ -23,10 +23,10 @@
   <button
     class="selection-tail"
     type="button"
-    aria-label={`${t("Select item")}: ${name}`}
+    aria-label={`${t("Select item")}: ${item.name}`}
     aria-pressed={selected}
     title={t(selected ? "Deselect item" : "Select item")}
-    onclick={ontoggle}
+    onclick={() => selection.toggle(item.id)}
     ><span class="tail-surface" aria-hidden="true"><Check size={16} strokeWidth={2.5} /></span
     ></button
   >

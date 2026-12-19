@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Tabs } from "bits-ui";
-  import { setContext, untrack } from "svelte";
+  import { onMount, setContext, untrack } from "svelte";
 
   import Overlay from "../../../shared/components/feedback/Overlay.svelte";
+  import ScrollToTop from "../../../shared/components/feedback/ScrollToTop.svelte";
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import Toast from "../../../shared/components/feedback/Toast.svelte";
   import HeaderSettings from "../../../shared/components/layout/HeaderSettings.svelte";
@@ -26,7 +27,6 @@
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
   import UpdateControl from "../../modules/updates/UpdateControl.svelte";
-  import ScrollToTop from "../feedback/ScrollToTop.svelte";
 
   import { Globe, LayoutList, Menu, Settings } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
@@ -71,7 +71,10 @@
   import { cleanProfiles, profileError } from "../../modules/settings/profiles-data";
   import type { Subscription } from "../../types";
   import { isValidPriority } from "../../utils/priority";
+  import { initDocumentScrollShortcuts, scrollToDocumentBoundary } from "../../utils/scroll-motion";
   import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
+
+  onMount(initDocumentScrollShortcuts);
 
   let { active = true }: { active?: boolean } = $props();
   setContext<PageControlsMotion>(PAGE_CONTROLS_MOTION, {});
@@ -655,7 +658,7 @@
 
 <Toast />
 <Overlay />
-<ScrollToTop />
+<ScrollToTop label={t("Back to top")} onclick={() => scrollToDocumentBoundary("start")} />
 {#if [11, 0, 1].includes(new Date().getMonth())}
   <SnowField visible={isRenderComplete} />
 {/if}

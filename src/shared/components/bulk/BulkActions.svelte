@@ -1,35 +1,30 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { Component } from "svelte";
   import { backOut, cubicIn } from "svelte/easing";
   import { fly } from "svelte/transition";
 
   import { t } from "../../data/locale.svelte";
   import Button from "../ui/Button.svelte";
   import Select from "../ui/Select.svelte";
+  import type { BulkSelection } from "./selection.svelte";
 
   import { Check, Copy, Delete, SelectOpen, ToggleLeft, ToggleRight, X } from "../ui/icons";
 
   let {
-    count,
-    totalCount,
-    route,
-    currentEnabled,
-    onclear,
-    ondelete,
-    oncopy,
-    onenable,
-    onselectall,
+    selection,
+    RouteSelect,
   }: {
-    count: number;
-    totalCount: number;
-    route: Snippet<[busy: boolean]>;
-    currentEnabled?: boolean;
-    onclear: () => void;
-    ondelete: () => void | Promise<void>;
-    oncopy?: () => void | Promise<void>;
-    onenable: (enabled: boolean) => void;
-    onselectall: () => void;
+    selection: BulkSelection;
+    RouteSelect: Component<{
+      items: readonly { interface: string }[];
+      disabled: boolean;
+      ariaLabel: string;
+      placeholder: string;
+      triggerClass: string;
+      onChange: (route: { interface: string }) => void;
+    }>;
   } = $props();
+  const currentEnabled = $derived(selection.enabled);
   let busy = $state(false);
 
   function panelMotion(node: HTMLElement, { entering }: { entering: boolean }) {
@@ -64,7 +59,7 @@
         '[data-select-content], [data-dropdown-menu-content], [data-popover-content], [role="dialog"]',
       )
     )
-      onclear();
+      selection.ids.clear();
   }}
 />
 
@@ -80,16 +75,27 @@
     <div class="selection-count" role="status">
       <strong>
         <span class="count-placeholder" aria-hidden="true"
-          >{"0".repeat(String(totalCount).length)} {t("selected")}</span
+          >{"0".repeat(String(selection.store.data.length).length)} {t("selected")}</span
         >
-        <span>{count} {t("selected")}</span>
+        <span>{selection.items.length} {t("selected")}</span>
       </strong>
     </div>
-    <Button class="bulk-button" onclick={onselectall}><Check size={18} />{t("Select all")}</Button>
-    <Button class="bulk-button" onclick={onclear}><X size={18} />{t("Clear selection")}</Button>
+    <Button class="bulk-button" onclick={() => selection.selectAll()}
+      ><Check size={18} />{t("Select all")}</Button
+    >
+    <Button class="bulk-button" onclick={() => selection.ids.clear()}
+      ><X size={18} />{t("Clear selection")}</Button
+    >
   </fieldset>
   <fieldset class="item-actions" disabled={busy} aria-label={t("Actions for selected items")}>
-    {@render route(busy)}
+    <RouteSelect
+      items={selection.items}
+      disabled={busy}
+      triggerClass="bulk-button"
+      ariaLabel={t("Interface")}
+      placeholder={t("Interface")}
+      onChange={(route) => selection.apply(route)}
+    />
     <Select
       ariaLabel={t("State")}
       triggerClass="bulk-button"
@@ -99,7 +105,7 @@
         { value: "true", label: t("Enabled") },
         { value: "false", label: t("Disabled") },
       ]}
-      onValueChange={(value) => onenable(value === "true")}
+      onValueChange={(value) => selection.apply({ enable: value === "true" })}
     >
       {#snippet trigger()}
         {#if currentEnabled === false}<ToggleLeft size={18} />{:else}<ToggleRight size={18} />{/if}
@@ -107,15 +113,16 @@
         <SelectOpen size={16} />
       {/snippet}
     </Select>
-    {#if oncopy}
-      <Button class="bulk-button" aria-label={t("Copy to Clipboard")} onclick={() => run(oncopy!)}
-        ><Copy size={18} />{t("Copy")}</Button
-      >
-    {/if}
+    <Button
+      class="bulk-button"
+      aria-label={t("Copy to Clipboard")}
+      onclick={() => run(() => selection.copy())}><Copy size={18} />{t("Copy")}</Button
+    >
     <Button
       class="bulk-button delete"
       aria-label={t("Delete selected")}
-      onclick={() => run(ondelete)}><Delete size={18} />{t("Delete")}</Button
+      onclick={() => run(() => selection.deleteSelected())}
+      ><Delete size={18} />{t("Delete")}</Button
     >
   </fieldset>
 </div>
