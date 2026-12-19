@@ -1313,7 +1313,7 @@ for (const russian of [false, true]) {
       );
     const { state } = await backend(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await openMobileNavigation(page);
     await page.getByRole("tab", { name: russian ? "Настройки" : "Settings", exact: true }).click();
     const tab = page.getByRole("tab", { name: russian ? "Общие" : "General", exact: true });
     await tab.click();
@@ -1584,7 +1584,7 @@ for (const russian of [false, true]) {
     // intentionally reuse the accepted snapshot and must not induce a read.
     state.operation = { id: "external", state: "applying", target_revision: revision() };
     await page.goto("/");
-    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await openMobileNavigation(page);
     await page.getByRole("tab", { name: russian ? "Настройки" : "Settings", exact: true }).click();
     await page.getByRole("tab", { name: russian ? "Общие" : "General", exact: true }).click();
     await expect(page.locator("#general-additionalTTLSeconds")).toHaveValue("3600");
