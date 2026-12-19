@@ -13,6 +13,7 @@
     "format:check": "prettier --check \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",
     "format": "prettier --write \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",
     "dev:frontend": "vite --host",
+    "dev:backend": "bun run dev:backend:mt",
     "dev:backend:mtc": "bun ./dev/backend-mock.ts",
     "dev:backend:mt": "bun ./dev/magitrickle.ts",
     "test:e2e": "playwright test",
