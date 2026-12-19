@@ -18,31 +18,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
+      - uses: ./
       - run: bun run check
       - run: bun run test:unit
 
   build:
-    name: Build WebUI
+    name: Build ${{ matrix.target }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [mt-c, mt-c-keenetic, magitrickle]
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
-      - run: bun run build:all
+      - uses: ./
+        with:
+          target: ${{ matrix.target }}
       - uses: actions/upload-artifact@v6
         with:
-          name: webui-mt-c
-          path: dist/mt-c/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: webui-mt-c-keenetic
-          path: dist/mt-c-keenetic/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        with:
-          name: webui-magitrickle
-          path: dist/magitrickle/
+          name: webui-${{ matrix.target }}
+          path: dist/${{ matrix.target }}/
           if-no-files-found: error
 
   browser:
@@ -63,14 +58,11 @@ jobs:
       PW_PACKAGE_VERSION: ${{ matrix.target == 'magitrickle' && '0.9.3' || '0.9.1' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
+      - uses: ./
       - uses: actions/download-artifact@v5
         with:
           name: webui-${{ matrix.target }}
           path: ${{ env.PW_PREVIEW_DIR }}
-      - name: Set preview package version
-        run: |
-          sed -i -e "s|__PACKAGE_VERSION__|$PW_PACKAGE_VERSION|g" \
-            -e 's|__PACKAGE_IS_DEV__|false|g' "$PW_PREVIEW_DIR/index.html"
+      - run: PKG_VERSION_DISPLAY="$PW_PACKAGE_VERSION" sh tools/set-version.sh "$PW_PREVIEW_DIR"
       - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e --shard=${{ matrix.shard }} --workers=2

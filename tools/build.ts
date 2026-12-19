@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { targets, type Target } from "./target";
+import { buildTarget, targets, type Target } from "./target";
 
 const limits: Record<Target, [number, number]> = {
   "mt-c": [860_000, 269_000],
@@ -47,8 +47,9 @@ function checkBundle(target: Target) {
   }
 }
 
+const selected = Bun.argv[2] ? [buildTarget(Bun.argv[2]).target] : targets;
 await Promise.all(
-  targets.map(async (target) => {
+  selected.map(async (target) => {
     const proc = Bun.spawn(["bun", "run", "build"], {
       env: { ...process.env, WEBUI_TARGET: target },
       stdout: "inherit",
