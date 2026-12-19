@@ -30,6 +30,8 @@ bun run verify
 
 Сборки лежат в `dist/<target>/`. По тегам `vX.Y.Z` и `vX.Y.Z-rc.N` CI публикует [архивы](https://github.com/MagiTrickle/webui/releases).
 
+[Подключение к бэкенду](integrations/README.md)
+
 ## Тесты
 
 ```sh
