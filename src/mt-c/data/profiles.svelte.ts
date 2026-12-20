@@ -163,7 +163,8 @@ export async function saveProfiles(values: readonly Profile[] = profiles.draft):
   } catch (error) {
     if (error instanceof HttpError && error.status === 500) {
       const body = error.data as
-        { code?: string; applied?: boolean; profiles?: unknown[] } | undefined;
+        | { code?: string; applied?: boolean; profiles?: unknown[] }
+        | undefined;
       if (
         body?.code === "PERSISTENCE_FAILED" &&
         body.applied === true &&

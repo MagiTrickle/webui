@@ -33,7 +33,13 @@ type PendingApplication = {
   targetRevision?: string;
 };
 type Outcome =
-  "idle" | "applying" | "succeeded" | "failed" | "rollback_failed" | "unknown" | "awaiting_auth";
+  | "idle"
+  | "applying"
+  | "succeeded"
+  | "failed"
+  | "rollback_failed"
+  | "unknown"
+  | "awaiting_auth";
 
 const POLL_TIMEOUT_MS = 20000;
 const POLL_INTERVAL_MS = 750;

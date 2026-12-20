@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
 import { test } from "bun:test";
+import assert from "node:assert/strict";
 
 import { appliedGroups, appliedSubscriptions } from "../../../src/mt-c/utils/applied-save.ts";
 import { HttpError } from "../../../src/shared/utils/http-error.ts";

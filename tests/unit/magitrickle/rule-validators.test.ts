@@ -1,5 +1,5 @@
-import { strictEqual } from "node:assert";
 import { describe, it } from "bun:test";
+import { strictEqual } from "node:assert";
 
 import {
   isEmptyRule,

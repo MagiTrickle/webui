@@ -1,5 +1,5 @@
-import { strict as assert } from "node:assert";
 import { test } from "bun:test";
+import { strict as assert } from "node:assert";
 
 import { subscriptionRulePattern } from "../../../src/mt-c/utils/subscription-pattern";
 import { VALIDATOR_MAP } from "../../../src/shared/utils/rule-validators";
