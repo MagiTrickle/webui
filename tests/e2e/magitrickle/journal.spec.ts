@@ -128,6 +128,7 @@ const TAB_NAMES: Record<string, string> = {
 async function openTab(page: Page, tab: string) {
   if (tab === "groups") return;
   const menuButton = page.locator(".mobile-dropdown-btn");
+  await expect(menuButton).toBeAttached();
   if (await menuButton.isVisible()) await menuButton.click();
   await page.getByRole("tab", { name: TAB_NAMES[tab] ?? tab }).click();
 }
