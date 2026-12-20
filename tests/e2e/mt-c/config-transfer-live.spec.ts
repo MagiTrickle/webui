@@ -618,6 +618,7 @@ test("double clicking Import only stages once and double clicking Save only appl
     element.click();
   });
   await expect(activeSave(page)).toBeDisabled();
+  await expect(activeSave(page)).toHaveAttribute("aria-busy", "false");
   expect(writes).toBe(1);
   expect((await backend.snapshot()).config.profiles).toEqual([profile()]);
 });
