@@ -1,5 +1,5 @@
-import { deepStrictEqual, strictEqual } from "node:assert";
 import { describe, it } from "bun:test";
+import { deepStrictEqual, strictEqual } from "node:assert";
 
 import { clientHost } from "../../../src/magitrickle/modules/journal/format";
 import { SSEParser } from "../../../src/magitrickle/modules/journal/sse";

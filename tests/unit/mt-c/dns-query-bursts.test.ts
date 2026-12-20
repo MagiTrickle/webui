@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
 import { test } from "bun:test";
+import assert from "node:assert/strict";
 
 import { groupDnsBursts, type DnsQuery } from "../../../src/mt-c/modules/settings/dns/data.ts";
 

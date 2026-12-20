@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
 import { test } from "bun:test";
+import assert from "node:assert/strict";
 
 import type { GeneralSettings } from "../../../src/mt-c/modules/settings/general/config.ts";
 import { requiresDnsRestart } from "../../../src/mt-c/modules/settings/general/save-impact.ts";

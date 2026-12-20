@@ -1,5 +1,5 @@
-import { strict as assert } from "node:assert";
 import { test } from "bun:test";
+import { strict as assert } from "node:assert";
 
 import { cleanProfiles } from "../../../src/mt-c/modules/settings/profiles-data";
 import type { Profile } from "../../../src/mt-c/types";

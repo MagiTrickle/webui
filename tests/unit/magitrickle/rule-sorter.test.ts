@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import type { Rule } from "../../../src/magitrickle/types";
 import { sortRules } from "../../../src/magitrickle/utils/rule-sorter";

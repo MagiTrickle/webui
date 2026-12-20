@@ -28,7 +28,8 @@ export type RuleListJob =
   | { type: "parse"; version: number; text: string; ruleType: RuleListType }
   | { type: "apply"; version: number };
 export type RuleListRequest = { id: number } & (
-  RuleListJob | { type: "next"; version: number; sequence: number }
+  | RuleListJob
+  | { type: "next"; version: number; sequence: number }
 );
 export type RuleListPart = Pick<Rule, "id" | "type" | "rule" | "name" | "enable"> & {
   complete: boolean;
@@ -44,7 +45,8 @@ export type RuleListResponse = { id: number; version: number } & (
   | { type: "error"; message: string }
 );
 export type RuleListResult = { id: number; version: number } & (
-  { type: "preview"; preview: RuleListPreview } | { type: "rules"; rules: Rule[] }
+  | { type: "preview"; preview: RuleListPreview }
+  | { type: "rules"; rules: Rule[] }
 );
 
 // Bound both object count and string storage per message. UTF-16 code units

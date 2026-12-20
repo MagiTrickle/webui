@@ -1,5 +1,5 @@
-import { strict as assert } from "node:assert";
 import { test } from "bun:test";
+import { strict as assert } from "node:assert";
 
 import { ImportPlannerSession } from "../../../src/mt-c/modules/config-transfer/import-planner";
 import { type Snapshot } from "../../../src/mt-c/modules/config-transfer/model";

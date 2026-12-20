@@ -100,7 +100,8 @@ function objectData(event: StreamEvent): Record<string, unknown> {
  * Size limits apply to each event and retained row count, not total JSON bytes. */
 export function createSnapshotReceiver(): (event: StreamEvent) => StreamEvent | null {
   let pending:
-    { capacity: number; count: number; through: number; queries: DnsQuery[] } | undefined;
+    | { capacity: number; count: number; through: number; queries: DnsQuery[] }
+    | undefined;
   let clients: { count: number; rows: DnsClientLabel[]; seen: Set<string> } | undefined;
   let enabled: boolean | undefined;
   return (event) => {

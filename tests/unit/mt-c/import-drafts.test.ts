@@ -1,5 +1,5 @@
-import { strict as assert } from "node:assert";
 import { test } from "bun:test";
+import { strict as assert } from "node:assert";
 
 import type { Group, Profile, Subscription } from "../../../src/mt-c/types";
 import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";

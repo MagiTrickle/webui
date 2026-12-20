@@ -1,6 +1,6 @@
+import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { test } from "bun:test";
 
 import trackerSource from "../../../src/mt-c/utils/change-tracker.svelte.ts" with { type: "text" };
 import { scheduleTask } from "../../mocks/task";

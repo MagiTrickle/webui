@@ -1,5 +1,5 @@
-import assert from "node:assert";
 import { describe, it } from "bun:test";
+import assert from "node:assert";
 
 import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";
 import { scheduleTask } from "../../mocks/task";
