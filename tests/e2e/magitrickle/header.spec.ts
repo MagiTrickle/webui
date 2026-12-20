@@ -46,12 +46,6 @@ test.describe("Header Settings", () => {
     const dialog = page.locator("[data-dialog-content]");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("About", { exact: true })).toBeVisible();
-    if (process.env.PW_PREVIEW_DIR) {
-      await expect(page.locator(".version .version-text")).toHaveText(
-        process.env.PW_PACKAGE_VERSION!,
-      );
-      await expect(dialog.locator(".build")).toHaveText(`Build: ${process.env.PW_PACKAGE_VERSION}`);
-    }
 
     // Check for some content
     await expect(dialog.locator("text=Official website")).toBeVisible();

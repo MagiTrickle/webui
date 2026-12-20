@@ -18,10 +18,20 @@ for (const auth of [false, true]) {
       return route.fulfill({ json: responses[path] ?? {} });
     });
     await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
-    if (auth)
+    const build = auth ? "0.9.4 (abcdef1)" : (process.env.PW_PACKAGE_VERSION ?? "0.0.0");
+    if (auth) {
+      await page.route("/", async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(
+          /<meta name="package-version"[^>]*>/,
+          `<meta name="package-version" content="${build}" data-dev="true">`,
+        );
+        await route.fulfill({ response, body });
+      });
       await page.addInitScript(() =>
         localStorage.setItem("auth", JSON.stringify({ value: "token" })),
       );
+    }
     await page.goto("/");
     const nav = page.locator("main nav");
     const menu = nav.locator(".mobile-dropdown-btn");
@@ -29,6 +39,10 @@ for (const auth of [false, true]) {
     const resize = (width: number) => page.setViewportSize({ width, height: 900 });
     await expect(nav.locator(".version-text")).toBeVisible();
     await expect(nav.locator(".logout button")).toHaveCount(auth ? 1 : 0);
+    await expect(nav.locator(".version-text")).toHaveText(build.split(" (")[0]);
+    await nav.locator(".info button").click();
+    await expect(page.getByRole("dialog").locator(".build")).toHaveText(`Build: ${build}`);
+    await page.keyboard.press("Escape");
     await page.evaluate(() => document.fonts.ready);
 
     for (const lang of ["en", "ru"]) {

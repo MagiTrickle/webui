@@ -13,12 +13,12 @@
     updates,
   } from "../../data/updates.svelte";
 
-  import { isDev, version } from "../../../shared/build";
+  import { headerVersion, isDev } from "../../../shared/build";
   import { candidate, isActive, RELEASE_WEB } from "./releases";
 
   onMount(mountUpdates);
 
-  const displayVersion = version.replace(/\s*\([a-f0-9]{7,40}\)$|~git\d{14}\.[a-f0-9]{7,40}$/i, "");
+  const displayVersion = headerVersion();
   const isMobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

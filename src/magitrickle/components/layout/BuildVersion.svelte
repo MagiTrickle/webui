@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { isDev, version } from "../../../shared/build";
+  import { headerVersion, isDev } from "../../../shared/build";
 </script>
 
 <div class="version">
-  <span class="version-text">{version}</span>
+  <span class="version-text">{headerVersion()}</span>
   {#if isDev}
     <div class="under-construction">dev</div>
   {/if}
