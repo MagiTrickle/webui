@@ -179,7 +179,33 @@ test.describe("Subscriptions", () => {
     await saveButton.click();
 
     await expect(page.getByText("Saved")).toBeVisible();
+    expect(state.rulesRequests.at(-1)?.searchParams.get("url")).toBe(
+      "https://new.example/list.txt",
+    );
     expect(state.savedBody?.subscriptions[0].url).toBe("https://new.example/list.txt");
+    expect(state.savedBody?.subscriptions[0].rules.map((rule) => rule.rule)).toEqual([
+      "new.example.com",
+    ]);
+    expect(state.savedBody?.subscriptions[0].lastUpdate).toBeGreaterThan(1700000000);
+    await page.locator(".subscription-panel").first().locator("[data-collapsible-trigger]").click();
+    await expect(page.locator(".subscription-rule")).toContainText("new.example.com");
+  });
+
+  test("keeps subscription draft when fetching an edited URL fails on save", async ({ page }) => {
+    const state = await setupSubscriptions(page, [
+      makeSubscription("a1b2c3d4", "https://old.example/list.txt"),
+    ]);
+    await page.route("**/subscriptions/rules?*", async (route) => {
+      await route.fulfill({ status: 502, json: { error: "fetch failed" } });
+    });
+
+    await page.locator(".subscription-url-input").first().fill("https://broken.example/list.txt");
+    const saveButton = page.locator("#save-subscriptions");
+    await saveButton.click();
+
+    await expect(page.getByText(/Request failed/)).toBeVisible();
+    expect(state.savedBody).toBeNull();
+    await expect(saveButton).not.toHaveClass(/inactive/);
   });
 
   test("prevents saving duplicate subscription URLs", async ({ page }) => {
