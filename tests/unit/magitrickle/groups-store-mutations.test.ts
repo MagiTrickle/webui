@@ -498,4 +498,63 @@ describe("SubscriptionsStore config import/export", () => {
     store.deleteSubscription(0, true);
     assert.strictEqual(store.valid_rules, true);
   });
+
+  it("persistChanges re-fetches rules when subscription URL changed and aborts on fetch error", async () => {
+    const store = new SubscriptionsStore();
+    store.tracker.reset([
+      makeSubscription("a1b2c3d4", "https://old.example/list.txt"),
+      makeSubscription("b2c3d4e5", "https://keep.example/list.txt"),
+    ]);
+
+    const calls: { method: string; url: string }[] = [];
+    let savedSubscriptions: Subscription[] | null = null;
+    let failRules = false;
+
+    const mockFetch = async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ method, url });
+      if (url.includes("/subscriptions/rules?")) {
+        if (failRules)
+          return new Response(JSON.stringify({ error: "upstream down" }), { status: 502 });
+        return new Response(
+          JSON.stringify({
+            rules: [{ id: "99887766", enable: true, rule: "fresh.example.com", type: "domain" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (method === "PUT") {
+        savedSubscriptions = JSON.parse(String(init?.body)).subscriptions;
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    };
+
+    await withPatchedGlobal("fetch", mockFetch, async () => {
+      store.data[0].url = " https://new.example/list.txt ";
+      store.data[1].name = "Renamed only";
+
+      failRules = true;
+      assert.strictEqual(await store.persistChanges(), false);
+      assert.strictEqual(savedSubscriptions, null);
+      assert.strictEqual(store.tracker.isDirty, true);
+
+      failRules = false;
+      calls.length = 0;
+      assert.strictEqual(await store.persistChanges(), true);
+      assert.strictEqual(calls.filter((c) => c.url.includes("/subscriptions/rules?")).length, 1);
+      assert.ok(calls[0].url.includes("url=https%3A%2F%2Fnew.example%2Flist.txt"));
+      assert.ok(calls[0].url.includes("fetchInterface=wan0"));
+      assert.strictEqual(savedSubscriptions?.[0].url, "https://new.example/list.txt");
+      assert.strictEqual(savedSubscriptions?.[0].rules[0].rule, "fresh.example.com");
+      assert.ok((savedSubscriptions?.[0].lastUpdate ?? 0) > 100);
+      assert.strictEqual(savedSubscriptions?.[1].rules[0].rule, "example.com");
+      assert.strictEqual(store.data[0].rules[0].rule, "fresh.example.com");
+      assert.strictEqual(store.tracker.isDirty, false);
+    });
+  });
 });
