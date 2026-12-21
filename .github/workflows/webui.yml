@@ -17,7 +17,7 @@ jobs:
     name: Types and unit tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./
       - run: bun run check
       - run: bun run test:unit
@@ -30,7 +30,7 @@ jobs:
       matrix:
         target: [mt-c, mt-c-keenetic, magitrickle]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./
         with:
           target: ${{ matrix.target }}
@@ -57,9 +57,9 @@ jobs:
       PW_PREVIEW_DIR: .preview
       PW_PACKAGE_VERSION: ${{ matrix.target == 'magitrickle' && '0.9.3' || '0.9.1' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: webui-${{ matrix.target }}
           path: ${{ env.PW_PREVIEW_DIR }}
