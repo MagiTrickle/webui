@@ -153,13 +153,41 @@ export class SubscriptionsStore {
         subscription.id === subscriptionId && subscription.rules.some((rule) => rule.id === ruleId),
     );
 
+  async #fetchSubscriptionRules(
+    url: string,
+    fetchInterface?: string,
+    options?: { silent?: boolean },
+  ) {
+    const query = new URLSearchParams({ url });
+    if (fetchInterface) query.set("fetchInterface", fetchInterface);
+    const res = await fetcher.get<{ rules?: SubscriptionRule[] }>(
+      `/subscriptions/rules?${query}`,
+      options,
+    );
+    return (res?.rules ?? []).map((rule) => ({ ...rule, id: randomId() }));
+  }
+
   async persistChanges() {
-    const rawData = $state.snapshot(this.data).map((subscription) => ({
-      ...subscription,
-      url: normalizeSubscriptionUrl(subscription.url),
-      rules: subscription.rules.filter((rule) => !isEmptyRule(rule)),
-    }));
     try {
+      const rawData = await Promise.all(
+        $state.snapshot(this.data).map(async (subscription) => {
+          const url = normalizeSubscriptionUrl(subscription.url);
+          const originalUrl = this.tracker.getOriginalField(subscription.id, "url");
+          if (typeof originalUrl === "string" && normalizeSubscriptionUrl(originalUrl) !== url) {
+            return {
+              ...subscription,
+              url,
+              rules: await this.#fetchSubscriptionRules(url, subscription.fetchInterface),
+              lastUpdate: Math.floor(Date.now() / 1000),
+            };
+          }
+          return {
+            ...subscription,
+            url,
+            rules: subscription.rules.filter((rule) => !isEmptyRule(rule)),
+          };
+        }),
+      );
       await fetcher.put("/subscriptions", { subscriptions: rawData });
       this.tracker.reset(rawData);
       this.markDataRevision();
@@ -202,15 +230,9 @@ export class SubscriptionsStore {
           failed += 1;
         } else {
           try {
-            const query = new URLSearchParams({ url });
-            if (subscription.fetchInterface) {
-              query.set("fetchInterface", subscription.fetchInterface);
-            }
-            const res = await fetcher.get<{ rules?: SubscriptionRule[] }>(
-              `/subscriptions/rules?${query}`,
-              { silent: true },
-            );
-            rules = (res?.rules ?? []).map((rule) => ({ ...rule, id: randomId() }));
+            rules = await this.#fetchSubscriptionRules(url, subscription.fetchInterface, {
+              silent: true,
+            });
             lastUpdate = Math.floor(Date.now() / 1000);
           } catch (error) {
             if (error instanceof Error && error.message === "Unauthorized") throw error;
