@@ -286,6 +286,57 @@ app.delete(`${API_BASE}/subscriptions/:id`, async (c) => {
 
 app.get(`${API_BASE}/system/interfaces`, (c) => c.json(INTERFACES));
 
+const KEENETIC_POLICIES = [
+  { id: "Policy0", name: "VPN", available: true },
+  { id: "Policy1", name: "Gaming", available: true },
+  { id: "Policy2", name: "Unready", available: false },
+];
+let keeneticPolicy = {
+  enabled: false,
+  policy_id: "",
+  mode: "include" as "include" | "exclude",
+};
+
+function keeneticPolicyStatus() {
+  if (!keeneticPolicy.enabled) {
+    return { settings: { ...keeneticPolicy }, runtime: { state: "disabled" } };
+  }
+  const match = KEENETIC_POLICIES.find((p) => p.id === keeneticPolicy.policy_id);
+  if (!match) {
+    return {
+      settings: { ...keeneticPolicy },
+      runtime: { state: "unavailable", reason: "POLICY_NOT_FOUND" },
+    };
+  }
+  if (!match.available) {
+    return {
+      settings: { ...keeneticPolicy },
+      runtime: { state: "unavailable", reason: "POLICY_UNAVAILABLE" },
+    };
+  }
+  return { settings: { ...keeneticPolicy }, runtime: { state: "ready" } };
+}
+
+app.get(`${API_BASE}/keenetic/policies`, (c) => c.json({ policies: KEENETIC_POLICIES }));
+app.get(`${API_BASE}/keenetic/policy`, (c) => c.json(keeneticPolicyStatus()));
+app.put(`${API_BASE}/keenetic/policy`, async (c) => {
+  const body = await c.req.json();
+  if (
+    typeof body?.enabled !== "boolean" ||
+    typeof body?.policy_id !== "string" ||
+    !["include", "exclude"].includes(body?.mode) ||
+    (body.enabled && !body.policy_id)
+  ) {
+    return c.json({ error: "Invalid policy settings" }, 400);
+  }
+  keeneticPolicy = {
+    enabled: body.enabled,
+    policy_id: body.policy_id,
+    mode: body.mode,
+  };
+  return c.json(keeneticPolicyStatus());
+});
+
 app.get(`${API_BASE}/dns/journal`, (c) => {
   const [epoch, idStr] = (c.req.header("Last-Event-ID") ?? "").split(":");
   const resumed = epoch === JOURNAL_EPOCH && Number(idStr) < journalNextId;

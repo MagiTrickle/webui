@@ -2,7 +2,7 @@ name: WebUI
 description: Install WebUI tooling or prepare one product's dist directory
 inputs:
   target:
-    description: Build mt-c, mt-c-keenetic or magitrickle. Omit to install dependencies only.
+    description: Build mt-c, mt-c-keenetic, magitrickle or magitrickle-keenetic. Omit to install dependencies only.
     required: false
   reuse:
     description: Try the successful WebUI workflow for the checked-out commit first
