@@ -131,7 +131,14 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await modeSwitch.click();
     await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
 
-    await page.getByRole("button", { name: "Save Changes", exact: true }).click();
+    const policyTrigger = page.locator("#keenetic-policy-select");
+    await expect(policyTrigger).toBeVisible();
+    const triggerBox = await policyTrigger.boundingBox();
+    expect(triggerBox?.width ?? Infinity).toBeLessThan(240);
+
+    const saveButton = page.locator(".page-controls #save-policy");
+    await expect(saveButton).toHaveAccessibleName("Save Changes");
+    await saveButton.click();
     await expect.poll(() => state.writes).toBe(1);
     expect(state.settings).toEqual({ enabled: true, policy_id: "Policy0", mode: "exclude" });
 
@@ -149,5 +156,26 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await enableSwitch.click();
     await page.getByRole("button", { name: "Save Changes", exact: true }).click();
     await expect.poll(() => state.settings.enabled).toBe(false);
+  });
+
+  test("dims unavailable policy in select without redundant unavailable suffix", async ({
+    page,
+  }) => {
+    await mockBackend(page, { enabled: true, policy_id: "PolicyMissing", mode: "include" });
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+
+    const policyWrap = page.locator(".policy-field .select-wrap");
+    const policyTrigger = page.locator("#keenetic-policy-select");
+    await expect(policyWrap).toHaveClass(/missing/);
+    await expect(policyTrigger).toHaveText("PolicyMissing");
+    await expect(page.locator("#keenetic-policy-hint")).toHaveText(
+      "The filter will become active when the policy is available.",
+    );
+
+    await policyTrigger.click();
+    await page.getByRole("option", { name: /Unready \(Policy2\)/ }).click();
+    await expect(policyWrap).toHaveClass(/missing/);
+    await expect(policyTrigger).toHaveText("Unready (Policy2)");
   });
 });

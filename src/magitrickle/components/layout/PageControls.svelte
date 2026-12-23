@@ -8,12 +8,12 @@
   import { Add, Export, Import, Save } from "../../../shared/components/ui/icons";
 
   type Props = {
-    search: Snippet;
-    addLabel: string;
+    search?: Snippet;
+    addLabel?: string;
     canSave: boolean;
     controlsClass?: string;
     actionsClass?: string;
-    onAdd: () => void;
+    onAdd?: () => void;
     onSave: () => void;
     saveButtonId?: string;
     saveLabel: string;
@@ -42,7 +42,12 @@
   }: Props = $props();
 
   let importInputRef = $state<HTMLInputElement>();
-  let actionsCount = $derived(2 + (onImport ? 1 : 0) + (onExport ? 1 : 0));
+  let actionsCount = $derived(
+    1 +
+      (onAdd && addLabel ? 1 : 0) +
+      (onImport && importLabel ? 1 : 0) +
+      (onExport && exportLabel ? 1 : 0),
+  );
   let actionsReserve = $derived(`${actionsCount * 48 + Math.max(0, actionsCount - 1) * 8 + 4}px`);
 </script>
 
@@ -54,7 +59,14 @@
 >
   {#snippet actions()}
     <Tooltip value={saveLabel}>
-      <Button onclick={onSave} id={saveButtonId} class="accent" inactive={!canSave}>
+      <Button
+        type="button"
+        onclick={onSave}
+        id={saveButtonId}
+        aria-label={saveLabel}
+        class="accent"
+        inactive={!canSave}
+      >
         <Save size={22} />
       </Button>
     </Tooltip>
@@ -82,8 +94,10 @@
       </Tooltip>
     {/if}
 
-    <Tooltip value={addLabel}>
-      <Button onclick={onAdd}><Add size={22} /></Button>
-    </Tooltip>
+    {#if onAdd && addLabel}
+      <Tooltip value={addLabel}>
+        <Button onclick={onAdd}><Add size={22} /></Button>
+      </Tooltip>
+    {/if}
   {/snippet}
 </PageToolbar>
