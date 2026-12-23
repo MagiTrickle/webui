@@ -139,7 +139,9 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     state.diskFailure = true;
     await modeSwitch.click();
     await page.getByRole("button", { name: "Save Changes", exact: true }).click();
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Changes are applied but not saved to disk." }),
+    ).toBeVisible();
 
     // Disabling succeeds even when RCI is unavailable.
     state.diskFailure = false;
