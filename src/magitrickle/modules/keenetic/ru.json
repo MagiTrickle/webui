@@ -1,0 +1,18 @@
+{
+  "Settings": "Настройки",
+  "Policy": "Политика",
+  "Filter traffic processed by MagiTrickle by router policy.": "Ограничить работу MagiTrickle по политике маршрутизации роутера.",
+  "Use policy based filter": "Использовать фильтр по политике",
+  "Router policy": "Политика роутера",
+  "Select policy": "Выберите политику",
+  "Policy unavailable": "Политика недоступна",
+  "No policies found": "Политики не найдены",
+  "Include: process only traffic from the selected policy": "Include: обрабатывать только трафик выбранной политики",
+  "Exclude: skip traffic from the selected policy and process all other traffic": "Exclude: исключить трафик выбранной политики и обрабатывать остальной",
+  "Failed to load policy settings": "Не удалось загрузить настройки политики",
+  "Could not load policies from router RCI.": "Не удалось загрузить политики из RCI роутера.",
+  "The filter will become active when the policy is available.": "Фильтр начнёт работать, когда политика станет доступна.",
+  "Policy settings saved": "Настройки политики сохранены",
+  "Changes are applied but not saved to disk. Retry saving.": "Изменения применены, но не сохранены на диск. Повторите сохранение.",
+  "Retry": "Повторить"
+}

@@ -6,6 +6,7 @@ const limits: Record<Target, [number, number]> = {
   "mt-c": [860_000, 269_000],
   "mt-c-keenetic": [869_000, 272_000],
   magitrickle: [531_000, 177_000],
+  "magitrickle-keenetic": [545_000, 182_000],
 };
 
 function checkBundle(target: Target) {
@@ -17,7 +18,8 @@ function checkBundle(target: Target) {
   const [rawLimit, gzipLimit] = limits[target];
   if (output.length > rawLimit || gzip > gzipLimit) throw Error(`${target} exceeds size budget`);
 
-  const go = target === "magitrickle";
+  const go = target.startsWith("magitrickle");
+  const keenetic = target.endsWith("-keenetic");
   const forbidden = go
     ? [
         "mt-c",
@@ -29,11 +31,13 @@ function checkBundle(target: Target) {
         "/system/settings",
         "/hosts/groups",
         "/logs/stream",
-        "Keenetic",
         "rule name...",
       ]
     : ["MagiTrickle WebUI", "/dns/journal"];
-  if (target !== "mt-c-keenetic") forbidden.push("/keenetic/policy", "keenetic-policy-enabled");
+  if (!keenetic) {
+    if (go) forbidden.push("Keenetic");
+    forbidden.push("/keenetic/policy", "keenetic-policy-enabled");
+  }
   for (const marker of forbidden) {
     if (output.includes(marker)) throw Error(`${target} contains ${marker}`);
   }

@@ -11,7 +11,9 @@ const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const isGo = product === "magitrickle";
 const other = isGo ? "mt-c" : "magitrickle";
 const forbidden = [`src/${other}/`, `static/${other}/`];
-if (!keenetic) forbidden.push("src/mt-c/modules/settings/keenetic/");
+if (!keenetic) {
+  forbidden.push("src/mt-c/modules/settings/keenetic/", "src/magitrickle/modules/keenetic/");
+}
 
 // Excluded components must not renumber CSS selectors in another build.
 const scopes = new Map(
@@ -58,13 +60,19 @@ export default defineConfig(({ command, isPreview }) => ({
     "import.meta.env.VITE_APP_REPOSITORY": JSON.stringify(
       `https://github.com/MagiTrickle/${isGo ? "MagiTrickle" : "mt-c"}`,
     ),
+    "import.meta.env.VITE_KEENETIC": JSON.stringify(keenetic),
   },
   resolve: {
     alias: {
       "#platform/settings": root(
-        keenetic
+        keenetic && !isGo
           ? "src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"
           : "src/mt-c/modules/settings/PlatformSettings.empty.svelte",
+      ),
+      "#magitrickle/keenetic": root(
+        keenetic && isGo
+          ? "src/magitrickle/modules/keenetic/KeeneticPolicyView.svelte"
+          : "src/magitrickle/components/PlatformEmpty.svelte",
       ),
     },
   },
