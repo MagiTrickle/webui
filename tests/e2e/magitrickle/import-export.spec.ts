@@ -9,6 +9,7 @@ const sampleSubscription = {
   interface: "eth0",
   fetchInterface: "wlan0",
   enable: true,
+  priority: 250,
   url: "https://example.com/list.txt",
   lastUpdate: 1700000000,
   interval: 86400,
@@ -49,6 +50,7 @@ test.describe("Import/Export", () => {
     const exported = JSON.parse(fs.readFileSync(filePath!, "utf-8"));
     expect(exported.groups).toHaveLength(1);
     expect(exported.groups[0].rules).toEqual([]);
+    expect(exported.groups[0].priority).toBe(300);
     expect(exported.subscriptions).toEqual([
       {
         id: sampleSubscription.id,
@@ -56,6 +58,7 @@ test.describe("Import/Export", () => {
         interface: sampleSubscription.interface,
         fetchInterface: sampleSubscription.fetchInterface,
         enable: sampleSubscription.enable,
+        priority: sampleSubscription.priority,
         url: sampleSubscription.url,
         interval: sampleSubscription.interval,
       },
@@ -176,6 +179,7 @@ test.describe("Import/Export", () => {
             rules: [],
             color: "#123456",
             enable: true,
+            priority: 500,
             interface: "",
           },
         ],
@@ -202,8 +206,10 @@ test.describe("Import/Export", () => {
     await page.locator("#save-subscriptions").click();
 
     await expect(page.getByText("Saved")).toBeVisible();
-    expect(savedGroups).toBeTruthy();
-    expect(savedSubscriptions).toBeTruthy();
+    expect(savedGroups).toMatchObject({ groups: [{ name: "Combined Group", priority: 500 }] });
+    expect(savedSubscriptions).toMatchObject({
+      subscriptions: [{ name: "Combined Sub", priority: 100 }, { name: sampleSubscription.name }],
+    });
     await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
   });
 

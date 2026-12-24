@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
 
-  import { t } from "../../../shared/data/locale.svelte";
+  import { t } from "../../data/locale.svelte";
 
   import { isValidPriority, MAX_PRIORITY, MIN_PRIORITY } from "../../utils/priority";
 

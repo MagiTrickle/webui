@@ -2,11 +2,11 @@
   import { getContext, tick, untrack, type Snippet } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
+  import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
   import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
   import SearchHighlight from "../../../../shared/modules/groups/SearchHighlight.svelte";
-  import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupsStore } from "../groups.svelte";
 

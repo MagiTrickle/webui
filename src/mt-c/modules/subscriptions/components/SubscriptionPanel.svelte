@@ -2,12 +2,12 @@
   import { getContext, tick, type Snippet } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
+  import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
   import SubscriptionRuleRow from "../../../../shared/modules/subscriptions/SubscriptionRuleRow.svelte";
-  import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";

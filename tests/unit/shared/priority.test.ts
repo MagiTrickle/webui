@@ -8,7 +8,7 @@ import {
   isValidPriority,
   PrioritySchema,
   withPriorityDefault,
-} from "../../../src/mt-c/utils/priority";
+} from "../../../src/shared/utils/priority";
 
 test("priority accepts integer boundaries and rejects invalid values consistently", () => {
   for (const value of [1, 100, 300, 999]) {

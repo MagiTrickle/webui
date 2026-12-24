@@ -20,8 +20,8 @@
   import { droppable } from "../../../shared/lib/dnd";
   import { toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
+  import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
   import type { SubscriptionRule } from "../../types";
-  import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../utils/priority";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     hostSubscriptionValidationError,

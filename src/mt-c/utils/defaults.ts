@@ -2,8 +2,8 @@ import { interfaces } from "../../shared/data/interfaces.svelte";
 
 import { randomDarkishColor } from "../../shared/utils/colors";
 import { randomId } from "../../shared/utils/id";
+import { DEFAULT_GROUP_PRIORITY } from "../../shared/utils/priority";
 import type { Group, Rule } from "../types";
-import { DEFAULT_GROUP_PRIORITY } from "./priority";
 
 export { randomId };
 

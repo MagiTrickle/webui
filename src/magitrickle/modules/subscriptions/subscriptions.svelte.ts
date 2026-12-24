@@ -13,6 +13,7 @@ import {
 } from "../../../shared/modules/subscriptions/urls";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher, HttpError } from "../../../shared/utils/fetcher";
+import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
 import { isEmptyRule, isValidRule } from "../../../shared/utils/rule-validators";
 import { type Subscription, type SubscriptionRule } from "../../types";
 import { randomId } from "../../utils/defaults";
@@ -334,6 +335,7 @@ export class SubscriptionsStore {
       url: payload.url,
       rules: payload.rules,
       enable: true,
+      priority: DEFAULT_SUBSCRIPTION_PRIORITY,
       interface: payload.interface || "",
       fetchInterface: payload.fetchInterface,
       lastUpdate: Math.floor(Date.now() / 1000),

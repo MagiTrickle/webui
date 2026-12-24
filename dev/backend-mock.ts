@@ -16,7 +16,7 @@ import {
   DEFAULT_SUBSCRIPTION_PRIORITY,
   isValidPriority,
   withPriorityDefault,
-} from "../src/mt-c/utils/priority.ts";
+} from "../src/shared/utils/priority.ts";
 import { registerMockDnsRoutes } from "./dns-mock.ts";
 import { registerMockHostsRoutes } from "./hosts-mock.ts";
 import { registerMockPolicyRoutes } from "./keenetic-policy-mock.ts";

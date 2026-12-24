@@ -57,12 +57,19 @@
 
   let selectedGroup = $derived(groups.find((group) => group.id === groupId));
   let winner = $derived(entry?.matches.at(-1));
-  // Groups apply in order and the last match wins: a rule added above the current winner stays overridden.
+  // The highest priority wins; at equal ones a group beats a subscription and a lower group beats an upper one.
   let overriddenBy = $derived.by(() => {
-    if (!winner || winner.kind !== "group" || !selectedGroup || winner.id === groupId) return null;
-    const selectedIndex = groups.findIndex((group) => group.id === groupId);
+    if (!winner || !selectedGroup || winner.id === groupId) return null;
+    if (winner.kind === "subscription") {
+      const subscription = navigation.subscriptions?.data.find((item) => item.id === winner.id);
+      return subscription && subscription.priority > selectedGroup.priority ? subscription : null;
+    }
     const winnerIndex = groups.findIndex((group) => group.id === winner.id);
-    return winnerIndex > selectedIndex ? groups[winnerIndex] : null;
+    if (winnerIndex === -1) return null;
+    const lead = groups[winnerIndex].priority - selectedGroup.priority;
+    return lead > 0 || (lead === 0 && winnerIndex > groups.indexOf(selectedGroup))
+      ? groups[winnerIndex]
+      : null;
   });
 
   $effect(() => {
@@ -120,7 +127,11 @@
         {/if}
         {#if overriddenBy}
           <p class="note warning">
-            {t("The query also matches group")} «{overriddenBy.name || overriddenBy.id}», {t(
+            {t(
+              winner?.kind === "subscription"
+                ? "The query also matches subscription"
+                : "The query also matches group",
+            )} «{overriddenBy.name || overriddenBy.id}», {t(
               "which is applied later and will still win.",
             )}
           </p>

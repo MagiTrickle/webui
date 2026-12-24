@@ -33,6 +33,7 @@
   import { overlay, toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
   import { HttpError } from "../../../shared/utils/http-error";
+  import { isValidPriority } from "../../../shared/utils/priority";
   import {
     assertImportApplied,
     configForApply,
@@ -71,7 +72,6 @@
   import { hostsValidationError } from "../../modules/hosts/hosts-data";
   import { cleanProfiles, profileError } from "../../modules/settings/profiles-data";
   import type { Subscription } from "../../types";
-  import { isValidPriority } from "../../utils/priority";
   import { initDocumentScrollShortcuts, scrollToDocumentBoundary } from "../../utils/scroll-motion";
   import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
 

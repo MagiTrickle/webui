@@ -13,14 +13,14 @@ import {
 } from "valibot";
 
 import { HttpError } from "../../../shared/utils/http-error";
-import { isValidWildcard } from "../../../shared/utils/rule-validators";
-import type { Group, Rule, Subscription, SubscriptionRule } from "../../types";
-import { isFetchInterface } from "../../utils/fetch-interface";
 import {
   DEFAULT_GROUP_PRIORITY,
   DEFAULT_SUBSCRIPTION_PRIORITY,
   isValidPriority,
-} from "../../utils/priority";
+} from "../../../shared/utils/priority";
+import { isValidWildcard } from "../../../shared/utils/rule-validators";
+import type { Group, Rule, Subscription, SubscriptionRule } from "../../types";
+import { isFetchInterface } from "../../utils/fetch-interface";
 
 export const HOST_RULE_TYPES = ["domain", "namespace", "wildcard", "regex"] as const;
 export type HostRuleType = (typeof HOST_RULE_TYPES)[number];

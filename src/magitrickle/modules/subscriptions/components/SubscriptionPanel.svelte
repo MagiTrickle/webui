@@ -2,6 +2,7 @@
   import { getContext } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
+  import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
@@ -54,6 +55,13 @@
     {/snippet}
     {#snippet destination()}
       <InterfaceSelect bind:interface={subscription.interface} class="subscription-interface" />
+    {/snippet}
+    {#snippet extra()}
+      <EdgeNumberInput
+        title={t("Subscription priority")}
+        label={`${t("Subscription priority")}: ${subscription.name}`}
+        bind:value={subscription.priority}
+      />
     {/snippet}
 
     <RuleList

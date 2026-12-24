@@ -18,6 +18,7 @@ type Group = {
   color: string;
   interface: string;
   enable: boolean;
+  priority: number;
   rules: Rule[];
 };
 
@@ -101,6 +102,7 @@ const makeGroup = (id: string, rules: Rule[] = []): Group => ({
   color: "#ffffff",
   interface: "all",
   enable: true,
+  priority: 300,
   rules,
 });
 
@@ -402,6 +404,16 @@ describe("GroupsStore mutations and validation", () => {
 
     store.data[0].rules[1].rule = "";
     assert.strictEqual(store.hasChanges, true);
+  });
+
+  it("a changed priority is an unsaved change", () => {
+    const store = createStore();
+    store.tracker.reset([makeGroup("g1")]);
+    assert.strictEqual(store.hasChanges, false);
+    store.data[0].priority = 301;
+    assert.strictEqual(store.hasChanges, true);
+    store.data[0].priority = 300;
+    assert.strictEqual(store.hasChanges, false);
   });
 });
 

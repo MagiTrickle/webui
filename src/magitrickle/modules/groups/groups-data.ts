@@ -82,7 +82,8 @@ export function hasEffectiveGroupChanges(current: Group[], saved: Group[]): bool
       a.name !== b.name ||
       a.color !== b.color ||
       a.interface !== b.interface ||
-      a.enable !== b.enable
+      a.enable !== b.enable ||
+      a.priority !== b.priority
     ) {
       return true;
     }

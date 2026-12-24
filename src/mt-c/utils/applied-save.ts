@@ -1,12 +1,12 @@
 import { HttpError } from "../../shared/utils/http-error";
-import type { Group, Rule, Subscription, SubscriptionRule } from "../types";
-import { isFetchInterface } from "./fetch-interface";
 import {
   DEFAULT_GROUP_PRIORITY,
   DEFAULT_SUBSCRIPTION_PRIORITY,
   isValidPriority,
   withPriorityDefault,
-} from "./priority";
+} from "../../shared/utils/priority";
+import type { Group, Rule, Subscription, SubscriptionRule } from "../types";
+import { isFetchInterface } from "./fetch-interface";
 
 type RecordValue = Record<string, unknown>;
 const isObject = (value: unknown): value is RecordValue =>
