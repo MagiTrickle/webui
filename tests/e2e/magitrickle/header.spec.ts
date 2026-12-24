@@ -58,6 +58,58 @@ test.describe("Header Settings", () => {
     }
   });
 
+  for (const width of [1280, 390]) {
+    test(
+      `Journal actions slide out and back together across Settings at ${width}px`,
+      { tag: "@entware_kn" },
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.route("**/keenetic/policies", (route) =>
+          route.fulfill({ json: { policies: [] } }),
+        );
+        await page.route("**/keenetic/policy", (route) =>
+          route.fulfill({ json: { settings: { enabled: false, mode: "include", policy_id: "" } } }),
+        );
+        const menu = page.locator(".mobile-dropdown-btn");
+        const actions = page.locator(".page-controls-actions:visible");
+        const open = async (name: string) => {
+          if (await menu.isVisible()) await menu.click();
+          await page.getByRole("tab", { name, exact: true }).click();
+        };
+        await expect(menu).toBeAttached();
+        await open("Journal");
+        const record = actions.getByRole("button", { name: "Start recording" });
+        await expect(record).toBeVisible();
+        const position = await record.boundingBox();
+        await page.evaluate(() => {
+          document.addEventListener("transitionrun", (event) => {
+            const target = event.target;
+            if (
+              target instanceof HTMLElement &&
+              event.propertyName === "width" &&
+              target.parentElement?.classList.contains("page-controls-actions")
+            ) {
+              target.dataset.sliding = "true";
+            }
+          });
+        });
+        await open("Settings");
+        const sliding = actions.locator('[data-sliding="true"]');
+        await expect(sliding).toHaveCount(3);
+        await expect(actions.getByRole("button")).toHaveCount(1);
+        const save = actions.getByRole("button", { name: "Save Changes" });
+        await expect.poll(() => save.boundingBox()).toEqual(position);
+
+        await open("Journal");
+        await expect(sliding).toHaveCount(3);
+        await expect.poll(() => record.boundingBox()).toEqual(position);
+        await expect(actions.getByRole("button", { name: "Import Config" })).toBeVisible();
+        await expect(actions.getByRole("button", { name: "Export Config" })).toBeVisible();
+      },
+    );
+  }
+
   test("should display version", async ({ page }) => {
     const version = page.locator(".version .version-text");
     await expect(version).toBeVisible();

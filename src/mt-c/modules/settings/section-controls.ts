@@ -1,6 +1,6 @@
 import { getContext, type Snippet } from "svelte";
 
-import type { ContextAction } from "../../components/layout/PageControls.svelte";
+import type { ContextAction } from "../../../shared/components/layout/ToolbarContextAction.svelte";
 
 export type SectionControls = {
   canSave: boolean;

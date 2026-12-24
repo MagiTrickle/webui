@@ -150,8 +150,8 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
 
     const policyTrigger = page.locator("#keenetic-policy-select");
     await expect(policyTrigger).toBeVisible();
-    const triggerBox = await policyTrigger.boundingBox();
-    expect(triggerBox?.width ?? Infinity).toBeLessThan(240);
+    await expect(policyTrigger).toHaveText("VPN");
+    await expect(modeSwitch).toHaveAccessibleName("Processing mode");
 
     const saveButton = page.locator(".page-controls #save-policy");
     await expect(saveButton).toHaveAccessibleName("Save Changes");
@@ -175,6 +175,40 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await expect.poll(() => state.settings.enabled).toBe(false);
   });
 
+  for (const width of [1280, 390]) {
+    test(`router policy is beside the switches on desktop and below on mobile (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const state = await mockBackend(page);
+      await page.goto("/");
+      const menu = page.locator(".mobile-dropdown-btn");
+      await expect(menu).toBeAttached();
+      if (await menu.isVisible()) await menu.click();
+      await page.getByRole("tab", { name: "Settings", exact: true }).click();
+      await page.getByRole("switch", { name: "Use policy based filter" }).click();
+      const mode = page.getByRole("switch", { name: "Processing mode" });
+      const picker = page.getByLabel("Router policy", { exact: true });
+      await expect(picker).toBeVisible();
+      const field = await picker.boundingBox();
+      const toggle = await mode.boundingBox();
+      if (!field || !toggle) throw new Error("Policy controls are hidden");
+      if (width === 390) {
+        expect(field.y).toBeGreaterThan(toggle.y + toggle.height);
+      } else {
+        expect(field.x).toBeGreaterThan(width / 2);
+        expect(field.y).toBeLessThan(toggle.y + toggle.height);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await picker.click();
+      await page.getByRole("option", { name: /Gaming.*Policy1/ }).click();
+      await page.getByRole("button", { name: "Save Changes", exact: true }).click();
+      await expect.poll(() => state.settings.policy_id).toBe("Policy1");
+    });
+  }
+
   test("dims unavailable policy in select without redundant unavailable suffix", async ({
     page,
   }) => {
@@ -182,17 +216,17 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await page.goto("/");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
 
-    const policyWrap = page.locator(".policy-field .select-wrap");
+    const policyWrap = page.locator(".policy-settings .select-wrap");
     const policyTrigger = page.locator("#keenetic-policy-select");
     await expect(policyWrap).toHaveClass(/missing/);
     await expect(policyTrigger).toHaveText("PolicyMissing");
-    await expect(page.locator("#keenetic-policy-hint")).toHaveText(
+    await expect(page.locator("#keenetic-policy-select-hint")).toHaveText(
       "The filter will become active when the policy is available.",
     );
 
     await policyTrigger.click();
-    await page.getByRole("option", { name: /Unready \(Policy2\)/ }).click();
+    await page.getByRole("option", { name: /Unready.*Policy2/ }).click();
     await expect(policyWrap).toHaveClass(/missing/);
-    await expect(policyTrigger).toHaveText("Unready (Policy2)");
+    await expect(policyTrigger).toHaveText("Unready");
   });
 });

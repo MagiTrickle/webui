@@ -3,15 +3,18 @@
 
   import { pageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
   import ToolbarAction from "../../../shared/components/layout/ToolbarAction.svelte";
+  import ToolbarContextAction, {
+    type ContextAction,
+  } from "../../../shared/components/layout/ToolbarContextAction.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import PageToolbar from "./PageToolbar.svelte";
 
-  import { Add, Export, Import, Save } from "../../../shared/components/ui/icons";
+  import { Export, Import, Save } from "../../../shared/components/ui/icons";
 
   type Props = {
     search?: Snippet;
-    contextAction?: Snippet;
+    contextAction?: ContextAction;
     sticky?: boolean;
     addLabel?: string;
     active?: boolean;
@@ -50,16 +53,20 @@
   }: Props = $props();
 
   let importInputRef = $state<HTMLInputElement>();
+  const hasAdd = $derived(Boolean(contextAction || (onAdd && addLabel)));
+  const hideImport = $derived(!onImport || !importLabel);
+  const hideExport = $derived(!onExport || !exportLabel);
   const motion = pageControlsMotion(
     () => active,
-    () => ({ hideSave: !onSave }),
+    () => ({
+      hideSave: !onSave,
+      hideImport,
+      hideExport,
+      hasAdd,
+      iconMode: contextAction?.icon ?? "add",
+    }),
   );
-  let actionsCount = $derived(
-    1 +
-      (contextAction || (onAdd && addLabel) ? 1 : 0) +
-      (onImport && importLabel ? 1 : 0) +
-      (onExport && exportLabel ? 1 : 0),
-  );
+  const actionsCount = $derived(1 + Number(hasAdd) + Number(!hideImport) + Number(!hideExport));
   let actionsReserve = $derived(`${actionsCount * 48 + Math.max(0, actionsCount - 1) * 8 + 4}px`);
 </script>
 
@@ -90,35 +97,40 @@
       </Tooltip>
     </ToolbarAction>
 
-    {#if onImport && importLabel}
-      <Tooltip value={importLabel}>
-        <input
-          bind:this={importInputRef}
-          type="file"
-          hidden
-          accept={importAccept}
-          onchange={onImport}
-        />
+    <ToolbarAction
+      collapse
+      hidden={hideImport}
+      concealed={!!motion.current.hideImport}
+      resetting={motion.resetting}
+    >
+      <Tooltip value={importLabel ?? ""}>
+        {#if onImport}
+          <input
+            bind:this={importInputRef}
+            type="file"
+            hidden
+            accept={importAccept}
+            onchange={onImport}
+          />
+        {/if}
         <Button aria-label={importLabel} onclick={() => importInputRef?.click()}>
           <Import size={22} />
         </Button>
       </Tooltip>
-    {/if}
-
-    {#if onExport && exportLabel}
-      <Tooltip value={exportLabel}>
+    </ToolbarAction>
+    <ToolbarAction
+      collapse
+      hidden={hideExport}
+      concealed={!!motion.current.hideExport}
+      resetting={motion.resetting}
+    >
+      <Tooltip value={exportLabel ?? ""}>
         <Button aria-label={exportLabel} onclick={onExport}>
           <Export size={22} />
         </Button>
       </Tooltip>
-    {/if}
+    </ToolbarAction>
 
-    {#if contextAction}
-      {@render contextAction()}
-    {:else if onAdd && addLabel}
-      <Tooltip value={addLabel}>
-        <Button onclick={onAdd}><Add size={22} /></Button>
-      </Tooltip>
-    {/if}
+    <ToolbarContextAction {motion} {contextAction} {addLabel} {onAdd} />
   {/snippet}
 </PageToolbar>

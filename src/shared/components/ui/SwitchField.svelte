@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import Switch from "../../../shared/components/ui/Switch.svelte";
+  import Switch from "./Switch.svelte";
 
   type Props = {
     id: string;

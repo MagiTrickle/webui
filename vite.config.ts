@@ -12,7 +12,11 @@ const isGo = product === "magitrickle";
 const other = isGo ? "mt-c" : "magitrickle";
 const forbidden = [`src/${other}/`, `static/${other}/`];
 if (!keenetic) {
-  forbidden.push("src/mt-c/modules/settings/keenetic/", "src/magitrickle/modules/keenetic/");
+  forbidden.push(
+    "src/mt-c/modules/settings/keenetic/",
+    "src/magitrickle/modules/keenetic/",
+    "src/shared/modules/keenetic/",
+  );
 }
 
 // Excluded components must not renumber CSS selectors in another build.
