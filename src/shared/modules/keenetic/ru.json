@@ -1,5 +1,4 @@
 {
-  "Keenetic policy": "Политика Keenetic",
   "Use policy based filter": "Использовать фильтр по политике",
   "Router policy": "Политика роутера",
   "Policy unavailable": "Политика недоступна",
@@ -10,5 +9,5 @@
   "Exclude: MT processes all devices except those in the selected policy": "Exclude: MT обрабатывает все устройства, кроме устройств выбранной политики",
   "Could not load policies. Reload the page to retry.": "Не удалось загрузить политики. Перезагрузите страницу для повтора.",
   "The filter will become active when the policy is available.": "Фильтр начнёт работать, когда политика станет доступна.",
-  "Choose which devices mt-c processes using a Keenetic router policy.": "Выберите устройства, которые обрабатывает mt-c, с помощью политики роутера Keenetic."
+  "Choose which devices {app} processes using a Keenetic router policy.": "Выберите устройства, которые обрабатывает {app}, с помощью политики роутера Keenetic."
 }
