@@ -8,6 +8,7 @@
   import Select from "../../../../shared/components/ui/Select.svelte";
   import { fetchInterfaces, interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import DnsInterceptionFields from "../../../../shared/modules/dns/DnsInterceptionFields.svelte";
   import FormField from "../../../components/ui/FormField.svelte";
   import FormSection from "../../../components/ui/FormSection.svelte";
   import SwitchField from "../../../components/ui/SwitchField.svelte";
@@ -81,6 +82,7 @@
         "timeoutMs",
         "maxConcurrent",
         "maxIdleConns",
+        "interceptExclude",
       ] as const
     ).some((key) => fieldError(key)),
   );
@@ -436,7 +438,7 @@
         {#if config.draft.dnsMode === "nfqueue"}
           <p class="notice">
             {t(
-              "Observes UDP/53 replies without changing packets. Your existing DNS server stays in use. PTR blocking, AAAA filtering and TCP DNS observation are unavailable in this mode.",
+              "Observes UDP and TCP DNS replies without changing packets, including replies redirected from port 53. Your existing DNS server stays in use. PTR blocking and AAAA filtering are unavailable in this mode.",
             )}
           </p>
           <p class="notice">
@@ -455,6 +457,26 @@
             {@render toggle("blockPtr", "Block reverse lookups (PTR)")}
             {@render toggle("filterAaaa", "Filter IPv6 answers (AAAA)")}
           </div>
+          {#if config.draft.interceptAll !== undefined && config.draft.interceptExclude !== undefined}
+            <DnsInterceptionFields
+              id="general-intercept-all"
+              bind:enabled={
+                () => config.draft.interceptAll ?? false,
+                (value) => (config.draft.interceptAll = value)
+              }
+              bind:exclusions={
+                () => config.draft.interceptExclude ?? "",
+                (value) => (config.draft.interceptExclude = value)
+              }
+              disabled={formDisabled}
+              inactiveHint={!config.draft.interceptDns
+                ? "External DNS interception is inactive while interception on port 53 is disabled."
+                : config.draft.dnsMode === "nfqueue"
+                  ? "These settings are kept for DNS proxy mode and do not change NFQUEUE observation."
+                  : undefined}
+              error={fieldError("interceptExclude")}
+            />
+          {/if}
           <Collapsible.Root class="advanced" bind:open={advancedOpen}>
             <Collapsible.Trigger class="advanced-trigger" disabled={formDisabled}>
               {#if advancedOpen}<GroupCollapse size={18} />{:else}<GroupExpand size={18} />{/if}

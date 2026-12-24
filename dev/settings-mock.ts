@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 
 import type { ServerConfig } from "../src/mt-c/modules/config-transfer/adapter.ts";
 import { fingerprint } from "../src/mt-c/modules/config-transfer/model";
+import { isDnsSource } from "../src/shared/modules/dns/interception";
 
 const BASE = "/api/v1/system/settings";
 const UINT32_MAX = 4294967295;
@@ -15,6 +16,8 @@ export type MockGeneralSettings = {
     host: Host;
     upstream: Host;
     disableRemap53: boolean;
+    interceptAll?: boolean;
+    interceptExclude?: string[];
     disableFakePTR: boolean;
     disableDropAAAA: boolean;
     maxIdleConns: number;
@@ -52,9 +55,14 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function fields(value: unknown, names: readonly string[], path = ""): Record<string, unknown> {
+function fields(
+  value: unknown,
+  names: readonly string[],
+  path = "",
+  optional: readonly string[] = [],
+): Record<string, unknown> {
   const object = record(value);
-  const extra = Object.keys(object).find((key) => !names.includes(key));
+  const extra = Object.keys(object).find((key) => !names.includes(key) && !optional.includes(key));
   const missing = names.find((key) => !Object.hasOwn(object, key));
   if (extra || missing) throw new SettingsError([path, extra ?? missing].filter(Boolean).join("."));
   return object;
@@ -111,6 +119,7 @@ function readSettings(value: unknown): MockGeneralSettings {
       "timeoutMs",
     ],
     "dnsProxy",
+    ["interceptAll", "interceptExclude"],
   );
   const netfilter = fields(
     settings.netfilter,
@@ -139,6 +148,13 @@ function readSettings(value: unknown): MockGeneralSettings {
     )
   )
     throw new SettingsError("logLevel");
+  if (
+    dns.interceptExclude !== undefined &&
+    (!Array.isArray(dns.interceptExclude) ||
+      dns.interceptExclude.length > 128 ||
+      dns.interceptExclude.some((value) => typeof value !== "string" || !isDnsSource(value)))
+  )
+    throw new SettingsError("dnsProxy.interceptExclude");
   return {
     httpWeb: {
       enabled: boolean(http.enabled, "httpWeb.enabled"),
@@ -151,6 +167,12 @@ function readSettings(value: unknown): MockGeneralSettings {
       host: host(dns.host, "dnsProxy.host"),
       upstream: host(dns.upstream, "dnsProxy.upstream", true),
       disableRemap53: boolean(dns.disableRemap53, "dnsProxy.disableRemap53"),
+      ...(dns.interceptAll !== undefined
+        ? { interceptAll: boolean(dns.interceptAll, "dnsProxy.interceptAll") }
+        : {}),
+      ...(dns.interceptExclude !== undefined
+        ? { interceptExclude: [...(dns.interceptExclude as string[])] }
+        : {}),
       disableFakePTR: boolean(dns.disableFakePTR, "dnsProxy.disableFakePTR"),
       disableDropAAAA: boolean(dns.disableDropAAAA, "dnsProxy.disableDropAAAA"),
       maxIdleConns: integer(dns.maxIdleConns, "dnsProxy.maxIdleConns", 0),
@@ -210,6 +232,8 @@ function project(config: ServerConfig): MockGeneralSettings {
       host: dns.host,
       upstream: dns.upstream,
       disableRemap53: dns.disableRemap53,
+      ...(dns.interceptAll !== undefined ? { interceptAll: dns.interceptAll } : {}),
+      ...(dns.interceptExclude !== undefined ? { interceptExclude: dns.interceptExclude } : {}),
       disableFakePTR: dns.disableFakePTR,
       disableDropAAAA: dns.disableDropAAAA,
       maxIdleConns: dns.maxIdleConns,
@@ -274,6 +298,8 @@ export function mockRequiresDnsRestart(
       host: settings.dnsProxy.host,
       upstream: settings.dnsProxy.upstream,
       disableRemap53: settings.dnsProxy.disableRemap53,
+      interceptAll: settings.dnsProxy.interceptAll ?? false,
+      interceptExclude: settings.dnsProxy.interceptExclude ?? [],
       maxIdleConns: settings.dnsProxy.maxIdleConns,
       maxConcurrent: settings.dnsProxy.maxConcurrent,
       timeoutMs: settings.dnsProxy.timeoutMs,

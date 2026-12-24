@@ -3,7 +3,9 @@ import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { streamSSE } from "hono/streaming";
+import { safeParse } from "valibot";
 
+import { interceptionSettingsSchema } from "../src/magitrickle/modules/dns/config";
 import type { Group, Interfaces } from "../src/magitrickle/types.ts";
 
 const API_BASE = "/api/v1";
@@ -306,6 +308,38 @@ app.post(`${API_BASE}/system/update/install`, async (c) => {
     },
     202,
   );
+});
+
+let dnsProxySettings = { interceptAll: false, interceptExclude: [] as string[] };
+let dnsProxyRevision = 1;
+function dnsProxySnapshot() {
+  return {
+    settings: dnsProxySettings,
+    revision: String(dnsProxyRevision),
+    context: {
+      mode: "auto",
+      disableRemap53: false,
+      link: ["br0"],
+      host: { address: "::", port: 3553 },
+      upstream: { address: "127.0.0.1", port: 53 },
+    },
+    runtime: { mode: dnsProxySettings.interceptAll ? "proxy" : "nfqueue" },
+  };
+}
+app.get(`${API_BASE}/system/dns/proxy`, (c) => c.json(dnsProxySnapshot()));
+app.put(`${API_BASE}/system/dns/proxy`, async (c) => {
+  const body = await c.req.json();
+  if (body.revision !== String(dnsProxyRevision))
+    return c.json(
+      { ...dnsProxySnapshot(), code: "REVISION_CONFLICT", error: "DNS settings changed" },
+      409,
+    );
+  const parsed = safeParse(interceptionSettingsSchema, body.settings);
+  if (!parsed.success)
+    return c.json({ code: "INVALID_SETTINGS", error: "Invalid DNS interception settings" }, 400);
+  dnsProxySettings = parsed.output;
+  dnsProxyRevision++;
+  return c.json(dnsProxySnapshot());
 });
 
 const KEENETIC_POLICIES = [

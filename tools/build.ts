@@ -5,8 +5,8 @@ import { buildTarget, targets, type Target } from "./target";
 const limits: Record<Target, [number, number]> = {
   "mt-c": [860_000, 269_000],
   "mt-c-keenetic": [869_000, 272_000],
-  magitrickle: [531_000, 177_000],
-  "magitrickle-keenetic": [545_000, 182_000],
+  magitrickle: [562_000, 183_000],
+  "magitrickle-keenetic": [572_000, 186_000],
 };
 
 function checkBundle(target: Target) {
@@ -26,8 +26,6 @@ function checkBundle(target: Target) {
         "/profiles",
         "profile/",
         "ruleChanges",
-        "/system/dns/",
-        "/system/update",
         "/system/settings",
         "/hosts/groups",
         "/logs/stream",
@@ -37,6 +35,11 @@ function checkBundle(target: Target) {
   if (!keenetic) {
     if (go) forbidden.push("Keenetic");
     forbidden.push("/keenetic/policy", "keenetic-policy-enabled");
+  }
+  if (go) {
+    for (const [path] of output.toString().matchAll(/\/system\/dns\/[A-Za-z0-9_/-]*/g)) {
+      if (path !== "/system/dns/proxy") throw Error(`${target} contains ${path}`);
+    }
   }
   for (const marker of forbidden) {
     if (output.includes(marker)) throw Error(`${target} contains ${marker}`);

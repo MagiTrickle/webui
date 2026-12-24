@@ -375,6 +375,8 @@ let appSettings: ServerConfig["app"] = {
     host: { address: "0.0.0.0", port: 53 },
     upstream: { address: "8.8.8.8", port: 53 },
     disableRemap53: false,
+    interceptAll: false,
+    interceptExclude: [],
     disableFakePTR: false,
     disableDropAAAA: false,
     maxIdleConns: 128,

@@ -223,7 +223,6 @@
   "Queue number": "Номер очереди",
   "Select a DNS processing mode.": "Выберите режим обработки DNS.",
   "Enter a queue number from 0 to 65535.": "Введите номер очереди от 0 до 65535.",
-  "Observes UDP/53 replies without changing packets. Your existing DNS server stays in use. PTR blocking, AAAA filtering and TCP DNS observation are unavailable in this mode.": "Наблюдает за ответами UDP/53 без изменения пакетов. Текущий DNS-сервер продолжает работать. Блокировка PTR, фильтрация AAAA и наблюдение за TCP DNS в этом режиме недоступны.",
   "Requires Linux 3.10 or newer and NFQUEUE kernel support.": "Требуется Linux 3.10 или новее с поддержкой NFQUEUE в ядре.",
   "DNS replies are observed on every egress interface except loopback. Routing remains limited by the enabled IP families and configured routing rules.": "Ответы DNS отслеживаются на всех исходящих интерфейсах, кроме loopback. Маршрутизация по-прежнему определяется включёнными семействами IP и настроенными правилами.",
   "Routing": "Маршрутизация",
@@ -277,5 +276,19 @@
   "Previous Page": "Предыдущая страница",
   "Next Page": "Следующая страница",
   "Showing": "Показано",
-  "of": "из"
+  "of": "из",
+  "Intercept DNS queries to external servers": "Перехватывать DNS-запросы к внешним серверам",
+  "Redirects unencrypted UDP and TCP queries on port 53 from the selected interfaces to the configured upstream DNS server. DoH and DoT are unaffected.": "Перенаправляет незашифрованные UDP- и TCP-запросы на порт 53 с выбранных интерфейсов на настроенный DNS-сервер. Не затрагивает DoH и DoT.",
+  "Excluded DNS sources": "Исключённые источники DNS-запросов",
+  "Example: 192.168.1.2, 2001:db8::2, 192.168.2.0/24": "Например: 192.168.1.2, 2001:db8::2, 192.168.2.0/24",
+  "Add the source addresses of local DNS servers such as Pi-hole or AdGuard Home to prevent DNS loops. Queries from these sources bypass interception. Separate IP addresses or networks with commas or new lines; up to 128 entries.": "Добавьте адреса локальных DNS-серверов, например Pi-hole или AdGuard Home, чтобы избежать зацикливания DNS. Запросы от этих адресов не перехватываются. Разделяйте IP-адреса или подсети запятыми или переводами строк; не более 128 записей.",
+  "Enter IPv4 or IPv6 addresses or CIDR networks.": "Введите адреса IPv4, IPv6 или подсети в формате CIDR.",
+  "Use no more than 128 DNS source exclusions.": "Допускается не более 128 исключений для источников DNS-запросов.",
+  "External DNS interception is inactive while interception on port 53 is disabled.": "Перехват внешнего DNS не работает, пока отключён перехват запросов на порту 53.",
+  "These settings are kept for DNS proxy mode and do not change NFQUEUE observation.": "Эти настройки сохраняются для режима DNS-прокси и не влияют на наблюдение через NFQUEUE.",
+  "Automatic mode uses the DNS proxy while external DNS interception is enabled.": "В автоматическом режиме при включённом перехвате внешнего DNS используется DNS-прокси.",
+  "Select at least one DNS interception interface.": "Выберите хотя бы один интерфейс для перехвата DNS.",
+  "Use :: for all interfaces, or 0.0.0.0 with IPv6 processing disabled.": "Укажите :: для всех интерфейсов или 0.0.0.0 при отключённой обработке IPv6.",
+  "Observes UDP and TCP DNS replies without changing packets, including replies redirected from port 53. Your existing DNS server stays in use. PTR blocking and AAAA filtering are unavailable in this mode.": "Наблюдает за UDP- и TCP-ответами DNS без изменения пакетов, включая ответы после перенаправления с порта 53. Текущий DNS-сервер продолжает работать. Блокировка PTR и фильтрация AAAA в этом режиме недоступны.",
+  "Use exact interface names containing letters, numbers, dots, colons, hyphens or underscores.": "Используйте точные имена интерфейсов: буквы, цифры, точки, двоеточия, дефисы и подчёркивания."
 }

@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [mt-c, mt-c-keenetic, magitrickle]
+        target: [mt-c, mt-c-keenetic, magitrickle, magitrickle-keenetic]
     steps:
       - uses: actions/checkout@v7
       - uses: ./
@@ -52,10 +52,11 @@ jobs:
         include:
           - {target: mt-c-keenetic, shard: 1/1}
           - {target: magitrickle, shard: 1/1}
+          - {target: magitrickle-keenetic, shard: 1/1}
     env:
       WEBUI_TARGET: ${{ matrix.target }}
       PW_PREVIEW_DIR: .preview
-      PW_PACKAGE_VERSION: ${{ matrix.target == 'magitrickle' && '0.9.3' || '0.9.1' }}
+      PW_PACKAGE_VERSION: ${{ startsWith(matrix.target, 'magitrickle') && '0.9.3' || '0.9.1' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./

@@ -77,6 +77,22 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
       });
       return;
     }
+    if (path === "/system/dns/proxy") {
+      return route.fulfill({
+        json: {
+          settings: { interceptAll: false, interceptExclude: [] },
+          revision: "dns-1",
+          context: {
+            mode: "auto",
+            disableRemap53: false,
+            link: ["br0"],
+            host: { address: "::", port: 3553 },
+            upstream: { address: "127.0.0.1", port: 53 },
+          },
+          runtime: { mode: "nfqueue" },
+        },
+      });
+    }
     if (path === "/groups") {
       await route.fulfill({ json: { groups: [] } });
       return;
@@ -112,12 +128,14 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
   return state;
 }
 
-test("generic MagiTrickle UI has no Settings tab or Keenetic policy requests", async ({ page }) => {
+test("generic MagiTrickle UI offers DNS settings without Keenetic policy requests", async ({
+  page,
+}) => {
   test.skip(keenetic, "generic build only");
   const state = await mockBackend(page);
   await page.goto("/");
   await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toBeVisible();
   expect(state.settingsReads).toBe(0);
   expect(state.listReads).toBe(0);
 });
@@ -173,6 +191,22 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await enableSwitch.click();
     await page.getByRole("button", { name: "Save Changes", exact: true }).click();
     await expect.poll(() => state.settings.enabled).toBe(false);
+  });
+
+  test("unsaved policy edits survive a visit to DNS settings", async ({ page }) => {
+    const state = await mockBackend(page);
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await page.locator("#keenetic-policy-enabled").click();
+    await page.locator("#keenetic-policy-mode").click();
+    await page.getByRole("tab", { name: "DNS interception", exact: true }).click();
+    await expect(page.locator("#dns-proxy-title")).toBeVisible();
+    await page.getByRole("tab", { name: "Keenetic", exact: true }).click();
+    await expect(page.locator("#keenetic-policy-enabled")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#keenetic-policy-mode")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#save-policy")).toBeEnabled();
+    expect(state.writes).toBe(0);
+    expect(state.settingsReads).toBe(1);
   });
 
   test("dims unavailable policy in select without redundant unavailable suffix", async ({

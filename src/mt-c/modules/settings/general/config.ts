@@ -19,6 +19,12 @@ import {
   type InferOutput,
 } from "valibot";
 
+import {
+  dnsExclusionsSchema,
+  normalizeDnsExclusions,
+  parseDnsExclusions,
+  proxyWildcardAddress,
+} from "../../../../shared/modules/dns/interception";
 import { HttpError } from "../../../../shared/utils/http-error";
 
 export const UINT32_MAX = 4294967295;
@@ -101,6 +107,9 @@ export const generalSettingsSchema = strictObject({
     host: strictObject({ address: localAddress, port }),
     upstream: strictObject({ address: dnsAddress, port }),
     disableRemap53: boolean(),
+    // Presence advertises support. Old backends must not receive unknown keys.
+    interceptAll: optional(boolean()),
+    interceptExclude: optional(dnsExclusionsSchema),
     disableFakePTR: boolean(),
     disableDropAAAA: boolean(),
     maxIdleConns: unsigned(0),
@@ -195,6 +204,8 @@ export type GeneralDraft = {
   dnsAddress: string;
   dnsPort: string;
   interceptDns: boolean;
+  interceptAll?: boolean;
+  interceptExclude?: string;
   blockPtr: boolean;
   filterAaaa: boolean;
   timeoutMs: string;
@@ -213,9 +224,9 @@ export type GeneralDraft = {
 };
 export type DraftField = keyof GeneralDraft;
 export type TextField = {
-  [K in DraftField]: GeneralDraft[K] extends string ? K : never;
+  [K in DraftField]-?: NonNullable<GeneralDraft[K]> extends string ? K : never;
 }[DraftField];
-export type SwitchField = Exclude<DraftField, TextField>;
+export type SwitchField = Exclude<DraftField, TextField | "interceptAll">;
 
 export function emptyDraft(): GeneralDraft {
   return {
@@ -281,6 +292,12 @@ export function settingsToDraft(settings: GeneralSettings): GeneralDraft {
     dnsAddress: settings.dnsProxy.host.address,
     dnsPort: String(settings.dnsProxy.host.port),
     interceptDns: !settings.dnsProxy.disableRemap53,
+    ...(settings.dnsProxy.interceptAll !== undefined
+      ? { interceptAll: settings.dnsProxy.interceptAll }
+      : {}),
+    ...(settings.dnsProxy.interceptExclude !== undefined
+      ? { interceptExclude: normalizeDnsExclusions(settings.dnsProxy.interceptExclude).join("\n") }
+      : {}),
     blockPtr: !settings.dnsProxy.disableFakePTR,
     filterAaaa: !settings.dnsProxy.disableDropAAAA,
     timeoutMs: String(settings.dnsProxy.timeoutMs),
@@ -311,6 +328,8 @@ const fieldPaths: Record<string, DraftField> = {
   "dnsProxy.upstream.address": "upstreamAddress",
   "dnsProxy.upstream.port": "upstreamPort",
   "dnsProxy.disableRemap53": "interceptDns",
+  "dnsProxy.interceptAll": "interceptAll",
+  "dnsProxy.interceptExclude": "interceptExclude",
   "dnsProxy.disableFakePTR": "blockPtr",
   "dnsProxy.disableDropAAAA": "filterAaaa",
   "dnsProxy.timeoutMs": "timeoutMs",
@@ -324,7 +343,7 @@ const fieldPaths: Record<string, DraftField> = {
   logLevel: "logLevel",
 };
 export const fieldForPath = (path: string): DraftField | undefined =>
-  fieldPaths[path.replace(/^settings\./, "")];
+  fieldPaths[path.replace(/^settings\./, "").replace(/^(dnsProxy\.interceptExclude)\.\d+$/, "$1")];
 
 export function buildGeneralSettings(draft: GeneralDraft): {
   settings?: GeneralSettings;
@@ -343,6 +362,10 @@ export function buildGeneralSettings(draft: GeneralDraft): {
       host: { address: draft.dnsAddress.trim(), port: numeric(draft.dnsPort) },
       upstream: { address: draft.upstreamAddress.trim(), port: numeric(draft.upstreamPort) },
       disableRemap53: !draft.interceptDns,
+      ...(draft.interceptAll !== undefined ? { interceptAll: draft.interceptAll } : {}),
+      ...(draft.interceptExclude !== undefined
+        ? { interceptExclude: parseDnsExclusions(draft.interceptExclude) }
+        : {}),
       disableFakePTR: !draft.blockPtr,
       disableDropAAAA: !draft.filterAaaa,
       timeoutMs: numeric(draft.timeoutMs),
@@ -358,7 +381,20 @@ export function buildGeneralSettings(draft: GeneralDraft): {
     showAllInterfaces: draft.showAllInterfaces,
     logLevel: draft.logLevel,
   });
-  if (result.success) return { settings: result.output, errors: {} };
+  if (result.success) {
+    if (draft.interceptAll && draft.interceptDns && draft.dnsMode === "proxy") {
+      const errors: Partial<Record<DraftField, string>> = {};
+      if (!result.output.link.length)
+        errors.links = "Select at least one DNS interception interface.";
+      else if (result.output.link.some((name) => !/^[a-zA-Z\d_.:-]+$/.test(name)))
+        errors.links =
+          "Use exact interface names containing letters, numbers, dots, colons, hyphens or underscores.";
+      if (!proxyWildcardAddress(result.output.dnsProxy.host.address, draft.ipv6))
+        errors.dnsAddress = "Use :: for all interfaces, or 0.0.0.0 with IPv6 processing disabled.";
+      if (Object.keys(errors).length) return { errors };
+    }
+    return { settings: result.output, errors: {} };
+  }
   const errors: Partial<Record<DraftField, string>> = {};
   for (const issue of result.issues) {
     const path = issue.path?.map((part) => String(part.key)).join(".") ?? "";
