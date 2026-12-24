@@ -13,7 +13,7 @@
   import MatchBadge from "./components/MatchBadge.svelte";
   import { entryMatchesQuery, JournalStore, type MatchFilter } from "./journal.svelte";
 
-  import { dnsTypeColor } from "../../../shared/utils/dns-type";
+  import { journalRuleAdder } from "../../../shared/modules/journal/data";
   import { defaultRule } from "../../utils/defaults";
 
   type Props = {
@@ -115,8 +115,7 @@
   <JournalPanel
     {active}
     queries={store.entries}
-    timeline={(queries) => queries}
-    matches={(row, text) => entryMatchesQuery(row, text, filter)}
+    matches={(row, text, added) => entryMatchesQuery(row, text, filter, added)}
     searchLabel={t("Domain, client, IP or group...")}
     {recording}
     paused={store.paused}
@@ -131,20 +130,15 @@
     {notice}
     emptyText={t("No DNS queries yet")}
     status={store.status === "reconnecting" ? t("Reconnecting...") : undefined}
-    ruleSource={({ entry }) => {
-      const winner = entry.matches.at(-1);
-      return {
-        name: entry.name,
-        aliases: entry.answers.filter((a) => a.type === "CNAME").map((a) => a.value),
-        winnerId: winner?.kind === "group" ? winner.id : undefined,
-      };
-    }}
+    ruleSource={({ entry }) => ({
+      name: entry.name,
+      aliases: entry.answers.filter((a) => a.type === "CNAME").map((a) => a.value),
+    })}
     rules={{
       groups: navigation.groups?.data ?? [],
       busy: navigation.isSaving || !navigation.groups?.dataLoaded,
-      add: async (index, type, rule) => {
-        await navigation.groups?.addRuleToGroup(index, { ...defaultRule(), type, rule });
-      },
+      open: (groupId, ruleId) => navigation.focusGroupRule(groupId, ruleId),
+      add: journalRuleAdder(navigation.groups, defaultRule),
     }}
   >
     {#snippet matchFilter()}
@@ -156,9 +150,6 @@
         ariaLabel={t("Filter")}
       />
     {/snippet}
-    {#snippet typeCell(row)}
-      <span style:color={dnsTypeColor(row.entry.type)}>{row.entry.type}</span>
-    {/snippet}
     {#snippet result(row, toggle)}
       {@const matches = row.entry.matches}
       <MatchBadge match={matches[matches.length - 1]} />
@@ -168,7 +159,7 @@
         >
       {/if}
     {/snippet}
-    {#snippet details(row)}<JournalDetails entry={row.entry} />{/snippet}
+    {#snippet details(row, added)}<JournalDetails entry={row.entry} {added} />{/snippet}
   </JournalPanel>
 </section>
 

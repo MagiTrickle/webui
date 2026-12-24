@@ -100,6 +100,7 @@ test("DNS mock streams capture changes to connected viewers", async () => {
     // Drain all queued sample rows before checking the next transition.
     const rows = await until(`"id":${started.count},`);
     assert.match(rows, /"match_id":"abcd1234"/);
+    assert.match(rows, /"match_rule_id":"1234abcd"/);
     await app.request(`${base}/queries`, { method: "DELETE" });
     assert.match(await until("event: clear"), /"count":0/);
     await save({ enabled: false });

@@ -6,7 +6,6 @@
   "Enable DNS recording? History storage will use up to 1 MiB of RAM, with additional memory for streaming and the interface. Recording continues after closing this page until stopped or the service restarts.": "Включить запись DNS-запросов? Хранилище займёт до 1 МиБ оперативной памяти, дополнительно потребуется память для потока и интерфейса. Запись продолжится после закрытия страницы до её отключения или перезапуска сервиса.",
   "DNS query history will be deleted for all viewers, and its memory will be freed.": "История DNS-запросов будет удалена у всех пользователей, а занимаемая ею память освобождена.",
   "Failed to change DNS recording": "Не удалось изменить состояние записи DNS-запросов",
-  "DNS query details": "Подробности DNS-запросов",
   "DNS history unavailable; DNS forwarding is still running.": "Журнал DNS недоступен. Обработка DNS-запросов продолжает работать.",
   "Queries not recorded": "Не удалось записать запросы"
 }

@@ -173,18 +173,25 @@ test("explicit capture combines related DNS types but preserves all raw records"
   dns.emit(65, 1010);
   dns.emit(28, 1020);
   await expect(region.locator("tbody tr")).toHaveCount(1);
-  await expect(region.locator(".query-details")).toContainText("IPv4 · HTTPS · IPv6");
-  await expect(region.locator(".entry")).not.toContainText("UDP");
-  await region.locator(".query-details").click();
-  await expect(page.getByText(/HTTPS \(TYPE 65\) · UDP/)).toBeVisible();
+  const row = region.locator(".entry");
+  await expect(row.getByRole("cell")).toHaveCount(4);
+  await expect(row).not.toContainText(/UDP|IPv4|IPv6|HTTPS/);
+  await row.getByRole("button", { name: "example.com" }).click();
+  const details = region.locator(".details");
+  await expect(details).toContainText("UDP");
+  await expect(details.locator(".query-type")).toHaveText(["IPv4 (A)", "HTTPS", "IPv6 (AAAA)"]);
+  await expect(details.locator(".query-type").nth(1)).toHaveAttribute("title", "TYPE 65");
   expect(dns.state.queries).toHaveLength(3);
   await expect(region).not.toContainText("Stored requests");
   await expect(region.getByRole("button", { name: "Combine related queries" })).toHaveCount(0);
-  await expect(page.locator(".dns-query-popover .raw-query")).toHaveText([
-    /^\d{2}:\d{2}:\d{2}\.000 — A \(TYPE 1\) · UDP$/,
-    /^\d{2}:\d{2}:\d{2}\.010 — HTTPS \(TYPE 65\) · UDP$/,
-    /^\d{2}:\d{2}:\d{2}\.020 — AAAA \(TYPE 28\) · UDP$/,
+  await expect(details.locator(".raw-query time")).toHaveText([
+    /^\d{2}:\d{2}:\d{2}\.000$/,
+    /^\d{2}:\d{2}:\d{2}\.010$/,
+    /^\d{2}:\d{2}:\d{2}\.020$/,
   ]);
+  await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "3");
+  await row.locator(".name").click();
+  await expect(details).toHaveCount(0);
   await expect(page.locator(".settings-toolbar")).not.toContainText("1024 / 1024 KiB");
   await expect(
     page.locator(".settings-toolbar").getByRole("button", { name: "History RAM" }),

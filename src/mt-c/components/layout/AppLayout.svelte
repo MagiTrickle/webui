@@ -122,6 +122,25 @@
   let policySource = $state.raw<PolicyDraftSource>();
   let hostsSource = $state.raw<HostsDraftSource>();
 
+  async function openJournalRule(panelId: string, ruleId: string) {
+    const group = groupsStore?.tracker.rawData.find((item) => item.id === panelId);
+    const store = group ? groupsStore : subscriptionsStore;
+    if (!store) return;
+    const containsRule = () =>
+      store.tracker.rawData
+        .find((item) => item.id === panelId)
+        ?.rules.some((rule) => rule.id === ruleId);
+    if (!containsRule()) {
+      // A scheduled subscription update can predate the journal entry and postdate the editor.
+      if (group || store.hasUnsavedChanges || store.saving) return;
+      await store.mount({ preserveDrafts: true });
+      if (active_tab !== "settings" || !containsRule()) return;
+    }
+    routing_tab = group ? "groups" : "subscriptions";
+    active_tab = "routing";
+    store.focus.openHighlighted(panelId, ruleId);
+  }
+
   let importPreview = $state.raw<{
     file: PortableConfig;
     server: ServerSnapshot;
@@ -658,6 +677,7 @@
         ><SettingsPanel
           {groupsStore}
           {subscriptionsStore}
+          onOpenRule={openJournalRule}
           active={active && active_tab === "settings"}
         /></Tabs.Content
       >

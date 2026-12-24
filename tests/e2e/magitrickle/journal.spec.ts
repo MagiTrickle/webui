@@ -305,10 +305,15 @@ test.describe("DNS journal", () => {
         }),
       )
       .toBe(true);
+    await expect(routed.getByRole("cell")).toHaveCount(4);
+    await expect(routed).not.toContainText("IPv4");
     await routed.locator(".result .more").click();
     const details = page.locator(".journal-page .details");
     await expect(routed).not.toContainText("UDP");
     await expect(details).toContainText("UDP");
+    await expect(details.locator(".query-type")).toHaveText("IPv4 (A)");
+    await expect(details.locator(".raw-query time")).toHaveText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
+    await expect(details.getByRole("button", { name: /Add.*group/ })).toHaveCount(0);
     await expect(details.locator(".answers li")).toHaveCount(2);
     await expect(details.locator(".answers")).toContainText("edge.example.net");
     const matches = details.locator(".matches li");
@@ -327,6 +332,7 @@ test.describe("DNS journal", () => {
       "AAAA records were dropped",
     );
 
+    await expect(details.first().locator(".query-type")).toHaveText("IPv6 (AAAA)");
     await row(page, "v6.example.org").locator(".row").click();
     await expect(details).toHaveCount(1);
     await routed.locator(".row").click();
@@ -470,10 +476,54 @@ test.describe("DNS journal", () => {
 
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(row(page, "www.news.example.org").locator("button.match")).toHaveText("Broad");
+    await expect(row(page, "www.news.example.org").locator("button.add")).toHaveCount(0);
 
     await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({ type: "wildcard", rule: "*example.org" });
+  });
+
+  test("a journal namespace immediately links to the draft and follows edits", async ({ page }) => {
+    const name = "cdn.assets.test";
+    const other = "img.assets.test";
+    const existing = "www.assets.test";
+    const server = await setup(page, {
+      initial: [
+        entry(name),
+        entry(other),
+        entry("notassets.test"),
+        entry(existing, [groupMatch(1, existing)]),
+      ],
+    });
+    const first = row(page, name);
+    await first.locator("button.add").click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group" });
+    await dialog.getByRole("button", { name: "assets.test", exact: true }).click();
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    const badge = first.locator("button.match");
+    await expect(badge).toHaveText("Broad");
+    await expect(row(page, other).locator("button.match")).toHaveText("Broad");
+    await expect(row(page, existing).locator("button.match")).toHaveText("Google");
+    await expect(row(page, "notassets.test").locator("button.add")).toBeVisible();
+    await first.locator(".row").click();
+    await expect(page.locator(".details")).not.toContainText("No group matched");
+    await page.getByRole("searchbox").fill("broad");
+    await expect(rows(page)).toHaveCount(2);
+    await page.getByRole("searchbox").fill("");
+    await page.locator(".filter [data-select-trigger]").click();
+    await page.getByRole("option", { name: "Routed to a group" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    await page.locator(".filter [data-select-trigger]").click();
+    await page.getByRole("option", { name: "All queries" }).click();
+    await badge.click();
+    const rule = page.locator('.rule[data-duplicate-highlighted="true"] .pattern-input');
+    await expect(rule).toHaveValue("assets.test");
+    await rule.fill("elsewhere.test");
+    await openTab(page, "journal");
+    await expect(first.locator("button.add")).toBeVisible();
+    await expect(row(page, other).locator("button.add")).toBeVisible();
+    expect(server.savedGroups).toBeNull();
   });
 
   test("mobile namespace suggestions include aliases and leave the pattern editable", async ({
@@ -504,6 +554,7 @@ test.describe("DNS journal", () => {
     await expect(dialog.getByRole("button", { name: "Type" })).toHaveText("Namespace");
     await pattern.press("Enter");
     await expect(dialog).toBeHidden();
+    await expect(rows(page).locator("button.add")).toBeVisible();
     await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({
@@ -524,9 +575,9 @@ test.describe("DNS journal", () => {
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({ type: "namespace", rule: "steamserver.net" });
 
-    // The journal does not guess on its own: the row changes only once the server says so.
+    // Keep the local link for the current session until the server reports a match.
     await openTab(page, "journal");
-    await expect(steam().locator("button.add")).toBeVisible();
+    await expect(steam().getByRole("button", { name: "Broad", exact: true })).toBeVisible();
 
     // A new connection replays the buffer with groups matched against the current rules.
     server.rematch("p2p-fra1.discovery.steamserver.net", [
@@ -547,17 +598,19 @@ test.describe("DNS journal", () => {
     await expect(steam().locator(".result .match")).toHaveCount(0);
   });
 
-  test("warns that a group placed earlier stays overridden", async ({ page }) => {
+  test("a matched query opens its rule from the badge without a second add action", async ({
+    page,
+  }) => {
     await setup(page, { initial: [entry("mail.google.com", [groupMatch(1, "mail.google.com")])] });
-
-    await row(page, "mail.google.com").locator(".row").click();
-    await page.getByRole("button", { name: "Add rule to group" }).click();
-    const dialog = page.locator("[data-dialog-content]");
-    await expect(dialog.locator(".note.warning")).toContainText("Google");
-
-    await dialog.getByRole("button", { name: "Group", exact: true }).click();
-    await page.getByRole("option", { name: /Google/ }).click();
-    await expect(dialog.locator(".note.warning")).toHaveCount(0);
+    const matched = row(page, "mail.google.com");
+    await matched.locator(".row").click();
+    await expect(page.locator(".details")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Add.*group/ })).toHaveCount(0);
+    await matched.getByRole("button", { name: "Google", exact: true }).click();
+    await expect(page.locator('.rule[data-uuid="b1000001"]')).toHaveAttribute(
+      "data-duplicate-highlighted",
+      "true",
+    );
   });
 
   test("rejects an invalid pattern", async ({ page }) => {
@@ -782,7 +835,6 @@ test.describe("DNS journal", () => {
     await expect(table.getByRole("columnheader")).toHaveText([
       /^\d{2}\/\d{2}\/\d{4}\s*$/,
       "Client",
-      "Type",
       "Domain",
       "Group",
     ]);

@@ -180,6 +180,7 @@
   "Expected same-origin JSON request": "Ожидался JSON-запрос с того же источника",
   "Invalid or non-newer release": "Некорректный или не более новый релиз",
   "DNS queries": "DNS-запросы",
+  "DNS query details": "Подробности DNS-запросов",
   "Device": "Устройство",
   "All devices": "Все устройства",
   "Group by domain": "Группировать по домену",
@@ -205,8 +206,7 @@
   "Suggested namespaces": "Варианты Namespace",
   "There are no groups yet. Create one on the Groups tab.": "Групп пока нет. Создайте группу на вкладке «Группы».",
   "This group is disabled: the rule will not route anything.": "Группа выключена: правило ничего не будет маршрутизировать.",
-  "The query also matches group": "Запрос также совпадает с группой",
-  "which is applied later and will still win.": "которая применяется позже и останется в приоритете.",
+  "Go to rule": "Перейти к правилу",
   "A to Z": "От А до Я",
   "Z to A": "От Я до А"
 }

@@ -6,40 +6,35 @@
   import { dnsTypeColor } from "../../../../shared/utils/dns-type";
   import type { JournalEntry } from "../types";
 
-  type Props = { entry: JournalEntry };
-  let { entry }: Props = $props();
+  type Props = { entry: JournalEntry; added: boolean };
+  let { entry, added }: Props = $props();
 </script>
 
-<dl>
-  <dt>{t("Domain")}</dt>
-  <dd>{entry.name}</dd>
-  <dt>{t("Client")}</dt>
-  <dd>{entry.client || "—"} · {entry.network.toUpperCase()}</dd>
-
-  <dt>{t("Response")}</dt>
-  <dd>
-    {entry.rcode}
-    {#if entry.droppedAAAA}
-      · <span class="muted">{t("AAAA records were dropped")}</span>
-    {/if}
-  </dd>
-
-  {#if entry.answers.length}
-    <dt>{t("Answers")}</dt>
-    <dd>
-      <ul class="answers">
-        {#each entry.answers as answer}
-          <li>
-            <span class="answer-name">{answer.name}</span>
-            <span class="answer-type" style:color={dnsTypeColor(answer.type)}>{answer.type}</span>
-            <span class="answer-value">{answer.value}</span>
-            <span class="muted">TTL {answer.ttl}</span>
-          </li>
-        {/each}
-      </ul>
-    </dd>
+<dt>{t("Response")}</dt>
+<dd>
+  {entry.rcode}
+  {#if entry.droppedAAAA}
+    · <span class="muted">{t("AAAA records were dropped")}</span>
   {/if}
+</dd>
 
+{#if entry.answers.length}
+  <dt>{t("Answers")}</dt>
+  <dd>
+    <ul class="answers">
+      {#each entry.answers as answer}
+        <li>
+          <span class="answer-name">{answer.name}</span>
+          <span class="answer-type" style:color={dnsTypeColor(answer.type)}>{answer.type}</span>
+          <span class="answer-value">{answer.value}</span>
+          <span class="muted">TTL {answer.ttl}</span>
+        </li>
+      {/each}
+    </ul>
+  </dd>
+{/if}
+
+{#if !added}
   <dt>{t("Rules")}</dt>
   <dd>
     {#if !entry.matches.length}
@@ -66,29 +61,12 @@
       </ul>
     {/if}
   </dd>
-</dl>
+{/if}
 
 <style>
   .muted {
     color: var(--text-2);
   }
-  dl {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
-    gap: 0.35rem 0.8rem;
-    margin: 0;
-  }
-
-  dt {
-    color: var(--text-2);
-  }
-
-  dd {
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
   ul {
     list-style: none;
     margin: 0;
@@ -131,14 +109,5 @@
 
   .matches li.overridden .verdict {
     color: var(--text-2);
-  }
-
-  @media (max-width: 700px) {
-    dl {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    dt {
-      margin-top: var(--space-1);
-    }
   }
 </style>

@@ -2,7 +2,10 @@ export type JournalQuery = {
   id: number;
   time_ms: number;
   client: string;
+  endpoint?: string;
   domain: string;
+  qtype: number | string;
+  protocol: string;
   responseError?: string;
   match_id?: string;
 };
@@ -99,7 +102,17 @@ export function sortDnsByDomain<T extends { domain: string }>(
 export type RuleSource = {
   name: string;
   aliases?: string[];
-  winnerId?: string;
+};
+
+type JournalRule = { id: string; type: string; rule: string; enable: boolean };
+
+export type JournalAddition = {
+  groupId: string;
+  name: string;
+  color?: string;
+  ruleId: string;
+  type: string;
+  pattern: string;
 };
 
 export type JournalRules = {
@@ -109,7 +122,22 @@ export type JournalRules = {
     enable: boolean;
     interface: string;
     profile?: string;
+    color?: string;
+    rules: readonly JournalRule[];
   }[];
   busy: boolean;
-  add: (index: number, type: string, rule: string) => Promise<void>;
+  add: (index: number, type: string, rule: string) => Promise<string | undefined>;
+  open: (groupId: string, ruleId: string) => void;
 };
+
+export function journalRuleAdder<R extends JournalRule>(
+  store: { addRuleToGroup(index: number, rule: R): Promise<void> } | null | undefined,
+  defaultRule: () => R,
+): JournalRules["add"] {
+  return async (index, type, rule) => {
+    if (!store || index < 0) return;
+    const item = { ...defaultRule(), type, rule };
+    await store.addRuleToGroup(index, item);
+    return item.id;
+  };
+}

@@ -456,7 +456,7 @@ test("the group replaces the add icon for matched snapshot and live queries", as
   const region = await setup(page, dns, [group], [subscription]);
   const results = region.locator("td.result");
   await expect(results.first()).toHaveText(group.name);
-  await expect(results.first().getByRole("button")).toHaveCount(0);
+  await expect(results.first().getByRole("button", { name: "Add to group" })).toHaveCount(0);
   const add = results.nth(1).getByRole("button", { name: "Add to group" });
   await expect(add).toHaveText("");
   await add.hover();
@@ -465,7 +465,102 @@ test("the group replaces the add icon for matched snapshot and live queries", as
   await expect(results).toHaveText(["Office", "Office", "", "Blocklist"]);
 });
 
-test("journal centers headers and keeps colored query types on one line", async ({ page, dns }) => {
+for (const subscription of [false, true]) {
+  const tab = subscription ? "Subscriptions" : "Groups";
+  test("the journal badge reveals the matched rule in " + tab, async ({ page, dns }) => {
+    await page.setViewportSize({ width: subscription ? 390 : 1280, height: 844 });
+    const rules = Array.from({ length: 120 }, (_, i) => ({
+      id: (0x10000000 + i).toString(16),
+      type: "namespace",
+      rule: i === 115 ? "example.com" : "example" + i + ".net",
+      enable: true,
+      name: "",
+    }));
+    const panel = {
+      id: "ab12cd34",
+      name: "Office",
+      interface: "eth0",
+      enable: true,
+      color: "#abcdef",
+      rules,
+      ...(subscription ? { url: "https://example.org/rules", interval: 0 } : {}),
+    };
+    const match = rules[115];
+    dns.state.history[0] = { ...sample[0], match_id: panel.id, match_rule_id: match.id };
+    const region = await setup(page, dns, subscription ? [] : [panel], subscription ? [panel] : []);
+    const row = region.locator(".entry").first();
+    await row.locator(".name").click();
+    await expect(region.locator(".details")).toBeVisible();
+    await expect(region.locator(".details").getByRole("button")).toHaveCount(0);
+    const badge = row.getByRole("button", { name: panel.name, exact: true });
+    await expect(badge).toHaveAttribute("title", "Go to rule");
+    await badge.click();
+    await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    const rule = page.locator(
+      subscription
+        ? '.subscription-rule[data-uuid="' + match.id + '"]'
+        : '.rule[data-uuid="' + match.id + '"]',
+    );
+    await expect(rule).toBeInViewport();
+    await expect(rule).toHaveAttribute(
+      subscription ? "data-focused" : "data-duplicate-highlighted",
+      "true",
+    );
+  });
+}
+
+test("a journal link can refresh a changed subscription without overwriting a draft", async ({
+  page,
+  dns,
+}) => {
+  const rule = { id: "00000021", type: "domain", rule: "example.com", enable: true };
+  const panel = {
+    id: "ab12cd34",
+    name: "List",
+    interface: "eth0",
+    url: "https://example.org/rules",
+    enable: true,
+    interval: 86400,
+    rules: [],
+  };
+  dns.state.history[0] = { ...sample[0], match_id: panel.id, match_rule_id: rule.id };
+  const region = await setup(page, dns, [], [panel]);
+  const badge = region.getByRole("button", { name: panel.name, exact: true });
+  await expect(badge).toBeVisible();
+  let reads = 0;
+  await page.route("**/api/v1/subscriptions", async (route) => {
+    reads++;
+    await route.fulfill({ json: { subscriptions: [{ ...panel, rules: [rule] }] } });
+  });
+  await badge.click();
+  await expect(page.locator('.subscription-rule[data-uuid="00000021"]')).toHaveAttribute(
+    "data-focused",
+    "true",
+  );
+  expect(reads).toBe(1);
+
+  const url = page.locator(".subscription-url-input:visible").first();
+  await url.fill("https://example.org/edited");
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  dns.emit({ ...liveQuery(), match_id: panel.id, match_rule_id: "00000022" });
+  await region
+    .locator(".entry")
+    .filter({ hasText: "live.example" })
+    .locator("button.match")
+    .click();
+  await expect(region).toBeVisible();
+  await page.getByRole("tab", { name: "Routing", exact: true }).click();
+  await expect(url).toHaveValue("https://example.org/edited");
+  expect(reads).toBe(1);
+});
+
+test("journal centers four headers and shows colored types only when expanded", async ({
+  page,
+  dns,
+}) => {
   dns.state.through = 5;
   dns.state.history[1] = { ...sample[1], match_id: "abcd1234" };
   dns.state.history.unshift(
@@ -476,7 +571,7 @@ test("journal centers headers and keeps colored query types on one line", async 
     { id: "abcd1234", name: "Group with a long name", interface: "eth0", enable: true, rules: [] },
   ]);
   const add = region.locator(".entry button.add").first();
-  const badge = region.locator(".entry .match");
+  const matched = region.locator(".entry").filter({ has: page.locator(".match") });
   const headers = region.getByRole("columnheader");
   const columnPositions = () =>
     region.locator("th.time-sort-header, th.domain-sort-header").evaluateAll((cells) =>
@@ -485,9 +580,9 @@ test("journal centers headers and keeps colored query types on one line", async 
         return { x, width };
       }),
     );
-  async function checkHeadings(count: number) {
-    await expect(headers).toHaveCount(count);
-    const offsets = await headers.or(region.locator("td.type")).evaluateAll((cells) =>
+  async function checkHeadings() {
+    await expect(headers).toHaveCount(4);
+    const offsets = await headers.evaluateAll((cells) =>
       cells.map((cell) => {
         const range = document.createRange();
         range.selectNodeContents(cell.firstElementChild!);
@@ -499,43 +594,56 @@ test("journal centers headers and keeps colored query types on one line", async 
     for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
   }
   await expect(add).toBeVisible();
-  const combined = region.locator(".query-details").first();
-  await expect(combined).toHaveText("IPv4 · IPv6 · HTTPS (3)");
-  const colors = await combined
-    .locator("span")
-    .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));
+  const first = region.locator(".entry").first();
+  await expect(headers).toHaveText([/^\d{2}\/\d{2}\/\d{4}/, "Client", "Domain", "Group"]);
+  await expect(first.getByRole("cell")).toHaveCount(4);
+  await expect(first).not.toContainText(/IPv4|IPv6|HTTPS/);
+  await first.locator(".row").click();
+  const combined = region.locator(".details .query-types");
+  const types = combined.locator(".query-type");
+  await expect(types).toHaveText(["IPv4 (A)", "IPv6 (AAAA)", "HTTPS"]);
+  const colors = await types.evaluateAll((nodes) =>
+    nodes.map((node) => getComputedStyle(node).color),
+  );
   expect(new Set(colors).size).toBe(3);
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 390, 700, 720, 1040, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    const fits = await combined.evaluate((button) => {
-      const bounds = button.getBoundingClientRect();
-      const cell = button.closest("td")!.getBoundingClientRect();
+    const fits = await combined.evaluate((list) => {
+      const cell = list.closest("td")!.getBoundingClientRect();
+      const labels = Array.from(list.querySelectorAll(".query-type, time"), (label) =>
+        label.getBoundingClientRect(),
+      );
       return (
-        bounds.height <= parseFloat(getComputedStyle(button).lineHeight) + 1 &&
-        bounds.left >= cell.left - 1 &&
-        bounds.right <= cell.right + 1 &&
-        cell.right <= innerWidth
+        labels.every(
+          (rect) =>
+            rect.left >= cell.left &&
+            rect.right <= cell.right &&
+            (innerWidth <= 700 || Math.abs(rect.top - labels[0].top) < 1),
+        ) && cell.right <= innerWidth
       );
     });
-    expect(fits, `combined type at ${width}px`).toBe(true);
+    expect(fits, "combined question details at " + width + "px").toBe(true);
     if (width <= 700) continue;
-    await checkHeadings(5);
+    await checkHeadings();
     const offset = await add.evaluate((button) => {
       const icon = button.getBoundingClientRect();
       const cell = button.closest("td")!.getBoundingClientRect();
       return Math.abs((icon.left + icon.right - cell.left - cell.right) / 2);
     });
     expect(offset).toBeLessThanOrEqual(1);
-    const gap = await badge.evaluate(
-      (label) =>
-        label.closest("table")!.getBoundingClientRect().right - label.getBoundingClientRect().right,
-    );
+    const gap = await matched
+      .locator(".row")
+      .evaluate(
+        (label) =>
+          label.closest("table")!.getBoundingClientRect().right -
+          label.getBoundingClientRect().right,
+      );
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(16);
     const individual = await columnPositions();
     await region.getByRole("button", { name: "Group by domain" }).click();
-    await checkHeadings(4);
+    await checkHeadings();
     expect(await columnPositions()).toEqual(individual);
     await region.getByRole("button", { name: "Individual queries" }).click();
   }
@@ -711,6 +819,23 @@ test("domain grouping uses the same time direction rather than request count", a
   expect(dns.state.connections).toBe(1);
 });
 
+test("an open question gains live sibling types without losing the expanded row", async ({
+  page,
+  dns,
+}) => {
+  const region = await setup(page, dns);
+  const row = region.locator(".entry").first();
+  await row.locator(".name").click();
+  const types = region.locator(".details .query-type");
+  await expect(types).toHaveText(["IPv4 (A)"]);
+  dns.emit({ ...sample[0], id: 4, time_ms: 3100, qtype: 28 });
+  await expect(types).toHaveText(["IPv4 (A)", "IPv6 (AAAA)"]);
+  dns.emit({ ...sample[0], id: 5, time_ms: 3200, qtype: 65 });
+  await expect(types).toHaveText(["IPv4 (A)", "IPv6 (AAAA)", "HTTPS"]);
+  await expect(row.locator("button.row")).toHaveAttribute("aria-expanded", "true");
+  await expect(region.locator(".entry")).toHaveCount(3);
+});
+
 test("time sorting preserves combined-question membership and details", async ({ page, dns }) => {
   dns.state.through = 4;
   dns.state.history = [
@@ -720,32 +845,31 @@ test("time sorting preserves combined-question membership and details", async ({
     { ...sample[0], id: 1, time_ms: 1000, domain: "related.example", qtype: 1 },
   ];
   const region = await setup(page, dns);
-  const rows = region.locator("tbody tr");
+  const rows = region.locator(".entry");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("later.example");
-  const combined = rows.filter({ hasText: "related.example" });
-  const before = await combined.boundingBox();
-  await combined.locator(".query-details").click();
-  const popup = page.getByRole("dialog", { name: "DNS query details" });
-  await expect(popup.locator(".raw-query")).toHaveCount(3);
-  expect((await combined.boundingBox())!.height).toBe(before!.height);
-  await page.keyboard.press("Escape");
-  await expect(popup).not.toBeVisible();
-  await expect(combined.locator(".query-details")).toBeFocused();
+  const toggle = region.getByRole("button", { name: "related.example" });
+  const details = region.locator(".details");
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(details.locator("td")).toHaveAttribute("colspan", "4");
+  await expect(details.locator(".raw-query")).toHaveCount(3);
+  await expect(details).toHaveAttribute("aria-rowindex", "4");
   await region.getByRole("button", { name: "Time", exact: true }).click();
   await expect(rows.first()).toContainText("related.example");
-  await combined.locator(".query-details").click();
-  await expect(popup.locator(".raw-query")).toHaveCount(3);
-  await page.keyboard.press("Escape");
+  await expect(details).toHaveAttribute("aria-rowindex", "3");
+  await expect(details.locator(".raw-query")).toHaveCount(3);
   await expect(region.getByRole("button", { name: "Combine related queries" })).toHaveCount(0);
   await region.getByRole("button", { name: "Group by domain" }).click();
-  await expect(rows).toHaveCount(2);
+  await expect(region.locator(".summary")).toHaveCount(2);
+  await expect(details).toHaveCount(0);
   await region.getByRole("button", { name: "Individual queries" }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("related.example");
-  await rows.filter({ hasText: "related.example" }).locator(".query-details").click();
-  await expect(popup.locator(".raw-query")).toHaveCount(3);
-  await expect(rows).toHaveCount(2);
+  await expect(details.locator(".raw-query")).toHaveCount(3);
+  await toggle.press("Space");
+  await expect(details).toHaveCount(0);
+  await expect(toggle).toBeFocused();
   await expect(rows.last()).toContainText("later.example");
   expect(dns.state.connections).toBe(1);
 });
@@ -895,6 +1019,46 @@ test("recording action morphs the circle into the stop square and back", async (
   expect(await outline.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe("0s");
 });
 
+test("the new badge reflects the selected group until the draft rule is deleted", async ({
+  page,
+  dns,
+}) => {
+  const group = {
+    id: "abcd1234",
+    name: "Office",
+    interface: "eth0",
+    enable: true,
+    priority: 300,
+    color: "#abcdef",
+    rules: [],
+  };
+  const other = { ...group, id: "ccccdddd", name: "Work" };
+  const region = await setup(page, dns, [group, other]);
+  await page.getByRole("tab", { name: "Routing", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search groups and rules..." });
+  await search.fill("no-such-domain");
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  const rows = region.locator(".entry");
+  await rows.first().locator("button.add").click();
+  const dialog = page.getByRole("dialog", { name: "Add rule to group" });
+  await dialog.getByRole("button", { name: "Group", exact: true }).click();
+  await page.getByRole("option", { name: "Work", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  const badges = region.getByRole("button", { name: "Work", exact: true });
+  await expect(badges).toHaveCount(2);
+  await expect(rows.last().locator(".add")).toBeVisible();
+  await badges.first().click();
+  const target = page.locator(
+    '.rule[data-group-uuid="ccccdddd"][data-duplicate-highlighted="true"]',
+  );
+  await expect(target.locator(".pattern-input")).toHaveValue("example.com");
+  await expect(search).toHaveValue("no-such-domain");
+  await target.locator(".actions button[data-index]").click();
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await expect(rows.locator(".add")).toHaveCount(3);
+  await expect(badges).toHaveCount(0);
+});
+
 test("DNS adds a draft silently and Groups can retry saving it after a conflict", async ({
   page,
   dns,
@@ -942,8 +1106,14 @@ test("DNS adds a draft silently and Groups can retry saving it after a conflict"
   await expect(page.getByRole("button", { name: /^Save( Changes)?$/ })).toHaveCount(0);
   await expect(region.getByText("Groups have unsaved changes")).toHaveCount(0);
   await expect(page.getByText(/Rule added to/)).toHaveCount(0);
+  const badge = first.getByRole("button", { name: group.name, exact: true });
+  await expect(badge).toBeVisible();
+  await expect(first.locator(".add")).toHaveCount(0);
   await page.keyboard.press("Control+s");
-  await page.getByRole("tab", { name: "Routing", exact: true }).click();
+  await badge.click();
+  await expect(page.locator('.rule[data-duplicate-highlighted="true"] .pattern-input')).toHaveValue(
+    "another.net",
+  );
   const save = page.locator("#save-changes");
   await expect(save).toBeEnabled();
   expect(saves).toHaveLength(0);
@@ -961,4 +1131,6 @@ test("DNS adds a draft silently and Groups can retry saving it after a conflict"
   await expect(save).toBeDisabled();
   expect(saves).toHaveLength(2);
   expect(saves[1]).toEqual(saves[0]);
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await expect(badge).toBeVisible();
 });

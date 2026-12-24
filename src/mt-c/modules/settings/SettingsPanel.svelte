@@ -29,8 +29,9 @@
     active?: boolean;
     groupsStore?: GroupsStore;
     subscriptionsStore?: SubscriptionsStore;
+    onOpenRule: (panelId: string, ruleId: string) => void;
   };
-  let { active = true, groupsStore, subscriptionsStore }: Props = $props();
+  let { active = true, groupsStore, subscriptionsStore, onOpenRule }: Props = $props();
 
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   let sections = $state.raw<SettingsSection[]>([]);
@@ -268,6 +269,7 @@
     ><DnsQueryLog
       {groupsStore}
       {subscriptionsStore}
+      {onOpenRule}
       active={active && selected === "dns"}
     /></Tabs.Content
   >

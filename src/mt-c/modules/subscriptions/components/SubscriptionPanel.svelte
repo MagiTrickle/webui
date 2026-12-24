@@ -125,6 +125,7 @@
           <SubscriptionRuleRow
             {rule}
             subscriptionId={subscription.id}
+            focused={store.focus.highlighted === rule.id}
             pattern={subscriptionRulePattern(rule.rule, rule.type)}
             invalid={!store.isRuleValid(subscription.id, rule)}
             onTypeChange={handleTypeChange}

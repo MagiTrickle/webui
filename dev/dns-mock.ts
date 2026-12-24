@@ -10,17 +10,17 @@ export function registerMockDnsRoutes(app: Hono, groups: () => Group[]) {
   const dnsQueries: DnsQuery[] = [];
   // The development fixture uses domain and namespace rules.
   function withMatch(row: DnsQuery): DnsQuery {
-    const match = groups().find(
-      (group) =>
-        group.enable &&
-        group.rules.some(
-          ({ rule, type, enable }) =>
-            enable &&
-            (type === "domain" || type === "namespace") &&
-            (row.domain === rule || (type === "namespace" && row.domain.endsWith(`.${rule}`))),
-        ),
-    );
-    return match ? { ...row, match_id: match.id } : row;
+    for (const group of groups()) {
+      if (!group.enable) continue;
+      const match = group.rules.find(
+        ({ rule, type, enable }) =>
+          enable &&
+          (type === "domain" || type === "namespace") &&
+          (row.domain === rule || (type === "namespace" && row.domain.endsWith("." + rule))),
+      );
+      if (match) return { ...row, match_id: group.id, match_rule_id: match.id };
+    }
+    return row;
   }
   const devices = [
     { client: "192.168.1.101", client_name: "Рабочий ноутбук" },

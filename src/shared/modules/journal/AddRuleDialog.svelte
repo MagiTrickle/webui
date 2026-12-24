@@ -20,10 +20,11 @@
   type Props = {
     entry: RuleSource | null;
     rules: JournalRules;
+    onadded: (groupId: string, ruleId: string) => void;
     onclose: () => void;
   };
 
-  let { entry, rules, onclose }: Props = $props();
+  let { entry, rules, onadded, onclose }: Props = $props();
 
   const ruleTypes = RULE_TYPES.filter(({ value }) =>
     ["namespace", "wildcard", "domain"].includes(value),
@@ -60,15 +61,6 @@
   );
 
   let selectedGroup = $derived(groups.find((group) => group.id === groupId));
-  let winnerId = $derived(entry?.winnerId);
-  // Groups apply in order and the last match wins: a rule added above the current winner stays overridden.
-  let overriddenBy = $derived.by(() => {
-    if (!winnerId || !selectedGroup || winnerId === groupId) return null;
-    const selectedIndex = groups.findIndex((group) => group.id === groupId);
-    const winnerIndex = groups.findIndex((group) => group.id === winnerId);
-    return winnerIndex > selectedIndex ? groups[winnerIndex] : null;
-  });
-
   $effect(() => {
     if (!entry) return;
     triedSubmit = false;
@@ -98,11 +90,13 @@
     const group = selectedGroup;
     submitting = true;
     try {
-      await rules.add(
+      const ruleId = await rules.add(
         groups.findIndex((item) => item.id === group.id),
         ruleType,
         pattern,
       );
+      if (!ruleId) return;
+      onadded(group.id, ruleId);
       lastGroup.current = group.id;
       onclose();
     } finally {
@@ -155,13 +149,6 @@
       {#if selectedGroup && !selectedGroup.enable}
         <p class="note warning" role="status">
           {t("This group is disabled: the rule will not route anything.")}
-        </p>
-      {/if}
-      {#if overriddenBy}
-        <p class="note warning" role="status">
-          {t("The query also matches group")} «{overriddenBy.name || overriddenBy.id}», {t(
-            "which is applied later and will still win.",
-          )}
         </p>
       {/if}
     {/if}

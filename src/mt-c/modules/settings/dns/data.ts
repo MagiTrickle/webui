@@ -5,6 +5,7 @@ export type DnsQuery = {
   client: string;
   client_name?: string; // Optional current router label; IP remains the identity.
   match_id?: string;
+  match_rule_id?: string;
   domain: string;
   qtype: number;
   protocol: "udp" | "tcp";
@@ -100,6 +101,7 @@ export function groupDnsBursts(queries: readonly DnsQuery[]): DnsBurst[] {
       relatedTypes.has(row.qtype) &&
       previous &&
       previous.match_id === row.match_id &&
+      previous.match_rule_id === row.match_rule_id &&
       elapsed >= 0 &&
       elapsed <= 1000 &&
       !previous.queries.some((query) => query.qtype === row.qtype)

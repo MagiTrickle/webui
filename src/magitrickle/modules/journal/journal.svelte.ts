@@ -1,6 +1,7 @@
 import { token } from "../../../shared/data/auth.svelte";
 
-import type { JournalQuery } from "../../../shared/modules/journal/data";
+import type { JournalAddition, JournalQuery } from "../../../shared/modules/journal/data";
+import { dnsTypeCode } from "../../../shared/utils/dns-type";
 import { API_BASE } from "../../../shared/utils/fetcher";
 import { clientHost } from "./format";
 import { SSEParser } from "./sse";
@@ -13,10 +14,21 @@ const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
 type JournalRecord = JournalQuery & { entry: JournalEntry };
 
-export function entryMatchesQuery({ entry }: JournalRecord, query: string, filter: MatchFilter) {
-  if (filter === "matched" && !entry.matches.length) return false;
-  if (filter === "unmatched" && entry.matches.length) return false;
+export function entryMatchesQuery(
+  { entry }: JournalRecord,
+  query: string,
+  filter: MatchFilter,
+  added?: JournalAddition,
+) {
+  const matched = !!entry.matches.length || !!added;
+  if (filter === "matched" && !matched) return false;
+  if (filter === "unmatched" && matched) return false;
   if (!query) return true;
+  if (
+    added &&
+    (added.name.toLowerCase().includes(query) || added.pattern.toLowerCase().includes(query))
+  )
+    return true;
   if (entry.name.toLowerCase().includes(query)) return true;
   if (entry.client.toLowerCase().includes(query)) return true;
   if (entry.answers.some((answer) => answer.value.toLowerCase().includes(query))) return true;
@@ -192,7 +204,10 @@ export class JournalStore {
       id: entry.id,
       time_ms: entry.time,
       domain: entry.name,
+      qtype: dnsTypeCode(entry.type) ?? entry.type,
+      protocol: entry.network,
       client: clientHost(entry.client),
+      endpoint: entry.client,
       match_id: entry.matches.at(-1)?.id,
       responseError: entry.rcode === "NOERROR" ? undefined : entry.rcode,
       entry,

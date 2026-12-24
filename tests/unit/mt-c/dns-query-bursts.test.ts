@@ -47,6 +47,17 @@ test("a change of matching group keeps both results visible", () => {
     ],
   );
 });
+test("two different rules in the same group keep their own links", () => {
+  const match_id = "aabbccdd";
+  const bursts = groupDnsBursts([
+    row(1, 1, 1000, { match_id, match_rule_id: "11111111" }),
+    row(2, 28, 1010, { match_id, match_rule_id: "22222222" }),
+  ]);
+  assert.deepEqual(
+    bursts.map((entry) => entry.match_rule_id),
+    ["22222222", "11111111"],
+  );
+});
 test("different devices, transports and ordinary record types remain separate", () => {
   const groups = groupDnsBursts([
     row(1, 1, 1000),

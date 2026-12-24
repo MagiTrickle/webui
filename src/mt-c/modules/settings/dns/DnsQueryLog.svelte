@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Popover } from "bits-ui";
   import { onMount, untrack } from "svelte";
 
   import Button from "../../../../shared/components/ui/Button.svelte";
@@ -11,11 +10,11 @@
   import type { GroupsStore } from "../../groups/groups.svelte";
   import type { SubscriptionsStore } from "../../subscriptions/subscriptions.svelte";
 
-  import { dnsTypeColor } from "../../../../shared/utils/dns-type";
+  import { journalRuleAdder } from "../../../../shared/modules/journal/data";
   import { API_BASE, fetcher } from "../../../../shared/utils/fetcher";
   import { defaultRule } from "../../../utils/defaults";
   import { settingsSection } from "../section-controls";
-  import { dnsQueryType, groupDnsBursts, type DnsQuery } from "./data";
+  import { groupDnsBursts, type DnsQuery } from "./data";
   import { createDnsHistory, parseCaptureState, type CaptureState } from "./history";
   import translations from "./ru.json";
   import { subscribeDnsQueries, type StreamState } from "./stream";
@@ -24,8 +23,9 @@
     active?: boolean;
     groupsStore?: GroupsStore;
     subscriptionsStore?: SubscriptionsStore;
+    onOpenRule: (panelId: string, ruleId: string) => void;
   };
-  let { active = true, groupsStore, subscriptionsStore }: Props = $props();
+  let { active = true, groupsStore, subscriptionsStore, onOpenRule }: Props = $props();
   Object.assign(locales.ru, translations);
   const section = settingsSection();
   let queries = $state.raw<DnsQuery[]>([]);
@@ -194,8 +194,6 @@
       if (mounted) clearing = false;
     }
   }
-  const queryLabel = (qtype: number) =>
-    qtype === 1 ? "IPv4" : qtype === 28 ? "IPv6" : dnsQueryType(qtype);
 </script>
 
 <GenericDialog
@@ -266,46 +264,23 @@
     rules={{
       groups: groupsStore?.data ?? [],
       busy: !groupsStore?.dataLoaded || groupsStore.saving || groupsStore.importPending,
-      add: async (index, type, rule) => {
-        await groupsStore?.addRuleToGroup(index, { ...defaultRule(), type, rule });
-      },
+      open: onOpenRule,
+      add: journalRuleAdder(groupsStore, defaultRule),
     }}
   >
     {#snippet result(row)}
       {#if row.match_id}
-        {@const match = matches.get(row.match_id)}
+        {@const panelId = row.match_id}
+        {@const match = matches.get(panelId)}
+        {@const ruleId = row.match_rule_id}
         <MatchBadge
-          name={match?.name || row.match_id}
+          name={match?.name || panelId}
+          onclick={match && ruleId ? () => onOpenRule(panelId, ruleId) : undefined}
+          title={t("Go to rule")}
           color={match?.color}
           subscription={match?.subscription}
         />
       {/if}
-    {/snippet}
-    {#snippet typeCell(row, exactTime)}
-      <Popover.Root>
-        <Popover.Trigger class="query-details">
-          {#each row.queries as query, i (query.id)}{#if i}{" · "}{/if}<span
-              style:color={dnsTypeColor(query.qtype)}>{queryLabel(query.qtype)}</span
-            >{/each}{#if row.queries.length > 1}&nbsp;({row.queries.length}){/if}
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            role="dialog"
-            class="dns-query-popover"
-            sideOffset={6}
-            collisionPadding={12}
-            aria-label={t("DNS query details")}
-          >
-            {#each row.queries as query (query.id)}
-              <span class="raw-query">
-                {exactTime(query.time_ms)} —
-                <span style:color={dnsTypeColor(query.qtype)}>{dnsQueryType(query.qtype)}</span>
-                (TYPE {query.qtype}) · {query.protocol.toUpperCase()}
-              </span>
-            {/each}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
     {/snippet}
   </JournalPanel>
 </section>
@@ -326,21 +301,6 @@
 
   .dns-query-log {
     min-width: 0;
-  }
-  :global(.query-details) {
-    display: inline-block;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    line-height: 1.3;
-    text-align: inherit;
-    white-space: nowrap;
-    cursor: pointer;
-    text-decoration: underline dotted;
-    text-underline-offset: 0.2rem;
   }
   .sr-only {
     position: absolute;

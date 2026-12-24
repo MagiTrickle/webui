@@ -31,8 +31,11 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 test("a DNS match is optional and must be a valid routing ID", () => {
   assert.ok(isDnsQuery(row()));
   assert.ok(isDnsQuery({ ...row(), match_id: "1234abcd" }));
+  assert.ok(isDnsQuery({ ...row(), match_id: "1234abcd", match_rule_id: "abcd1234" }));
+  assert.equal(isDnsQuery({ ...row(), match_rule_id: "abcd1234" }), false);
   for (const match_id of ["", "1234", "1234ABCe", "123456789", "1234abcd\n", null, 12345678]) {
     assert.equal(isDnsQuery({ ...row(), match_id }), false);
+    assert.equal(isDnsQuery({ ...row(), match_id: "1234abcd", match_rule_id: match_id }), false);
   }
 });
 

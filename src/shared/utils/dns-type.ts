@@ -15,16 +15,28 @@ const records: Record<number, [string, string]> = {
   257: ["CAA", "color-mix(in oklab, var(--violet-light), var(--red))"],
 };
 
-const colors = new Map(Object.values(records));
-colors.set("IPV4", records[1][1]);
-colors.set("IPV6", records[28][1]);
+const codes = new Map(Object.entries(records).map(([code, [name]]) => [name, Number(code)]));
+codes.set("IPV4", 1);
+codes.set("IPV6", 28);
 
-export function dnsQueryType(qtype: number): string {
+export function dnsTypeCode(type: string | number): number | undefined {
+  if (typeof type === "number") return type;
+  const name = type.toUpperCase();
+  return /^TYPE\d+$/.test(name) ? Number(name.slice(4)) : codes.get(name);
+}
+
+export function dnsQueryType(qtype: number | string): string {
+  if (typeof qtype === "string") return qtype;
   return records[qtype]?.[0] ?? `TYPE${qtype}`;
 }
 
+export function dnsQueryLabel(qtype: number | string): string {
+  if (qtype === 1) return "IPv4 (A)";
+  if (qtype === 28) return "IPv6 (AAAA)";
+  return dnsQueryType(qtype);
+}
+
 export function dnsTypeColor(type: string | number): string | undefined {
-  if (typeof type === "number") return records[type]?.[1];
-  const name = type.toUpperCase();
-  return name.startsWith("TYPE") ? records[Number(name.slice(4))]?.[1] : colors.get(name);
+  const code = dnsTypeCode(type);
+  return code === undefined ? undefined : records[code]?.[1];
 }

@@ -1,7 +1,7 @@
-<script lang="ts" generics="Q extends JournalQuery, R extends JournalQuery">
+<script lang="ts" generics="Q extends JournalQuery">
   import { Popover } from "bits-ui";
   import { untrack, type Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { innerWidth } from "svelte/reactivity/window";
 
   import ColumnHeader from "../../components/layout/ColumnHeader.svelte";
@@ -15,8 +15,10 @@
   import { locale, t } from "../../data/locale.svelte";
   import { SizeEstimate } from "../../lib/virtual/size-estimate.svelte";
   import AddRuleDialog from "./AddRuleDialog.svelte";
+  import MatchBadge from "./MatchBadge.svelte";
 
   import { Add, Clear, List, ListOrdered, MoveDown, Pause, Play } from "../../components/ui/icons";
+  import { dnsQueryLabel, dnsTypeColor } from "../../utils/dns-type";
   import {
     filterDnsQueries,
     groupDnsQueries,
@@ -25,24 +27,26 @@
     sortDnsByDomain,
     sortDnsByTime,
     type DnsTimeSort,
+    type JournalAddition,
     type JournalQuery,
     type JournalRules,
     type RuleSource,
   } from "./data";
+  import { matchesJournalRule } from "./suggestions";
 
+  type Row = Q & { queries?: Q[] };
   type Props = {
     queries: Q[];
-    timeline: (queries: Q[]) => R[];
-    typeCell: Snippet<[R, (timestamp: number) => string]>;
+    timeline?: (queries: Q[]) => Row[];
     clientNames?: ReadonlyMap<string, string>;
     searchLabel: string;
     placeholder?: string;
     matchFilter?: Snippet;
     active: boolean;
-    matches?: (row: Q, text: string) => boolean;
-    result?: Snippet<[R, () => void]>;
-    details?: Snippet<[R]>;
-    ruleSource?: (row: R) => RuleSource;
+    matches?: (row: Q, text: string, added?: JournalAddition) => boolean;
+    result?: Snippet<[Q, () => void]>;
+    details?: Snippet<[Q, boolean]>;
+    ruleSource?: (row: Q) => RuleSource;
     rules: JournalRules;
     recording: boolean;
     paused: boolean;
@@ -68,7 +72,6 @@
   let {
     queries,
     timeline,
-    typeCell,
     clientNames,
     searchLabel,
     placeholder,
@@ -98,7 +101,7 @@
   const groupSize = new SizeEstimate(initialRowSize);
   const width = $derived(innerWidth.current ?? 1280);
   let addFor = $state.raw<RuleSource | null>(null);
-  const expanded = new SvelteSet<R>();
+  const expanded = new SvelteSet<Q>();
   let grouped = $state(false);
   let sort = $state<"time" | "domain" | "count">("time");
   let timeSort = $state<DnsTimeSort>("desc");
@@ -120,17 +123,56 @@
     })),
   ]);
 
-  const filtered = $derived(filterDnsQueries(queries, search, device, matches));
+  // Keep just the IDs of rules added here. Look up the current draft so renames,
+  // edits, deletes and a save that replaces the editor objects stay in sync.
+  const addedIds = new SvelteMap<string, string>();
+  const additions = $derived.by(() => {
+    const current: JournalAddition[] = [];
+    for (const [ruleId, groupId] of addedIds) {
+      const group = rules.groups.find((item) => item.id === groupId);
+      const rule = group?.rules.find((item) => item.id === ruleId);
+      if (group && rule?.enable) {
+        current.push({
+          groupId,
+          name: group.name || groupId,
+          color: group.color,
+          ruleId,
+          type: rule.type,
+          pattern: rule.rule,
+        });
+      }
+    }
+    return current.reverse();
+  });
+  function addedMatch(row: Q) {
+    if (row.match_id || !additions.length) return;
+    const aliases = ruleSource?.(row).aliases;
+    return additions.find(
+      ({ type, pattern }) =>
+        matchesJournalRule(row.domain, type, pattern) ||
+        aliases?.some((name) => matchesJournalRule(name, type, pattern)),
+    );
+  }
+
+  const filtered = $derived(
+    filterDnsQueries(
+      queries,
+      search,
+      device,
+      matches && ((row, text) => matches(row, text, addedMatch(row))),
+    ),
+  );
   const groupedRows = $derived.by(() => {
     const rows = groupDnsQueries(filtered);
     if (sort === "count") return sortDnsByCount(rows, countSort);
     if (sort === "domain") return sortDnsByDomain(rows, domainSort);
     return sortDnsByTime(rows, timeSort, (row) => row.lastTime);
   });
+  const individual: Row[] = $derived(timeline?.(filtered) ?? filtered);
   const rows = $derived(
     sort === "domain"
-      ? sortDnsByDomain(timeline(filtered), domainSort)
-      : sortDnsByTime(timeline(filtered), timeSort, (row) => row.time_ms),
+      ? sortDnsByDomain(individual, domainSort)
+      : sortDnsByTime(individual, timeSort, (row) => row.time_ms),
   );
   const total = $derived(grouped ? groupedRows.length : rows.length);
   const rowSize = $derived(grouped ? groupSize : querySize);
@@ -174,17 +216,22 @@
     // A pinned header can be clicked thousands of rows into the previous order.
     if (firstVisible > 0) top?.scrollIntoView({ block: "start", behavior: "instant" });
   }
-  function toggleRow(row: R) {
+  // A live burst can be rebuilt when a sibling arrives. Its first query stays the same.
+  function anchor(row: Row): Q {
+    return row.queries?.[0] ?? row;
+  }
+  function toggleRow(row: Q) {
     if (expanded.has(row)) expanded.delete(row);
     else expanded.add(row);
   }
   // A detail row shares its query's virtual item, but has its own table row number.
   const detailPositions = $derived.by(() => {
-    const positions = new Map<R, number>();
-    if (details && expanded.size) {
+    const positions = new Map<Q, number>();
+    if (expanded.size) {
       const open = new Set(expanded);
       for (let i = 0; i < rows.length && positions.size < open.size; i++) {
-        if (open.has(rows[i])) positions.set(rows[i], i);
+        const query = anchor(rows[i]);
+        if (open.has(query)) positions.set(query, i);
       }
     }
     return positions;
@@ -382,26 +429,21 @@
         <table
           class="dns-table"
           class:grouped
-          class:has-details={!!details}
           aria-label={t("DNS query results")}
           aria-rowcount={total + 1 + (grouped ? 0 : detailPositions.size)}
         >
           <colgroup>
             <col class="time-column" />
             <col class="client-column" />
-            <col class="type-column" />
             <col class="domain-column" />
             <col class="result-column" />
           </colgroup>
           <thead>
             <tr aria-rowindex="1">
               {@render sortHeader("time", "Time", timeSort, "Oldest first", "Newest first")}
-              <th scope="col" colspan={grouped ? 2 : 1}>
+              <th scope="col">
                 <ColumnHeader label={grouped ? t("Clients") : t("Client")} />
               </th>
-              {#if !grouped}
-                <th scope="col"><ColumnHeader label={t("Type")} /></th>
-              {/if}
               {@render sortHeader("domain", "Domain", domainSort, "A to Z", "Z to A")}
               {#if grouped}
                 {@render sortHeader(
@@ -424,7 +466,7 @@
           {@const item = groupedRows[index]}
           <tr class="summary" aria-rowindex={index + 2}>
             <td class="timestamp">{@render timestamp(index)}</td>
-            <td class="client" colspan="2">
+            <td class="client">
               <span class="cell-value client-identities">
                 {#each item.clients.slice(0, item.clients.length > 2 ? 1 : 2) as client (client)}
                   {@render clientIdentity(client)}
@@ -462,30 +504,28 @@
           </tr>
         {:else}
           {@const row = rows[index]}
-          {@const open = expanded.has(row)}
+          {@const query = anchor(row)}
+          {@const added = addedMatch(row)}
+          {@const open = expanded.has(query)}
           {@const rowNumber = queryRowNumber(index)}
           {@const add = () => (addFor = ruleSource?.(row) ?? { name: row.domain })}
-          {@const toggle = () => toggleRow(row)}
+          {@const toggle = () => toggleRow(query)}
           <tr
             class="entry"
-            class:expandable={!!details}
             class:open
             data-entry-id={row.id}
             aria-rowindex={rowNumber}
-            onclick={details
-              ? (event) => {
-                  if (
-                    (event.target as Element).closest("button, a") ||
-                    window.getSelection()?.toString()
-                  )
-                    return;
-                  toggle();
-                }
-              : undefined}
+            onclick={(event) => {
+              if (
+                (event.target as Element).closest("button, a") ||
+                window.getSelection()?.toString()
+              )
+                return;
+              toggle();
+            }}
           >
             <td class="timestamp">{@render timestamp(index)}</td>
             <td class="client">{@render clientIdentity(row.client)}</td>
-            <td class="type">{@render typeCell(row, exactTime)}</td>
             <td class="domain">
               <div class="domain-content">
                 <span class="cell-value name" title={row.domain}>{row.domain}</span>
@@ -493,32 +533,58 @@
               </div>
             </td>
             <td class="result">
-              <div class="result-content">
-                {#if result && row.match_id}{@render result(row, toggle)}{:else}{@render addButton(
-                    add,
-                  )}{/if}
-                {#if details}
-                  <Button
-                    small
-                    type="button"
-                    class="row"
-                    aria-expanded={open}
-                    aria-label={row.domain}
-                    onclick={toggle}
-                  >
-                    <MoveDown size={16} />
-                  </Button>
+              <div class="result-content" class:matched={!!row.match_id || !!added}>
+                {#if result && row.match_id}
+                  {@render result(row, toggle)}
+                {:else if added}
+                  <MatchBadge
+                    name={added.name}
+                    color={added.color}
+                    title={t("Go to rule")}
+                    onclick={() => rules.open(added.groupId, added.ruleId)}
+                  />
+                {:else}
+                  {@render addButton(add)}
                 {/if}
+                <Button
+                  small
+                  type="button"
+                  class="row"
+                  aria-expanded={open}
+                  aria-label={row.domain}
+                  onclick={toggle}
+                >
+                  <MoveDown size={16} />
+                </Button>
               </div>
             </td>
           </tr>
-          {#if open && details}
+          {#if open}
             <tr class="details" aria-rowindex={rowNumber + 1}>
-              <td colspan="5">
-                {@render details(row)}
-                <Button type="button" small class="detail-add" onclick={add} disabled={rules.busy}>
-                  <Add size={16} />{t("Add rule to group")}
-                </Button>
+              <td colspan="4">
+                <dl aria-label={t("DNS query details")}>
+                  <dt>{t("Domain")}</dt>
+                  <dd>{row.domain}</dd>
+                  <dt>{t("Client")}</dt>
+                  <dd>{row.endpoint || row.client || "—"} · {row.protocol.toUpperCase()}</dd>
+                  <dt>{t("Type")}</dt>
+                  <dd class="query-types">
+                    {#each row.queries ?? [row] as item (item.id)}
+                      <span class="raw-query">
+                        <span
+                          class="query-type"
+                          style:color={dnsTypeColor(item.qtype)}
+                          title={typeof item.qtype === "number" ? "TYPE " + item.qtype : undefined}
+                          >{dnsQueryLabel(item.qtype)}</span
+                        >
+                        <time datetime={new Date(item.time_ms).toISOString()}
+                          >{exactTime(item.time_ms)}</time
+                        >
+                      </span>
+                    {/each}
+                  </dd>
+                  {@render details?.(row, !!added)}
+                </dl>
               </td>
             </tr>
           {/if}
@@ -527,7 +593,12 @@
     </VirtualList>
   {/if}
 </PanelSurface>
-<AddRuleDialog entry={addFor} {rules} onclose={() => (addFor = null)} />
+<AddRuleDialog
+  entry={addFor}
+  {rules}
+  onadded={(groupId, ruleId) => addedIds.set(ruleId, groupId)}
+  onclose={() => (addFor = null)}
+/>
 
 <style>
   .client-identity {
@@ -621,8 +692,7 @@
     background-color: var(--bg-dark);
     border-color: var(--bg-light-extra);
   }
-  :global(.dns-panel button:focus-visible),
-  :global(.query-details:focus-visible) {
+  :global(.dns-panel button:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -656,22 +726,10 @@
     width: 7rem;
   }
   .client-column {
-    width: 8.5rem;
-  }
-  .type-column {
-    width: 10.5rem;
-  }
-  .has-details .client-column {
     width: 9.5rem;
   }
-  .has-details .type-column {
-    width: 4.5rem;
-  }
   .result-column {
-    width: clamp(7rem, 14vw, 8.5rem);
-  }
-  .has-details .result-column {
-    width: 10rem;
+    width: clamp(8rem, 16vw, 10rem);
   }
   th {
     padding: 0;
@@ -697,7 +755,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .entry.expandable {
+  .entry {
     cursor: pointer;
   }
   .entry:hover,
@@ -727,12 +785,6 @@
     font-size: var(--text-small);
     font-variant-numeric: tabular-nums;
   }
-  .type {
-    font-size: var(--text-small);
-    color: var(--text-2);
-    padding-inline: var(--space-1);
-    overflow-wrap: anywhere;
-  }
   :global(.dns-query-popover) {
     z-index: 20;
     box-sizing: border-box;
@@ -746,9 +798,6 @@
     box-shadow: var(--shadow-popover);
     overflow-wrap: anywhere;
   }
-  :global(.dns-query-popover .raw-query) {
-    display: block;
-  }
   :global(.dns-clients-popover) {
     max-height: min(24rem, calc(100vh - 24px));
     overflow-y: auto;
@@ -757,7 +806,6 @@
     margin-top: 0.5rem;
   }
   @media (min-width: 701px) {
-    .type,
     .number,
     .timestamp {
       text-align: center;
@@ -767,27 +815,30 @@
     height: 1px;
     scroll-margin-top: var(--sticky-offset, 0px);
   }
+  td.result {
+    padding-inline: var(--space-1);
+  }
   .result-content {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     gap: var(--space-1);
     min-width: 0;
   }
-  .dns-table:not(.has-details) td.result {
-    padding-inline: var(--space-1);
-  }
-  .has-details .result-content {
-    justify-content: flex-end;
+  @media (min-width: 701px) {
+    .result-content:not(.matched) {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+    }
+    .result-content :global([data-tooltip-trigger]) {
+      grid-column: 2;
+    }
+    .result-content :global(button.row) {
+      justify-self: end;
+    }
   }
   .result-content :global(button.add:hover) {
     color: var(--accent);
-  }
-  :global(.dns-panel button.detail-add) {
-    display: flex;
-    gap: var(--space-1);
-    font-size: var(--text-small);
-    margin: var(--space-2) 0 0 auto;
   }
   :global(button.pending) {
     position: sticky;
@@ -827,7 +878,50 @@
     padding: var(--space-3);
     font-size: var(--text-small);
   }
+  dl {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.35rem 0.8rem;
+    margin: 0;
+  }
+  dl :global(dt) {
+    color: var(--text-2);
+  }
+  dl :global(dd) {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .query-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+  }
+  .raw-query {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .raw-query time {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
   @media (max-width: 700px) {
+    .dns-table tr.details td {
+      padding: var(--space-1);
+    }
+    dl {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .query-types {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: start;
+      column-gap: var(--space-2);
+    }
+    .raw-query {
+      display: contents;
+    }
     .dns-toolbar :global(.dns-search) {
       flex-basis: 100%;
     }
@@ -885,12 +979,8 @@
       padding-block: 0.35rem;
     }
     .dns-table tr.entry {
-      grid-template-columns: max-content minmax(0, 1fr) max-content auto;
-      grid-template-areas: "domain domain domain result" "time client type type";
-    }
-    .dns-table.has-details tr.entry {
-      grid-template-columns: max-content minmax(0, 1fr) fit-content(6rem) auto;
-      grid-template-areas: "domain domain domain domain" "time client type result";
+      grid-template-columns: max-content minmax(0, 1fr) auto;
+      grid-template-areas: "domain domain domain" "time client result";
     }
     .dns-table tr.summary {
       grid-template-columns: max-content minmax(0, 1fr) 5.6rem;
@@ -916,10 +1006,6 @@
     .client {
       grid-area: client;
     }
-    .entry .type {
-      grid-area: type;
-      justify-self: end;
-    }
     .entry .result {
       grid-area: result;
       justify-self: end;
@@ -934,21 +1020,12 @@
     }
   }
   @media (max-width: 379px) {
-    .dns-table:not(.has-details) tr.entry {
+    .dns-table tr.entry {
       column-gap: var(--space-1);
     }
     .dns-table th.sortable {
       padding-inline: 0;
     }
-    .dns-table.has-details tr.entry {
-      grid-template-columns: max-content minmax(0, 1fr) auto;
-      grid-template-areas: "domain domain result" "time client type";
-    }
-    .has-details .entry .type {
-      max-width: 6rem;
-      text-align: right;
-    }
-    .entry .type,
     .entry .timestamp,
     .entry .client {
       font-size: var(--text-caption);
