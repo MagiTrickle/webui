@@ -64,6 +64,7 @@
         onclick={onSave}
         id={saveButtonId}
         aria-label={saveLabel}
+        aria-disabled={!canSave}
         class="accent"
         inactive={!canSave}
       >
