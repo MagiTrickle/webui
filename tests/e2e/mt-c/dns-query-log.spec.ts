@@ -319,7 +319,7 @@ for (const width of [1280, 390]) {
     await expect(region.locator('tbody[data-virtual-index="0"]')).toBeInViewport();
     const save = page.locator("#save-settings");
     const saveNode = await save.elementHandle();
-    await expect(save).toBeDisabled();
+    await expect(save).toBeHidden();
     await region.getByRole("searchbox").fill("example");
     await page.keyboard.press("Control+f");
     await expect(region.getByRole("searchbox")).toBeFocused();
@@ -329,6 +329,7 @@ for (const width of [1280, 390]) {
     for (let i = 0; i < 3; i++) {
       await page.getByRole("tab", { name: "Profiles", exact: true }).click();
       await expect(region).toBeHidden();
+      await expect(save).toBeVisible();
       expect(
         await page.evaluate(() => {
           const event = new KeyboardEvent("keydown", {
@@ -354,7 +355,7 @@ for (const width of [1280, 390]) {
       );
     }
     await expect(page.locator(".settings-page .page-controls")).toHaveCount(1);
-    await expect(save).toBeDisabled();
+    await expect(save).toBeHidden();
     expect(
       await saveNode!.evaluate((node) => node === document.querySelector("#save-settings")),
     ).toBe(true);
@@ -831,7 +832,7 @@ test("recording action morphs the circle into the stop square and back", async (
   expect(await outline.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe("0s");
 });
 
-test("adds a DNS rule to the existing draft, then saves through the groups API", async ({
+test("DNS adds a draft silently and Groups can retry saving it after a conflict", async ({
   page,
   dns,
 }) => {
@@ -845,6 +846,7 @@ test("adds a DNS rule to the existing draft, then saves through the groups API",
     rules: [],
   };
   const region = await setup(page, dns, [group]);
+  await expect(page.locator("#save-settings")).toBeHidden();
   const saves: unknown[] = [];
   await page.route("**/groups?save=true", async (route) => {
     const payload = route.request().postDataJSON();
@@ -874,7 +876,14 @@ test("adds a DNS rule to the existing draft, then saves through the groups API",
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(saves).toHaveLength(0);
-  const save = region.getByRole("button", { name: "Save", exact: true });
+  await expect(page.getByRole("button", { name: /^Save( Changes)?$/ })).toHaveCount(0);
+  await expect(region.getByText("Groups have unsaved changes")).toHaveCount(0);
+  await expect(page.getByText(/Rule added to/)).toHaveCount(0);
+  await page.keyboard.press("Control+s");
+  await page.getByRole("tab", { name: "Routing", exact: true }).click();
+  const save = page.locator("#save-changes");
+  await expect(save).toBeEnabled();
+  expect(saves).toHaveLength(0);
   await save.click();
   await expect.poll(() => saves.length).toBe(1);
   await expect(save).toBeEnabled();
@@ -883,8 +892,10 @@ test("adds a DNS rule to the existing draft, then saves through the groups API",
       { id: group.id, rules: [{ name: "", type: "domain", rule: "another.net", enable: true }] },
     ],
   });
-  await save.click();
-  await expect(save).toBeHidden();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saves.length).toBe(2);
+  await expect(save).toHaveAttribute("aria-busy", "false");
+  await expect(save).toBeDisabled();
   expect(saves).toHaveLength(2);
   expect(saves[1]).toEqual(saves[0]);
 });

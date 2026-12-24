@@ -97,7 +97,7 @@ async function setup(page: Page, dnsUrl: string, language: "en" | "ru") {
 
 for (const language of ["ru", "en"] as const) {
   test(
-    `Routing, Hosts and DNS keep all four action buttons aligned (${language})`,
+    `Routing, Hosts and DNS keep their shared actions aligned (${language})`,
     { tag: process.env.VITE_ENTWARE_KN === "1" ? "@entware_kn" : [] },
     async ({ page, dnsUrl }) => {
       const ru = language === "ru";
@@ -106,9 +106,9 @@ for (const language of ["ru", "en"] as const) {
       await page.getByRole("tab", { name: /DNS/ }).click();
       await page.evaluate(() => document.fonts.ready);
       const controls = page.locator(".page-controls:visible");
-      async function measure() {
+      async function measure(count: number) {
         const buttons = controls.locator(".page-controls-actions").getByRole("button");
-        await expect(buttons).toHaveCount(4);
+        await expect(buttons).toHaveCount(count);
         const positions = [];
         for (const width of [320, 390, 540, 570, 571, 700, 701, 1024, 1280, 1920]) {
           await page.setViewportSize({ width, height: 900 });
@@ -124,7 +124,8 @@ for (const language of ["ru", "en"] as const) {
         }
         return positions;
       }
-      const expected = await measure();
+      await expect(page.locator("#save-settings")).toBeHidden();
+      const dnsActions = await measure(3);
       await page.getByRole("tab", { name: ru ? "Адреса доменов" : "Domain addresses" }).click();
       await page.getByRole("tab", { name: ru ? "Подписки" : "Subscriptions", exact: true }).click();
       await expect(
@@ -132,9 +133,10 @@ for (const language of ["ru", "en"] as const) {
           .locator(".hosts-content:visible")
           .getByText(ru ? /Добавьте новую подписку/ : /Add a new subscription/),
       ).toBeVisible();
-      expect(await measure()).toEqual(expected);
+      const hostsActions = await measure(4);
+      expect(hostsActions.map((row) => row.slice(1))).toEqual(dnsActions);
       await page.getByRole("tab", { name: ru ? "Маршрутизация" : "Routing", exact: true }).click();
-      expect(await measure()).toEqual(expected);
+      expect(await measure(4)).toEqual(hostsActions);
     },
   );
 }
@@ -152,10 +154,12 @@ for (const width of [320, 390, 1280]) {
       await expect(toolbar.getByRole("heading")).toHaveCount(0);
       const profiles = language === "ru" ? "Профили" : "Profiles";
       const dns = language === "ru" ? "DNS-запросы" : "DNS queries";
+      const logs = language === "ru" ? "Логи" : "Logs";
       const labels = [
         profiles,
         ...(process.env.VITE_ENTWARE_KN === "1" ? ["Keenetic"] : []),
         dns,
+        logs,
         profiles,
       ];
       const name = page
@@ -185,32 +189,42 @@ for (const width of [320, 390, 1280]) {
           "aria-selected",
           "true",
         );
-        await expect(actions.getByRole("button")).toHaveCount(
-          label === profiles || label === dns ? 4 : 3,
-        );
-        await expect(save).toBeEnabled();
-        await expect(save).toBeInViewport();
-        const offset = label === profiles || label === dns ? 0 : shift;
+        const hiddenCount = label === logs ? 2 : label === dns ? 1 : 0;
+        const hasContextAction = label === profiles || label === dns || label === logs;
+        const buttons = actions.getByRole("button");
+        await expect(buttons).toHaveCount((hasContextAction ? 4 : 3) - hiddenCount);
+        if (hiddenCount) {
+          await expect(save).toBeHidden();
+          await page.keyboard.press("Control+s");
+        } else {
+          await expect(save).toBeEnabled();
+          await expect(save).toBeInViewport();
+        }
+        const offset = hasContextAction ? 0 : shift;
+        const expected = positions.slice(hiddenCount);
         await expect
-          .poll(async () => Math.abs((await save.boundingBox())!.x - positions[0].x - offset))
+          .poll(async () =>
+            Math.abs((await buttons.first().boundingBox())!.x - expected[0].x - offset),
+          )
           .toBeLessThan(1);
-        const current = await actions.getByRole("button").evaluateAll((nodes) =>
+        const current = await buttons.evaluateAll((nodes) =>
           nodes.slice(0, 3).map((node) => {
             const { x, y } = node.getBoundingClientRect();
             return { x, y };
           }),
         );
-        current.forEach((position, i) => {
-          expect(Math.abs(position.x - positions[i].x - offset)).toBeLessThan(1);
-          expect(Math.abs(position.y - positions[i].y)).toBeLessThan(1);
+        expected.forEach((position, i) => {
+          expect(Math.abs(current[i].x - position.x - offset)).toBeLessThan(1);
+          expect(Math.abs(current[i].y - position.y)).toBeLessThan(1);
         });
         expect(Math.abs((await toolbar.boundingBox())!.height - initialHeight)).toBeLessThan(1);
         const description = page.locator(
           '.settings-content[data-state="active"] .settings-description',
         );
-        if (label === dns) {
+        if (hiddenCount) {
           await expect(description).toHaveCount(0);
-          await expect(page.locator(".dns-query-log .dns-panel")).toBeInViewport();
+          if (label === dns)
+            await expect(page.locator(".dns-query-log .dns-panel")).toBeInViewport();
         } else {
           await expect(description).toBeVisible();
           expect((await description.innerText()).length).toBeGreaterThan(30);
@@ -232,7 +246,13 @@ for (const width of [320, 390, 1280]) {
 // sampling window on the real pointer event so CI scheduling cannot consume it.
 async function captureContextAction(tab: Locator) {
   const capture = await tab.evaluateHandle((trigger) => {
-    const frames: { positions: number[]; count: number; width: number; barWidth: number }[] = [];
+    const frames: {
+      positions: number[];
+      count: number;
+      width: number;
+      barWidth: number;
+      saveOpacity: number;
+    }[] = [];
     const result = new Promise<typeof frames>((resolve, reject) => {
       trigger.addEventListener(
         "pointerdown",
@@ -253,6 +273,7 @@ async function captureContextAction(tab: Locator) {
                 return [x, y];
               }),
               count: buttons.length,
+              saveOpacity: Number(getComputedStyle(buttons[0].closest(".toolbar-action")!).opacity),
               barWidth: parseFloat(getComputedStyle(bar).width),
               width: document.documentElement.scrollWidth,
             });
@@ -302,10 +323,16 @@ test("recording replaces Add without shifting the toolbar during tab changes", a
     frames.some((frame) => frame.barWidth > 4.1 && frame.barWidth < initialBarWidth - 0.1),
   ).toBe(true);
   expect(frames.at(-1)!.barWidth).toBeCloseTo(4, 1);
+  expect(frames.some(({ saveOpacity }) => saveOpacity > 0 && saveOpacity < 1)).toBe(true);
+  expect(frames.at(-1)!.saveOpacity).toBe(0);
   const actions = page.locator(".settings-toolbar .page-controls-actions");
   await expect(actions.getByRole("button", { name: "Start recording", exact: true })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Add profile", exact: true })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Profiles", exact: true }).click();
+  const returning = await captureContextAction(
+    page.getByRole("tab", { name: "Profiles", exact: true }),
+  );
+  expect(returning.some(({ saveOpacity }) => saveOpacity > 0 && saveOpacity < 1)).toBe(true);
+  expect(returning.at(-1)!.saveOpacity).toBe(1);
   await expect(actions.getByRole("button", { name: "Add profile", exact: true })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Start recording", exact: true })).toHaveCount(
     0,

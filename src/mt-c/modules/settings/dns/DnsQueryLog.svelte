@@ -208,7 +208,7 @@
     dirty: false,
     canSave: false,
     onSave: async () => {},
-    saveLabel: t("Save Changes"),
+    hideSave: true,
     contextAction: {
       label: capture?.enabled ? t("Stop recording") : t("Start recording"),
       icon: capture?.enabled ? "stop" : "record",
@@ -249,9 +249,6 @@
     rules={{
       groups: groupsStore?.data ?? [],
       busy: !groupsStore?.dataLoaded || groupsStore.saving || groupsStore.importPending,
-      dirty: !!groupsStore?.hasUnsavedChanges,
-      canSave: !!groupsStore?.canSave && !groupsStore.importPending,
-      save: () => groupsStore?.saveChanges(),
       add: async (index, type, rule) => {
         await groupsStore?.addRuleToGroup(index, { ...defaultRule(), type, rule });
       },

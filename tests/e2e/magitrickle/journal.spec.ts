@@ -126,11 +126,23 @@ const TAB_NAMES: Record<string, string> = {
 };
 
 async function openTab(page: Page, tab: string) {
-  if (tab === "groups") return;
   const menuButton = page.locator(".mobile-dropdown-btn");
   await expect(menuButton).toBeAttached();
   if (await menuButton.isVisible()) await menuButton.click();
   await page.getByRole("tab", { name: TAB_NAMES[tab] ?? tab }).click();
+}
+
+async function saveFromGroups(page: Page, server: JournalServer) {
+  await expect(page.getByRole("button", { name: /^Save( Changes)?$/ })).toHaveCount(0);
+  await expect(page.getByText("Groups have unsaved changes")).toHaveCount(0);
+  await expect(page.getByText(/Rule added to/)).toHaveCount(0);
+  expect(server.savedGroups).toBeNull();
+  await openTab(page, "groups");
+  const save = page.locator("#save-changes");
+  await expect(save).not.toHaveClass(/inactive/);
+  await save.click();
+  await expect.poll(() => server.savedGroups).not.toBeNull();
+  await expect(save).toHaveClass(/inactive/);
 }
 
 /**
@@ -211,7 +223,7 @@ async function setup(
   });
 
   await page.goto("/");
-  await openTab(page, options.tab ?? "journal");
+  if (options.tab !== "groups") await openTab(page, options.tab ?? "journal");
   if (!options.tab || options.tab === "journal") await start(page);
   return server;
 }
@@ -420,6 +432,7 @@ test.describe("DNS journal", () => {
 
   test("adds a rule for an unmatched query to a group", async ({ page }) => {
     const server = await setup(page, { initial: [entry("www.news.example.org")] });
+    await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
 
     await row(page, "www.news.example.org").locator("button.add").click();
     const dialog = page.locator("[data-dialog-content]");
@@ -453,13 +466,9 @@ test.describe("DNS journal", () => {
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    // The rule goes into the unsaved groups state; the journal offers to save it.
-    await expect(page.locator(".unsaved")).toBeVisible();
-    await page.locator(".unsaved").getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => server.savedGroups).not.toBeNull();
+    await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({ type: "wildcard", rule: "*example.org" });
-    await expect(page.locator(".unsaved")).toBeHidden();
   });
 
   test("mobile namespace suggestions include aliases and leave the pattern editable", async ({
@@ -490,9 +499,7 @@ test.describe("DNS journal", () => {
     await expect(dialog.getByRole("button", { name: "Type" })).toHaveText("Namespace");
     await pattern.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(page.locator(".unsaved")).toBeVisible();
-    await page.getByRole("button", { name: "Save Changes", exact: true }).click();
-    await expect(page.locator(".unsaved")).toBeHidden();
+    await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({
       type: "namespace",
@@ -508,12 +515,12 @@ test.describe("DNS journal", () => {
     const dialog = page.locator("[data-dialog-content]");
     await dialog.getByRole("button", { name: "steamserver.net", exact: true }).click();
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
-    await page.locator(".unsaved").getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => server.savedGroups).not.toBeNull();
+    await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({ type: "namespace", rule: "steamserver.net" });
 
     // The journal does not guess on its own: the row changes only once the server says so.
+    await openTab(page, "journal");
     await expect(steam().locator("button.add")).toBeVisible();
 
     // A new connection replays the buffer with groups matched against the current rules.

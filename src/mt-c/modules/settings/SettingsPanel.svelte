@@ -87,7 +87,7 @@
   );
 
   async function saveAll() {
-    if (!canSave) return;
+    if (visibleControls?.hideSave || !canSave) return;
     // Confirm runtime changes before writing any section, then apply them last
     // so listener/auth changes cannot interrupt the other settings saves.
     const pending = sections
@@ -172,6 +172,7 @@
   <div class="settings-toolbar" bind:offsetHeight={toolbarHeight}>
     <PageControls
       {canSave}
+      hideSave={visibleControls?.hideSave}
       hasUnsavedChanges={dirty || transfer.pending()}
       saveBusy={saving || (transfer.pending() && transfer.busy())}
       controlsClass="settings-controls"
@@ -186,9 +187,8 @@
       canExport={!visibleControls?.exportAction?.disabled}
       importLabel={t("Import Config")}
       onExport={visibleControls?.exportAction?.onclick ?? (() => void transfer.exportConfig())}
-      onImport={visibleControls?.hideImport
-        ? undefined
-        : (event) => void transfer.importConfig(event)}
+      hideImport={visibleControls?.hideImport}
+      onImport={(event) => void transfer.importConfig(event)}
       addLabel={visibleControls?.addLabel}
       canAdd={visibleControls?.canAdd ?? false}
       onAdd={visibleControls?.onAdd}

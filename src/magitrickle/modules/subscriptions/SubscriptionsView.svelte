@@ -69,6 +69,7 @@
 
 <div class="subscriptions-page">
   <PageControls
+    active={navigation.activeTab === "subscriptions"}
     actionsClass="subscription-controls-actions"
     controlsClass="subscription-controls"
     addLabel={t("Add Subscription")}

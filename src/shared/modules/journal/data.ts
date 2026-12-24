@@ -110,9 +110,6 @@ export type JournalRules = {
     interface: string;
     profile?: string;
   }[];
-  dirty: boolean;
-  canSave: boolean;
   busy: boolean;
-  save: () => void;
   add: (index: number, type: string, rule: string) => Promise<void>;
 };

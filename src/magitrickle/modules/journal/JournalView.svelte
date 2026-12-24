@@ -85,15 +85,14 @@
 
 <section class="journal-page" aria-label={t("DNS queries")}>
   <PageControls
-    sticky={false}
+    {active}
     canSave={navigation.canSave}
+    saveLabel={navigation.saveLabel}
+    sticky={false}
     exportLabel={t("Export Config")}
     importLabel={t("Import Config")}
     {onExport}
     {onImport}
-    onSave={() => navigation.saveAll()}
-    saveButtonId="save-journal"
-    saveLabel={navigation.saveLabel}
   >
     {#snippet contextAction()}
       <Tooltip value={recordLabel}>
@@ -141,10 +140,7 @@
     }}
     rules={{
       groups: navigation.groups?.data ?? [],
-      dirty: navigation.groupsDirty,
       busy: navigation.isSaving || !navigation.groups?.dataLoaded,
-      canSave: navigation.canSave,
-      save: () => navigation.saveAll(),
       add: async (index, type, rule) => {
         await navigation.groups?.addRuleToGroup(index, { ...defaultRule(), type, rule });
       },

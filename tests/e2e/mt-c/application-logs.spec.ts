@@ -164,6 +164,7 @@ for (const locale of ["en", "ru"]) {
         .getByRole("tab", { name: locale === "ru" ? "Настройки" : "Settings", exact: true })
         .click();
       await page.getByRole("tab", { name: locale === "ru" ? "Логи" : "Logs", exact: true }).click();
+      await expect(page.locator("#save-settings")).toBeHidden();
       const panel = page.locator(".application-logs");
       const rows = panel.locator(".line:not(.session)");
       await expect(rows).toHaveCount(8);

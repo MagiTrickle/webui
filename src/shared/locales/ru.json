@@ -198,7 +198,6 @@
   "DNS recording is off": "Запись DNS-запросов выключена",
   "Viewing is paused; recording continues.": "Просмотр приостановлен; запись продолжается.",
   "Show all clients": "Показать всех клиентов",
-  "Groups have unsaved changes": "В группах есть несохранённые изменения",
   "Save": "Сохранить",
   "Show new": "Показать новые",
   "To group": "В группу",
@@ -208,8 +207,6 @@
   "This group is disabled: the rule will not route anything.": "Группа выключена: правило ничего не будет маршрутизировать.",
   "The query also matches group": "Запрос также совпадает с группой",
   "which is applied later and will still win.": "которая применяется позже и останется в приоритете.",
-  "Rule added to group": "Правило добавлено в группу",
-  "Don't forget to save changes": "Не забудьте сохранить изменения",
   "A to Z": "От А до Я",
   "Z to A": "От Я до А"
 }

@@ -10,7 +10,6 @@
 
   import { LayoutList } from "../../components/ui/icons";
   import { RULE_TYPES } from "../../types";
-  import { toast } from "../../utils/events";
   import { isValidNamespace, VALIDATOR_MAP } from "../../utils/rule-validators";
   import { RULE_TYPE_ICONS } from "../groups/rule-type-icons";
   import type { JournalRules, RuleSource } from "./data";
@@ -105,9 +104,6 @@
         pattern,
       );
       lastGroup.current = group.id;
-      toast.success(
-        `${t("Rule added to group")} «${group.name || group.id}». ${t("Don't forget to save changes")}`,
-      );
       onclose();
     } finally {
       submitting = false;

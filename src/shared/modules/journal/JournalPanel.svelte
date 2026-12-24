@@ -16,16 +16,7 @@
   import { SizeEstimate } from "../../lib/virtual/size-estimate.svelte";
   import AddRuleDialog from "./AddRuleDialog.svelte";
 
-  import {
-    Add,
-    Clear,
-    List,
-    ListOrdered,
-    MoveDown,
-    Pause,
-    Play,
-    Save,
-  } from "../../components/ui/icons";
+  import { Add, Clear, List, ListOrdered, MoveDown, Pause, Play } from "../../components/ui/icons";
   import {
     filterDnsQueries,
     groupDnsQueries,
@@ -284,14 +275,6 @@
   </Button>
 {/snippet}
 
-{#if rules.dirty}
-  <div class="unsaved">
-    <span>{t("Groups have unsaved changes")}</span>
-    <Button small disabled={!rules.canSave} inactive={!rules.canSave} onclick={rules.save}
-      ><Save size={16} />{t("Save")}</Button
-    >
-  </div>
-{/if}
 <div bind:this={top} class="top" aria-hidden="true"></div>
 {#if buffer?.count}
   <Button
@@ -771,7 +754,6 @@
     height: 1px;
     scroll-margin-top: var(--sticky-offset, 0px);
   }
-  .unsaved,
   .result-content,
   :global(.dns-panel button.add) {
     display: flex;
@@ -779,13 +761,6 @@
     gap: var(--space-1);
     min-width: 0;
   }
-  .unsaved {
-    justify-content: space-between;
-    color: var(--yellow-bright);
-    padding: var(--space-2);
-    font-size: var(--text-small);
-  }
-  .unsaved :global(button),
   :global(.dns-panel button.detail-add),
   :global(.dns-panel button.add) {
     gap: var(--space-1);

@@ -7,6 +7,7 @@
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import Toast from "../../../shared/components/feedback/Toast.svelte";
   import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
+  import { initPageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
@@ -73,12 +74,11 @@
   import type { Subscription } from "../../types";
   import { isValidPriority } from "../../utils/priority";
   import { initDocumentScrollShortcuts, scrollToDocumentBoundary } from "../../utils/scroll-motion";
-  import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
 
   onMount(initDocumentScrollShortcuts);
 
   let { active = true }: { active?: boolean } = $props();
-  setContext<PageControlsMotion>(PAGE_CONTROLS_MOTION, {});
+  initPageControlsMotion();
 
   const lastActiveTab = persistedState("active_tab", "routing");
   const lastRoutingTab = persistedState("routing_tab", "groups");
