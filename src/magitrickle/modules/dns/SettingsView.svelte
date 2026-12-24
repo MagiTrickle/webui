@@ -14,8 +14,12 @@
       <Tabs.Trigger value="keenetic">{t("Keenetic")}</Tabs.Trigger>
       <Tabs.Trigger value="dns">{t("DNS interception")}</Tabs.Trigger>
     </Tabs.List>
-    <Tabs.Content value="keenetic"><KeeneticPolicyView /></Tabs.Content>
-    <Tabs.Content value="dns"><DnsProxyView /></Tabs.Content>
+    <Tabs.Content value="keenetic">
+      {#if section === "keenetic"}<KeeneticPolicyView />{/if}
+    </Tabs.Content>
+    <Tabs.Content value="dns">
+      {#if section === "dns"}<DnsProxyView />{/if}
+    </Tabs.Content>
   </Tabs.Root>
 {:else}
   <DnsProxyView />
