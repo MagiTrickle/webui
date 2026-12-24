@@ -65,6 +65,10 @@ export function createEventParser(emit: (event: StreamEvent) => void) {
   };
 }
 
+function isMatchId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}$/.test(value);
+}
+
 export function isDnsQuery(value: unknown): value is DnsQuery {
   if (!value || typeof value !== "object") return false;
   const row = value as DnsQuery;
@@ -75,6 +79,9 @@ export function isDnsQuery(value: unknown): value is DnsQuery {
     typeof row.client === "string" &&
     row.client.length <= 48 &&
     (row.client_name === undefined || typeof row.client_name === "string") &&
+    (row.match_id === undefined || isMatchId(row.match_id)) &&
+    (row.match_rule_id === undefined ||
+      (row.match_id !== undefined && isMatchId(row.match_rule_id))) &&
     typeof row.domain === "string" &&
     row.domain.length <= 1024 &&
     Number.isInteger(row.qtype) &&

@@ -1,31 +1,34 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
-  import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
-  import SearchField from "../../../shared/components/ui/SearchField.svelte";
+  import ContextActionIcon from "../../../shared/components/ui/ContextActionIcon.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import PageToolbar from "../../components/layout/PageToolbar.svelte";
+  import JournalPanel from "../../../shared/modules/journal/JournalPanel.svelte";
+  import PageControls from "../../components/layout/PageControls.svelte";
   import { navigation } from "../../data/navigation.svelte";
-  import JournalRow from "./components/JournalRow.svelte";
-  import AddRuleDialog from "./dialogs/AddRuleDialog.svelte";
-  import { JournalStore, type MatchFilter } from "./journal.svelte";
+  import JournalDetails from "./components/JournalDetails.svelte";
+  import MatchBadge from "./components/MatchBadge.svelte";
+  import { entryMatchesQuery, JournalStore, type MatchFilter } from "./journal.svelte";
 
-  import { Clear, Pause, Play, Save } from "../../../shared/components/ui/icons";
-  import type { JournalEntry } from "./types";
+  import { journalRuleAdder } from "../../../shared/modules/journal/data";
+  import { defaultRule } from "../../utils/defaults";
+
+  type Props = {
+    onExport: () => void;
+    onImport: (event: Event) => void;
+  };
+
+  let { onExport, onImport }: Props = $props();
 
   const store = new JournalStore();
-
-  let pageVisible = $state(
-    typeof document === "undefined" || document.visibilityState === "visible",
-  );
-  let active = $derived(navigation.activeTab === "journal");
-  let listRef = $state<HTMLElement>();
-  let topSentinel = $state<HTMLDivElement>();
-  let addFor = $state<JournalEntry | null>(null);
-
+  let recording = $state(false);
+  const recordLabel = $derived(recording ? t("Stop recording") : t("Start recording"));
+  let filter = $state<MatchFilter>("all");
+  let pageVisible = $state(!document.hidden);
+  const active = $derived(navigation.activeTab === "journal");
   const filterOptions = $derived([
     { value: "all", label: t("All queries") },
     { value: "matched", label: t("Routed to a group") },
@@ -33,298 +36,141 @@
   ]);
 
   $effect(() => {
-    store.setWanted(active && pageVisible);
+    const wanted = recording && active && pageVisible;
+    untrack(() => store.setWanted(wanted));
   });
-
-  // Hidden tabs keep their scroll position meaningless for this list.
-  $effect(() => {
-    if (!active || !topSentinel) {
-      store.setScrolledAway(false);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1);
-        if (!entry) return;
-        store.setScrolledAway(!entry.isIntersecting && entry.boundingClientRect.top < 0);
-      },
-      { rootMargin: "40px 0px 0px 0px" },
-    );
-    observer.observe(topSentinel);
-    return () => observer.disconnect();
-  });
-
   onDestroy(() => store.destroy());
 
   function showNew() {
-    if (store.paused) {
-      store.togglePaused();
-    } else {
-      store.releasePending();
-      listRef?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (store.paused) store.togglePaused();
+    store.releasePending();
+  }
+
+  function toggleRecording() {
+    recording = !recording;
+    if (!recording) {
+      store.setWanted(false);
+      showNew();
     }
   }
 
-  let groupsUnsaved = $derived(navigation.groupsDirty && navigation.canSave);
-  let indicatorStatus = $derived(
-    store.paused
-      ? "paused"
-      : store.status === "live" || store.status === "reconnecting" || store.status === "connecting"
-        ? store.status
-        : "",
-  );
+  const notice = $derived.by(() => {
+    if (!recording && !store.entries.length)
+      return {
+        variant: "neutral" as const,
+        text: t("DNS recording is off"),
+        subtitle: t("Start recording to load recent queries and follow new ones."),
+      };
+    if (store.status === "disabled")
+      return {
+        variant: "neutral" as const,
+        text: t("DNS journal is disabled"),
+        subtitle: t("Set app.dnsJournal.size in the config"),
+      };
+    if (store.status === "busy")
+      return {
+        variant: "error" as const,
+        text: t("Too many open journals"),
+        subtitle: t("Close the journal in other tabs"),
+      };
+    if (recording && !store.entries.length && store.status !== "live" && !store.pending.length)
+      return {
+        variant: "loading" as const,
+        text: store.status === "reconnecting" ? t("Reconnecting...") : t("Connecting..."),
+      };
+    return undefined;
+  });
 </script>
 
-<svelte:document
-  onvisibilitychange={() => (pageVisible = document.visibilityState === "visible")}
-/>
+<svelte:document onvisibilitychange={() => (pageVisible = !document.hidden)} />
 
-<div class="journal-page">
-  <PageToolbar class="controls" actionsClass="journal-toolbar-actions" sticky={false}>
-    {#snippet search()}
-      <SearchField
-        expandable
-        class="journal-controls-search"
-        label={t("Domain, client, IP or group...")}
-        bind:value={store.search}
+<section class="journal-page" aria-label={t("DNS queries")}>
+  <PageControls
+    {active}
+    canSave={navigation.canSave}
+    saveLabel={navigation.saveLabel}
+    sticky={false}
+    exportLabel={t("Export Config")}
+    importLabel={t("Import Config")}
+    {onExport}
+    {onImport}
+  >
+    {#snippet contextAction()}
+      <Tooltip value={recordLabel}>
+        <Button
+          type="button"
+          class="record"
+          aria-label={recordLabel}
+          aria-description={t(
+            "Recording and clearing only affect this tab. The server keeps its history.",
+          )}
+          aria-pressed={recording}
+          onclick={toggleRecording}
+        >
+          <ContextActionIcon mode={recording ? "stop" : "record"} />
+        </Button>
+      </Tooltip>
+    {/snippet}
+  </PageControls>
+  <JournalPanel
+    {active}
+    queries={store.entries}
+    matches={(row, text, added) => entryMatchesQuery(row, text, filter, added)}
+    searchLabel={t("Domain, client, IP or group...")}
+    {recording}
+    paused={store.paused}
+    onpause={() => store.togglePaused()}
+    clearLabel={t("Clear (only in this tab)")}
+    onclear={() => store.clear()}
+    buffer={{
+      count: store.pending.length,
+      show: showNew,
+      setScrolledAway: (away) => store.setScrolledAway(away),
+    }}
+    {notice}
+    emptyText={t("No DNS queries yet")}
+    status={store.status === "reconnecting" ? t("Reconnecting...") : undefined}
+    ruleSource={({ entry }) => ({
+      name: entry.name,
+      aliases: entry.answers.filter((a) => a.type === "CNAME").map((a) => a.value),
+      winner: entry.matches.at(-1),
+    })}
+    rules={{
+      groups: navigation.groups?.data ?? [],
+      subscriptions: navigation.subscriptions?.data ?? [],
+      busy: navigation.isSaving || !navigation.groups?.dataLoaded,
+      open: (groupId, ruleId) => navigation.focusGroupRule(groupId, ruleId),
+      add: journalRuleAdder(navigation.groups, defaultRule),
+    }}
+  >
+    {#snippet matchFilter()}
+      <Select
+        bounded
+        class="filter"
+        options={filterOptions}
+        bind:selected={filter}
+        ariaLabel={t("Filter")}
       />
     {/snippet}
-
-    {#snippet actions()}
-      <div class="status-filter">
-        {#if indicatorStatus}
-          <span class="status" data-status={indicatorStatus} aria-hidden="true"></span>
-        {/if}
-        <div class="filter">
-          <Select
-            options={filterOptions}
-            selected={store.matchFilter}
-            onValueChange={(value) => (store.matchFilter = value as MatchFilter)}
-            ariaLabel={t("Filter")}
-          />
-        </div>
-      </div>
-
-      <div class="actions">
-        <Tooltip value={store.paused ? t("Resume") : t("Pause")}>
-          <Button
-            type="button"
-            onclick={() => store.togglePaused()}
-            aria-label={t("Pause")}
-            aria-pressed={store.paused}
-          >
-            {#if store.paused}
-              <Play size={22} />
-            {:else}
-              <Pause size={22} />
-            {/if}
-          </Button>
-        </Tooltip>
-        <Tooltip value={t("Clear (only in this tab)")}>
-          <Button
-            type="button"
-            onclick={() => store.clear()}
-            aria-label={t("Clear (only in this tab)")}
-          >
-            <Clear size={22} />
-          </Button>
-        </Tooltip>
-      </div>
-    {/snippet}
-  </PageToolbar>
-
-  {#if groupsUnsaved}
-    <div class="unsaved">
-      <span>{t("Groups have unsaved changes")}</span>
-      <Button small onclick={() => navigation.saveAll()}>
-        <Save size={16} />
-        <span>{t("Save")}</span>
-      </Button>
-    </div>
-  {/if}
-
-  {#if store.pending.length}
-    <button type="button" class="pending" onclick={showNew}>
-      {store.paused ? t("Resume") : t("Show new")} · +{store.pending.length}
-    </button>
-  {/if}
-
-  {#if store.status === "disabled"}
-    <Placeholder
-      variant="neutral"
-      minHeight="auto"
-      subtitle={t("Set app.dnsJournal.size in the config")}
-    >
-      {t("DNS journal is disabled")}
-    </Placeholder>
-  {:else if store.status === "busy"}
-    <Placeholder variant="error" minHeight="auto" subtitle={t("Close the journal in other tabs")}>
-      {t("Too many open journals")}
-    </Placeholder>
-  {:else if !store.entries.length && !store.pending.length && (store.status === "connecting" || store.status === "idle")}
-    <Placeholder variant="loading" minHeight="auto">{t("Connecting...")}</Placeholder>
-  {:else if !store.entries.length && !store.pending.length && store.status === "reconnecting"}
-    <Placeholder variant="loading" minHeight="auto">{t("Reconnecting...")}</Placeholder>
-  {:else if !store.entries.length && !store.pending.length}
-    <Placeholder variant="neutral" minHeight="auto" subtitle={t("New queries will appear here")}>
-      {t("No DNS queries yet")}
-    </Placeholder>
-  {:else if store.entries.length && !store.filtered.length}
-    <Placeholder variant="empty" minHeight="auto">{t("No matches found")}</Placeholder>
-  {/if}
-
-  {#if store.filtered.length}
-    <div class="list" bind:this={listRef}>
-      <div class="top-sentinel" bind:this={topSentinel} aria-hidden="true"></div>
-      {#each store.visible as entry (entry.id)}
-        <JournalRow
-          {entry}
-          expanded={store.expanded[entry.id] ?? false}
-          ontoggle={() => store.toggleExpanded(entry.id)}
-          onadd={() => (addFor = entry)}
-        />
-      {/each}
-
-      {#if store.filtered.length > store.visible.length}
-        <button type="button" class="show-more" onclick={() => store.showMore()}>
-          {t("Show more")} ({store.filtered.length - store.visible.length})
-        </button>
+    {#snippet result(row, toggle)}
+      {@const matches = row.entry.matches}
+      <MatchBadge match={matches[matches.length - 1]} />
+      {#if matches.length > 1}
+        <Button small class="more" title={t("Also matched, but overridden")} onclick={toggle}
+          >+{matches.length - 1}</Button
+        >
       {/if}
-    </div>
-  {/if}
-</div>
-
-<AddRuleDialog entry={addFor} onclose={() => (addFor = null)} />
+    {/snippet}
+    {#snippet details(row, added)}<JournalDetails entry={row.entry} {added} />{/snippet}
+  </JournalPanel>
+</section>
 
 <style>
-  :global(.journal-toolbar-actions) {
-    gap: 0.6rem;
-    min-width: 0;
+  .journal-page :global(button.record[aria-pressed="true"] svg) {
+    color: var(--red);
   }
-
-  .status-filter {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-width: 0;
-  }
-
-  .filter {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-
-  .filter :global(.select-wrap),
-  .filter :global([data-select-root]),
-  .filter :global([data-select-trigger]) {
-    max-width: 100%;
-  }
-
-  .filter :global([data-select-trigger]) {
-    padding: 0.1rem 0.25rem;
-    font-size: 0.9rem;
-  }
-
-  .actions {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    gap: 0.5rem;
-  }
-
-  .status {
-    flex-shrink: 0;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: var(--text-2);
-  }
-
-  .status[data-status="live"] {
-    background: var(--green);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--green) 25%, transparent);
-  }
-
-  .status[data-status="reconnecting"],
-  .status[data-status="connecting"] {
-    background: var(--yellow);
-  }
-
-  .unsaved {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-    padding: 0.4rem 0.5rem 0.4rem 0.8rem;
-    border-radius: 0.5rem;
-    border: 1px solid color-mix(in oklab, var(--yellow) 45%, transparent);
-    background: color-mix(in oklab, var(--yellow) 8%, transparent);
-    font-size: 0.9rem;
-  }
-
-  .unsaved :global(button) {
-    gap: 0.35rem;
-    color: var(--text);
-  }
-
-  .list {
-    position: relative;
-    border: 1px solid var(--bg-light-extra);
-    border-radius: 0.5rem;
-    background: var(--bg-dark);
-    overflow: clip;
-    scroll-margin-top: 1rem;
-  }
-
-  .top-sentinel {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 1px;
-    height: 1px;
-    pointer-events: none;
-  }
-
-  .pending {
-    position: sticky;
-    top: 0.5rem;
-    z-index: 2;
-    display: block;
-    margin: 0.5rem auto;
-    padding: 0.3rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--accent);
-    background: var(--bg-dark);
-    color: var(--accent);
-    font: 0.9rem var(--font);
-    cursor: pointer;
-    box-shadow: var(--shadow-popover);
-  }
-
-  .show-more {
-    display: block;
-    width: 100%;
-    padding: 0.6rem;
-    border: 0;
-    background: transparent;
-    color: var(--text-2);
-    font: 0.9rem var(--font);
-    cursor: pointer;
-  }
-
-  .show-more:hover {
-    color: var(--text);
-    background: var(--bg-light);
-  }
-
-  @media (max-width: 570px) {
-    :global(.journal-toolbar-actions) {
-      gap: 0.45rem;
-    }
-
-    .actions {
-      gap: 0.4rem;
-    }
+  .journal-page :global(button.more) {
+    font-size: var(--text-caption);
+    padding: var(--space-1);
   }
 </style>

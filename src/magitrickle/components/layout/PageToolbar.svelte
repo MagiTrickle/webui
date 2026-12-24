@@ -59,6 +59,7 @@
   .page-toolbar-actions {
     display: flex;
     align-items: center;
+    min-height: var(--control-height);
     flex-shrink: 0;
     margin-left: auto;
     gap: 0.5rem;
@@ -68,8 +69,7 @@
     .page-toolbar:has(.page-toolbar-search) {
       display: block;
       --pad-y: 0.4rem;
-      --row-h: 44px;
-      --gap: 10px;
+      --search-offset: calc(var(--control-height) + 10px);
       --actions-top: var(--pad-y);
       --actions-reserve: var(--actions-reserve-size);
       padding: var(--pad-y) 0;
@@ -85,15 +85,14 @@
       position: absolute;
       right: 0;
       top: var(--actions-top);
-      height: var(--row-h);
       max-width: calc(100% - 52px);
       transition: top 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }
 
     .page-toolbar:has(:global(.search-container:focus-within)),
     .page-toolbar:has(:global(.search-input:not(:placeholder-shown))) {
-      padding-bottom: calc(var(--row-h) + var(--gap) + var(--pad-y));
-      --actions-top: calc(var(--pad-y) + var(--row-h) + var(--gap));
+      padding-bottom: calc(var(--pad-y) + var(--search-offset));
+      --actions-top: calc(var(--pad-y) + var(--search-offset));
       --actions-reserve: 0px;
     }
 

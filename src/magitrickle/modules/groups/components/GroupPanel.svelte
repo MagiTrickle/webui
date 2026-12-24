@@ -2,6 +2,7 @@
   import { getContext, untrack } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
+  import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
   import GroupFrame from "../../../../shared/modules/groups/GroupFrame.svelte";
   import RuleRow from "../../../../shared/modules/groups/RuleRow.svelte";
@@ -90,6 +91,13 @@
     {#snippet destination()}
       <InterfaceSelect bind:interface={group.interface} />
     {/snippet}
+    {#snippet extra()}
+      <EdgeNumberInput
+        title={t("Group priority")}
+        label={`${t("Group priority")}: ${group.name}`}
+        bind:value={group.priority}
+      />
+    {/snippet}
     <RuleList
       panelId={group.id}
       kind="group"
@@ -115,12 +123,15 @@
 {/if}
 
 <style>
+  :global(.group .group-header) {
+    padding-right: 2rem;
+  }
+
   @media (max-width: 700px) {
     :global(.group-actions > *:nth-child(1)) {
       margin-right: auto;
-      width: 150px;
-      min-width: 140px;
-      flex: 1 1 auto;
+      min-width: 100px;
+      flex: 0 1 auto;
     }
 
     :global(.group-actions > *:nth-child(2)) {

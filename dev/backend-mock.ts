@@ -16,7 +16,7 @@ import {
   DEFAULT_SUBSCRIPTION_PRIORITY,
   isValidPriority,
   withPriorityDefault,
-} from "../src/mt-c/utils/priority.ts";
+} from "../src/shared/utils/priority.ts";
 import { registerMockDnsRoutes } from "./dns-mock.ts";
 import { registerMockHostsRoutes } from "./hosts-mock.ts";
 import { registerMockPolicyRoutes } from "./keenetic-policy-mock.ts";
@@ -100,7 +100,7 @@ app.use(`${API_BASE}/*`, async (c, next) => {
   await next();
 });
 
-registerMockDnsRoutes(app);
+registerMockDnsRoutes(app, () => DATA.groups);
 const mockHosts = registerMockHostsRoutes(app);
 
 app.get(`${API_BASE}/auth`, async (c) => {

@@ -56,7 +56,7 @@
 
 <search class={className} class:page-search={expandable}>
   <label class="search-container" class:expandable onpointerdown={focusInput}>
-    <span class="icon-wrapper" aria-hidden="true"><Search /></span>
+    <span class="icon-wrapper" aria-hidden="true"><Search size={22} /></span>
     <span class="input-wrapper">
       <input
         bind:this={input}
@@ -85,8 +85,6 @@
     transition: flex-grow 0.3s ease;
   }
   .search-container {
-    --search-icon-size: 22px;
-    --search-collapsed-width: calc(var(--search-icon-size) + 1.2rem + 2px);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -123,10 +121,6 @@
     justify-content: center;
     flex-shrink: 0;
   }
-  .icon-wrapper :global(svg) {
-    width: var(--search-icon-size);
-    height: var(--search-icon-size);
-  }
   .input-wrapper {
     display: block;
     width: 100%;
@@ -156,23 +150,17 @@
   }
   .expandable {
     width: auto;
+    height: var(--control-height);
   }
   .expandable .input-wrapper {
     width: var(--search-width, min(600px, 55vw));
-  }
-  @media (min-width: 571px) {
-    .expandable {
-      --search-icon-size: 1.5rem;
-    }
   }
   @media (max-width: 570px) {
     .page-search {
       flex: 1 1 auto;
     }
     .expandable {
-      width: var(--search-collapsed-width);
-      height: var(--search-collapsed-width);
-      min-height: var(--search-collapsed-width);
+      width: var(--control-height);
       cursor: pointer;
     }
     .expandable .input-wrapper {

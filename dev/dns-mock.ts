@@ -2,11 +2,26 @@ import type { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 
 import type { DnsQuery } from "../src/mt-c/modules/settings/dns/data.ts";
+import type { Group } from "../src/mt-c/types.ts";
 
 const API_BASE = "/api/v1";
 
-export function registerMockDnsRoutes(app: Hono) {
+export function registerMockDnsRoutes(app: Hono, groups: () => Group[]) {
   const dnsQueries: DnsQuery[] = [];
+  // The development fixture uses domain and namespace rules.
+  function withMatch(row: DnsQuery): DnsQuery {
+    for (const group of groups()) {
+      if (!group.enable) continue;
+      const match = group.rules.find(
+        ({ rule, type, enable }) =>
+          enable &&
+          (type === "domain" || type === "namespace") &&
+          (row.domain === rule || (type === "namespace" && row.domain.endsWith("." + rule))),
+      );
+      if (match) return { ...row, match_id: group.id, match_rule_id: match.id };
+    }
+    return row;
+  }
   const devices = [
     { client: "192.168.1.101", client_name: "Рабочий ноутбук" },
     { client: "192.168.1.102", client_name: "Living room TV" },
@@ -94,7 +109,7 @@ export function registerMockDnsRoutes(app: Hono) {
       }
       for (const emit of dnsSubscribers) emit("capture", captureState());
       for (const row of [...dnsQueries].reverse())
-        for (const emit of dnsSubscribers) emit("query", row);
+        for (const emit of dnsSubscribers) emit("query", withMatch(row));
     }
     c.header("Cache-Control", "no-store");
     return c.json(captureState());
@@ -156,7 +171,7 @@ export function registerMockDnsRoutes(app: Hono) {
       try {
         do {
           restart = false;
-          const queries = [...dnsQueries].reverse();
+          const queries = [...dnsQueries].reverse().map(withMatch);
           await stream.writeSSE({ event: "capture", data: JSON.stringify(captureState()) });
           await stream.writeSSE({
             event: "snapshot_begin",

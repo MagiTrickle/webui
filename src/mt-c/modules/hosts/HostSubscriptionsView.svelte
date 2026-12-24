@@ -7,10 +7,11 @@
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import { intervals } from "../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
-  import SubscriptionPanel from "../subscriptions/components/SubscriptionPanel.svelte";
+  import SubscriptionPanel, {
+    intervalOptions,
+  } from "../subscriptions/components/SubscriptionPanel.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
     type SubscriptionDropSlotData,
@@ -20,8 +21,8 @@
   import { droppable } from "../../../shared/lib/dnd";
   import { toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
+  import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
   import type { SubscriptionRule } from "../../types";
-  import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../utils/priority";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     hostSubscriptionValidationError,
@@ -46,7 +47,6 @@
   let list: PanelList;
   let adding = $state(false);
 
-  const intervalOptions = [{ value: 0, labelKey: "Manually" }, ...intervals];
   async function loadSummary(url: string, signal: AbortSignal, fetchInterface: string) {
     const response = await fetcher.get<{ rules: unknown }>(
       `/hosts/subscriptions/rules?url=${encodeURIComponent(url)}&fetchInterface=${encodeURIComponent(fetchInterface)}`,
@@ -227,7 +227,6 @@
             ruleTypeCell={ruleType}
             ruleAddress={addressOf}
             dragScope="host-subscription"
-            {intervalOptions}
           />
           <div
             class="drop-slot bottom"

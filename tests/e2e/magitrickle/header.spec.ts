@@ -7,6 +7,7 @@ test.describe("Header Settings", () => {
     await page.route("**/groups?with_rules=true", async (route) =>
       route.fulfill({ json: { groups: [] } }),
     );
+    await page.route("**/subscriptions", (route) => route.fulfill({ json: { subscriptions: [] } }));
     await page.route("**/interfaces", async (route) => route.fulfill({ json: { interfaces: [] } }));
     await page.route("**/system/update", async (route) =>
       route.fulfill({
@@ -24,6 +25,37 @@ test.describe("Header Settings", () => {
     );
     await page.route("https://api.github.com/**", async (route) => route.fulfill({ json: [] }));
     await page.goto("/");
+  });
+
+  test("the toolbar and its buttons stay in place when switching tabs", async ({ page }) => {
+    const menu = page.locator(".mobile-dropdown-btn");
+    const toolbar = page.locator(".page-controls:visible");
+    const geometry = () =>
+      toolbar.evaluate((el) =>
+        [el, ...el.querySelectorAll(".page-controls-actions button")].map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+
+    await expect(toolbar.getByRole("button")).toHaveCount(4);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1280, 571, 570, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      const groups = await geometry();
+      const [, save] = groups;
+      expect(await toolbar.locator(".search-container").boundingBox()).toMatchObject({
+        y: save.y,
+        height: save.height,
+      });
+      for (const name of ["Subscriptions", "Journal", "Groups"]) {
+        if (await menu.isVisible()) await menu.click();
+        await page.getByRole("tab", { name, exact: true }).click();
+        await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+        expect(await geometry(), `${name} at ${width}px`).toEqual(groups);
+      }
+    }
   });
 
   test("should display version", async ({ page }) => {

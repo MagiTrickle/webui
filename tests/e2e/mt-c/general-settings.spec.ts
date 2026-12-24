@@ -1295,13 +1295,13 @@ test("web access changes cannot discard unrelated drafts through navigation", as
   await showPage(page, "Groups");
   await page.locator(".group-name").first().fill("Keep this draft");
   await openGeneral(page);
-  await expect(page.locator("#save-settings")).toBeDisabled();
-  await openFeedback(page);
-  await expect(
-    page.getByText("Save changes in Groups and Subscriptions before changing web access.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+  const save = page.locator("#save-settings");
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(
+    "General: Save changes in Groups and Subscriptions before changing web access.",
+  );
+  await expect(page.getByRole("button", { name: "Settings need attention" })).toHaveCount(0);
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("spinbutton", { name: "Web port", exact: true })).toHaveValue("8081");
   expect(state.writes).toEqual([]);
   expect(state.structuredWrites).toEqual([]);

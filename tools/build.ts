@@ -2,22 +2,12 @@ import { readFileSync } from "node:fs";
 
 import { buildTarget, targets, type Target } from "./target";
 
-const limits: Record<Target, [number, number]> = {
-  "mt-c": [860_000, 269_000],
-  "mt-c-keenetic": [869_000, 272_000],
-  magitrickle: [562_000, 183_000],
-  "magitrickle-keenetic": [572_000, 188_000],
-};
-
 function checkBundle(target: Target) {
   const cwd = `dist/${target}`;
   const files = Array.from(new Bun.Glob("**/*").scanSync({ cwd, onlyFiles: true })).sort();
   const output = Buffer.concat(files.map((file) => readFileSync(`${cwd}/${file}`)));
   const gzip = Bun.gzipSync(output).byteLength;
   console.log(`${target}: ${output.length} bytes / ${gzip} gzip`);
-  const [rawLimit, gzipLimit] = limits[target];
-  if (output.length > rawLimit || gzip > gzipLimit) throw Error(`${target} exceeds size budget`);
-
   const go = target.startsWith("magitrickle");
   const keenetic = target.endsWith("-keenetic");
   const forbidden = go

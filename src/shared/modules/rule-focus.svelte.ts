@@ -20,6 +20,11 @@ export class RuleFocus {
     this.request = { panelId, ruleId, errorIndex };
   }
 
+  openHighlighted(panelId: string, ruleId: string) {
+    this.open(panelId, ruleId);
+    this.highlight(ruleId);
+  }
+
   highlight(id: string, duration = 2200) {
     const restart = this.highlighted === id;
     this.clear();

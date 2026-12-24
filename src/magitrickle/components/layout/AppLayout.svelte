@@ -6,6 +6,7 @@
   import ScrollToTop from "../../../shared/components/feedback/ScrollToTop.svelte";
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
+  import { initPageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { navigation } from "../../data/navigation.svelte";
@@ -22,6 +23,7 @@
   import { parseConfig, type Group, type Subscription } from "../../types";
 
   const APP_TITLE = import.meta.env.VITE_APP_TITLE;
+  initPageControlsMotion();
 
   let isRenderCompleteGroups = $state(false);
   let isRenderCompleteSubscriptions = $state(false);
@@ -182,10 +184,7 @@
     }
     if (document.querySelector('[data-dialog-content][data-state="open"]')) return;
 
-    if (
-      event.code === "KeyS" &&
-      (navigation.activeTab === "groups" || navigation.activeTab === "subscriptions")
-    ) {
+    if (event.code === "KeyS" && ["groups", "subscriptions"].includes(navigation.activeTab)) {
       event.preventDefault();
       if (navigation.canSave) void navigation.saveAll();
     }
@@ -221,7 +220,7 @@
         />
       </Tabs.Content>
       <Tabs.Content value="journal">
-        <JournalView />
+        <JournalView onExport={exportConfig} onImport={importConfig} />
       </Tabs.Content>
       <Tabs.Content value="settings">
         {#if navigation.activeTab === "settings"}

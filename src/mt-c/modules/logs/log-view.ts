@@ -1,3 +1,5 @@
+import { dnsTypeColor } from "../../../shared/utils/dns-type";
+
 /** Validated presentation records. History belongs to the application, not the view. */
 export type LogEntry = {
   id: string;
@@ -34,7 +36,7 @@ export function logText(value: string): string {
   });
 }
 
-export type LogToken = { kind: "text" | "key" | "ip"; text: string };
+export type LogToken = { kind: "text" | "key" | "ip" | "dns-type"; text: string; color?: string };
 
 function isAddress(value: string): boolean {
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {
@@ -52,13 +54,23 @@ function isAddress(value: string): boolean {
 }
 
 /** Display-only tokens: keep every character and never interpret log text as HTML. */
-export function logTokens(value: string, keys = true): LogToken[] {
+export function logTokens(value: string, field?: string): LogToken[] {
   const tokens: LogToken[] = [];
   function append(text: string, kind: LogToken["kind"] = "text") {
     if (text) tokens.push({ kind, text: logText(text) });
   }
-  function appendValue(text: string) {
+  function appendValue(text: string, key?: string) {
     let cursor = 0;
+    if (key === "kind" || key === "type" || key === "qtype") {
+      const type = /^([A-Za-z0-9]+)(?=$|[\s,;])/.exec(text)?.[1];
+      if (type) {
+        const color = dnsTypeColor(key === "qtype" && /^\d+$/.test(type) ? Number(type) : type);
+        if (color) {
+          tokens.push({ kind: "dns-type", text: type, color });
+          text = text.slice(type.length);
+        }
+      }
+    }
     // Include adjacent letters so an address-like domain or version is not partly colored.
     for (const match of text.matchAll(/[A-Za-z0-9_.:%-]+/g)) {
       let address = match[0];
@@ -74,15 +86,17 @@ export function logTokens(value: string, keys = true): LogToken[] {
     append(text.slice(cursor));
   }
   let cursor = 0;
-  if (keys) {
+  let key = field;
+  if (field === undefined) {
     for (const match of value.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)=/g)) {
       const start = match.index + match[0].length - match[1].length - 1;
-      appendValue(value.slice(cursor, start));
-      append(`${match[1]}=`, "key");
-      cursor = start + match[1].length + 1;
+      appendValue(value.slice(cursor, start), key);
+      key = match[1];
+      append(`${key}=`, "key");
+      cursor = start + key.length + 1;
     }
   }
-  appendValue(value.slice(cursor));
+  appendValue(value.slice(cursor), key);
   return tokens;
 }
 

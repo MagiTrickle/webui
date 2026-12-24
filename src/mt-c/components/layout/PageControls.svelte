@@ -9,15 +9,16 @@
 </script>
 
 <script lang="ts">
-  import { getContext, untrack, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
 
+  import { pageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
+  import ToolbarAction from "../../../shared/components/layout/ToolbarAction.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
+  import ContextActionIcon from "../../../shared/components/ui/ContextActionIcon.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import ContextActionIcon from "../ui/ContextActionIcon.svelte";
 
   import { Export, Import, Save } from "../../../shared/components/ui/icons";
-  import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
 
   type Props = {
     navigation?: Snippet;
@@ -25,6 +26,8 @@
     contextAction?: ContextAction;
     addLabel?: string;
     canSave: boolean;
+    hideSave?: boolean;
+    hideImport?: boolean;
     hasUnsavedChanges: boolean;
     saveBusy?: boolean;
     canAdd?: boolean;
@@ -52,6 +55,8 @@
     addLabel,
     actionsClass = "",
     canSave,
+    hideSave = false,
+    hideImport = false,
     hasUnsavedChanges,
     saveBusy = false,
     canAdd = true,
@@ -76,52 +81,15 @@
   const blockedLabel = $derived(t("Can’t save changes yet"));
 
   function handleSave() {
-    if (saveBusy) return;
+    if (hideSave || saveBusy) return;
     if (canSave) onSave();
     else if (canShowSaveError) onSaveBlocked?.();
   }
-  const motion = getContext<PageControlsMotion | undefined>(PAGE_CONTROLS_MOTION);
   const hasAdd = $derived(Boolean(contextAction || (onAdd && addLabel)));
-  const targetIconMode = $derived(contextAction?.icon ?? "add");
-  let iconMode = $state<"add" | "record" | "stop">("add");
-  let showAdd = $state(false);
-  // Inactive toolbars must be primed from the last visible toolbar before animating.
-  let resetting = $state(true);
-
-  $effect(() => {
-    if (!active) {
-      resetting = true;
-      return;
-    }
-    const next = hasAdd;
-    const previous = motion?.hasAdd ?? next;
-    const nextIconMode = targetIconMode;
-    const previousIconMode = motion?.iconMode ?? nextIconMode;
-    if (motion) {
-      motion.hasAdd = next;
-      motion.iconMode = nextIconMode;
-    }
-
-    // An already visible toolbar animates directly from its current geometry.
-    if (!untrack(() => resetting)) {
-      showAdd = next;
-      iconMode = nextIconMode;
-      return;
-    }
-    showAdd = previous;
-    iconMode = previousIconMode;
-
-    // Hidden tab panels keep their own controls mounted. Paint the previous
-    // visible row's geometry before animating this row to its new Add state.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        resetting = false;
-        showAdd = next;
-        iconMode = nextIconMode;
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  });
+  const motion = pageControlsMotion(
+    () => active,
+    () => ({ hasAdd, iconMode: contextAction?.icon ?? "add", hideSave, hideImport }),
+  );
 
   let importInputRef = $state<HTMLInputElement>();
 </script>
@@ -131,36 +99,48 @@
   <div class="page-controls-content">{@render children()}</div>
 
   <div class={`page-controls-actions ${actionsClass}`}>
-    <Tooltip value={saveBlocked ? blockedLabel : saveLabel}>
-      <Button
-        onclick={handleSave}
-        id={saveButtonId}
-        aria-label={saveLabel}
-        aria-description={saveBlocked && !saveDescriptionId ? blockedLabel : undefined}
-        aria-describedby={saveDescriptionId}
-        aria-busy={saveBusy}
-        data-save-blocked={saveBlocked || undefined}
-        class="accent"
-        inactive={!canSave && !saveBusy && !canShowSaveError}
-        disabled={saveBusy || (!canSave && !canShowSaveError)}
-      >
-        <Save size={22} />
-      </Button>
-    </Tooltip>
-
-    {#if onImport && importLabel}
-      <Tooltip value={importLabel}>
-        <input
-          bind:this={importInputRef}
-          type="file"
-          hidden
-          accept={importAccept}
-          onchange={onImport}
-        />
-        <Button onclick={() => importInputRef?.click()} aria-label={importLabel}>
-          <Import size={22} />
+    <ToolbarAction
+      hidden={hideSave}
+      concealed={motion.current.hideSave}
+      resetting={motion.resetting}
+    >
+      <Tooltip value={saveBlocked ? blockedLabel : saveLabel}>
+        <Button
+          onclick={handleSave}
+          id={saveButtonId}
+          aria-label={saveLabel}
+          aria-description={saveBlocked && !saveDescriptionId ? blockedLabel : undefined}
+          aria-describedby={saveDescriptionId}
+          aria-busy={saveBusy}
+          data-save-blocked={saveBlocked || undefined}
+          class="accent"
+          inactive={!canSave && !saveBusy && !canShowSaveError}
+          disabled={saveBusy || (!canSave && !canShowSaveError)}
+        >
+          <Save size={22} />
         </Button>
       </Tooltip>
+    </ToolbarAction>
+
+    {#if onImport && importLabel}
+      <ToolbarAction
+        hidden={hideImport}
+        concealed={!!motion.current.hideImport}
+        resetting={motion.resetting}
+      >
+        <Tooltip value={importLabel}>
+          <input
+            bind:this={importInputRef}
+            type="file"
+            hidden
+            accept={importAccept}
+            onchange={onImport}
+          />
+          <Button onclick={() => importInputRef?.click()} aria-label={importLabel}>
+            <Import size={22} />
+          </Button>
+        </Tooltip>
+      </ToolbarAction>
     {/if}
 
     {#if onExport && exportLabel}
@@ -173,8 +153,8 @@
 
     <div
       class="context-add"
-      class:resetting
-      class:present={showAdd}
+      class:resetting={motion.resetting}
+      class:present={motion.current.hasAdd}
       class:recording={contextAction?.pressed}
       inert={!hasAdd}
       aria-hidden={!hasAdd}
@@ -188,7 +168,7 @@
             aria-pressed={contextAction?.pressed}
             disabled={contextAction ? contextAction.disabled : !onAdd || !canAdd}
           >
-            <ContextActionIcon mode={iconMode} />
+            <ContextActionIcon mode={motion.current.iconMode} />
           </Button>
         </Tooltip>
       </div>
@@ -198,8 +178,6 @@
 
 <style>
   .page-controls {
-    /* Match the expanded search icon, padding and border on every tab. */
-    --row-h: calc(1.5rem + 1.2rem + 2px);
     --pad-y: 0.4rem;
     display: grid;
     grid-template-columns: auto minmax(2rem, 1fr) auto;
@@ -224,7 +202,7 @@
   .page-controls-actions {
     display: flex;
     align-items: center;
-    min-height: var(--row-h);
+    min-height: var(--control-height);
     gap: var(--space-2);
   }
 
@@ -306,8 +284,7 @@
 
   @media (max-width: 570px) {
     .page-controls {
-      --row-h: var(--control-height);
-      --search-offset: calc(var(--row-h) + 10px);
+      --search-offset: calc(var(--control-height) + 10px);
       transition: padding-bottom 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }
 

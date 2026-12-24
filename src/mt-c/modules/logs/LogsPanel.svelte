@@ -4,12 +4,12 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
+  import PanelSurface from "../../../shared/components/ui/PanelSurface.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import VirtualList from "../../../shared/components/ui/VirtualList.svelte";
   import { hide } from "../../../shared/lib/tooltip/tooltip.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
-  import PanelSurface from "../../components/ui/PanelSurface.svelte";
 
   import {
     Clear,
@@ -431,9 +431,11 @@
 
 <svelte:window onkeydown={expansionKeydown} onresize={resizeExpansion} />
 
-{#snippet highlighted(value: string, keys = true)}
-  {#each logTokens(value, keys) as token}
-    {#if token.kind === "text"}{token.text}{:else}<span class={token.kind}>{token.text}</span>{/if}
+{#snippet highlighted(value: string, field?: string)}
+  {#each logTokens(value, field) as token}
+    {#if token.kind === "text"}{token.text}{:else}<span class={token.kind} style:color={token.color}
+        >{token.text}</span
+      >{/if}
   {/each}
 {/snippet}
 
@@ -552,7 +554,7 @@
                         {#each Object.entries(item.fields) as [key, value]}
                           {#if key !== "time"}
                             {" "}<span class="key">{logText(key)}=</span><span class="value"
-                              >{@render highlighted(value, false)}</span
+                              >{@render highlighted(value, key)}</span
                             >
                           {/if}
                         {/each}

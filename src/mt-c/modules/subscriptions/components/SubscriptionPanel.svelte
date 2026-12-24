@@ -1,13 +1,18 @@
+<script module lang="ts">
+  import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
+
+  export const intervalOptions = [{ value: 0, labelKey: "manually" }, ...intervals];
+</script>
+
 <script lang="ts">
   import { getContext, tick, type Snippet } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
+  import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
   import SubscriptionRuleRow from "../../../../shared/modules/subscriptions/SubscriptionRuleRow.svelte";
-  import EdgeNumberInput from "../../../components/ui/EdgeNumberInput.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
   import { SUBSCRIPTIONS_STORE_CONTEXT, type SubscriptionsStore } from "../subscriptions.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
@@ -24,7 +29,6 @@
     ruleTypeCell?: Snippet<[SubscriptionRule]>;
     ruleAddress?: (rule: SubscriptionRule) => string;
     dragScope?: string;
-    intervalOptions?: typeof intervals;
     subscription_index: number;
     active?: boolean;
   };
@@ -37,7 +41,6 @@
     ruleTypeCell,
     ruleAddress,
     dragScope = "subscription",
-    intervalOptions = intervals,
   }: Props = $props();
 
   const store = getContext<SubscriptionsStore>(SUBSCRIPTIONS_STORE_CONTEXT);
@@ -122,6 +125,7 @@
           <SubscriptionRuleRow
             {rule}
             subscriptionId={subscription.id}
+            focused={store.focus.highlighted === rule.id}
             pattern={subscriptionRulePattern(rule.rule, rule.type)}
             invalid={!store.isRuleValid(subscription.id, rule)}
             onTypeChange={handleTypeChange}

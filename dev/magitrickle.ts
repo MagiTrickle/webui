@@ -7,6 +7,11 @@ import { safeParse } from "valibot";
 
 import { interceptionSettingsSchema } from "../src/magitrickle/modules/dns/config";
 import type { Group, Interfaces } from "../src/magitrickle/types.ts";
+import {
+  DEFAULT_GROUP_PRIORITY,
+  DEFAULT_SUBSCRIPTION_PRIORITY,
+  withPriorityDefault,
+} from "../src/shared/utils/priority.ts";
 
 const API_BASE = "/api/v1";
 
@@ -21,12 +26,14 @@ const INTERFACES: Interfaces = {
 
 const groups = Bun.file("./dev/groups.json");
 const DATA: { groups: Group[] } = (await groups.exists()) ? await groups.json() : { groups: [] };
+DATA.groups = DATA.groups.map((group) => withPriorityDefault(group, DEFAULT_GROUP_PRIORITY));
 const SUBSCRIPTIONS = [
   {
     id: "a1b2c3d4",
     name: "Bad Bad Services",
     interface: "blackhole",
     enable: true,
+    priority: DEFAULT_SUBSCRIPTION_PRIORITY,
     url: "https://services.should.be.blocked.com",
     lastUpdate: Math.floor(Date.now() / 1000),
     interval: 86400,

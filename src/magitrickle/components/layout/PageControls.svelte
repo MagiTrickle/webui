@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { pageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
+  import ToolbarAction from "../../../shared/components/layout/ToolbarAction.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import PageToolbar from "./PageToolbar.svelte";
@@ -9,12 +11,15 @@
 
   type Props = {
     search?: Snippet;
+    contextAction?: Snippet;
+    sticky?: boolean;
     addLabel?: string;
+    active?: boolean;
     canSave: boolean;
     controlsClass?: string;
     actionsClass?: string;
     onAdd?: () => void;
-    onSave: () => void;
+    onSave?: () => void;
     saveButtonId?: string;
     saveLabel: string;
     exportLabel?: string;
@@ -26,8 +31,11 @@
 
   let {
     search,
+    contextAction,
+    sticky = true,
     addLabel,
     actionsClass = "",
+    active = true,
     canSave,
     controlsClass = "",
     exportLabel,
@@ -42,9 +50,13 @@
   }: Props = $props();
 
   let importInputRef = $state<HTMLInputElement>();
+  const motion = pageControlsMotion(
+    () => active,
+    () => ({ hideSave: !onSave }),
+  );
   let actionsCount = $derived(
     1 +
-      (onAdd && addLabel ? 1 : 0) +
+      (contextAction || (onAdd && addLabel) ? 1 : 0) +
       (onImport && importLabel ? 1 : 0) +
       (onExport && exportLabel ? 1 : 0),
   );
@@ -56,21 +68,28 @@
   actionsClass={`page-controls-actions ${actionsClass}`}
   {actionsReserve}
   {search}
+  {sticky}
 >
   {#snippet actions()}
-    <Tooltip value={saveLabel}>
-      <Button
-        type="button"
-        onclick={onSave}
-        id={saveButtonId}
-        aria-label={saveLabel}
-        aria-disabled={!canSave}
-        class="accent"
-        inactive={!canSave}
-      >
-        <Save size={22} />
-      </Button>
-    </Tooltip>
+    <ToolbarAction
+      hidden={!onSave}
+      concealed={motion.current.hideSave}
+      resetting={motion.resetting}
+    >
+      <Tooltip value={saveLabel}>
+        <Button
+          type="button"
+          onclick={onSave}
+          id={saveButtonId}
+          aria-label={saveLabel}
+          aria-disabled={!canSave}
+          class="accent"
+          inactive={!canSave}
+        >
+          <Save size={22} />
+        </Button>
+      </Tooltip>
+    </ToolbarAction>
 
     {#if onImport && importLabel}
       <Tooltip value={importLabel}>
@@ -81,7 +100,7 @@
           accept={importAccept}
           onchange={onImport}
         />
-        <Button onclick={() => importInputRef?.click()}>
+        <Button aria-label={importLabel} onclick={() => importInputRef?.click()}>
           <Import size={22} />
         </Button>
       </Tooltip>
@@ -89,13 +108,15 @@
 
     {#if onExport && exportLabel}
       <Tooltip value={exportLabel}>
-        <Button onclick={onExport}>
+        <Button aria-label={exportLabel} onclick={onExport}>
           <Export size={22} />
         </Button>
       </Tooltip>
     {/if}
 
-    {#if onAdd && addLabel}
+    {#if contextAction}
+      {@render contextAction()}
+    {:else if onAdd && addLabel}
       <Tooltip value={addLabel}>
         <Button onclick={onAdd}><Add size={22} /></Button>
       </Tooltip>
