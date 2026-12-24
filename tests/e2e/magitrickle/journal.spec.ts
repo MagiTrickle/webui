@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 type Match = {
   kind: "group" | "subscription";
@@ -129,11 +129,23 @@ const TAB_NAMES: Record<string, string> = {
 };
 
 async function openTab(page: Page, tab: string) {
-  if (tab === "groups") return;
   const menuButton = page.locator(".mobile-dropdown-btn");
   await expect(menuButton).toBeAttached();
   if (await menuButton.isVisible()) await menuButton.click();
   await page.getByRole("tab", { name: TAB_NAMES[tab] ?? tab }).click();
+}
+
+async function saveFromGroups(page: Page, server: JournalServer) {
+  await expect(page.getByRole("button", { name: /^Save( Changes)?$/ })).toHaveCount(0);
+  await expect(page.getByText("Groups have unsaved changes")).toHaveCount(0);
+  await expect(page.getByText(/Rule added to/)).toHaveCount(0);
+  expect(server.savedGroups).toBeNull();
+  await openTab(page, "groups");
+  const save = page.locator("#save-changes");
+  await expect(save).not.toHaveClass(/inactive/);
+  await save.click();
+  await expect.poll(() => server.savedGroups).not.toBeNull();
+  await expect(save).toHaveClass(/inactive/);
 }
 
 /**
@@ -177,6 +189,7 @@ async function setup(
     },
     { auth: options.auth ?? false, locale: options.locale },
   );
+  await page.route("**/system/update**", (route) => route.fulfill({ json: { stage: "idle" } }));
   await page.route("**/auth", (route) =>
     route.fulfill({ json: { enabled: options.auth ?? false } }),
   );
@@ -214,17 +227,32 @@ async function setup(
   });
 
   await page.goto("/");
-  await openTab(page, options.tab ?? "journal");
+  if (options.tab !== "groups") await openTab(page, options.tab ?? "journal");
+  if (!options.tab || options.tab === "journal") await start(page);
   return server;
 }
 
+const start = (page: Page) =>
+  page.getByRole("button", { name: "Start recording", exact: true }).click();
 const rows = (page: Page) => page.locator(".journal-page .entry");
 const row = (page: Page, name: string) =>
-  page.locator(".journal-page .entry").filter({
-    has: page.locator(".name", {
-      hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`),
-    }),
-  });
+  rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
+
+async function expectNoticeInHeader(page: Page, notice: Locator) {
+  const header = page.locator(".journal-page thead");
+  await expect(header.locator("button").and(notice)).toBeVisible();
+  const headerBox = await header.boundingBox();
+  const noticeBox = await notice.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(noticeBox).not.toBeNull();
+  expect(noticeBox!.x).toBeGreaterThanOrEqual(headerBox!.x - 1);
+  expect(noticeBox!.y).toBeGreaterThanOrEqual(headerBox!.y - 1);
+  expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width + 1);
+  expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(
+    headerBox!.y + headerBox!.height + 1,
+  );
+  return headerBox!;
+}
 
 test.describe("DNS journal", () => {
   test.beforeEach(() => {
@@ -250,11 +278,16 @@ test.describe("DNS journal", () => {
     const routed = row(page, "notagoogle.com");
     // The last matched rule set wins; the overridden one is counted next to it.
     await expect(routed.locator(".result .match")).toHaveText("Google");
+    await expect(routed.getByRole("button", { name: "Add to group" })).toHaveCount(0);
     await expect(routed.locator(".result .more")).toHaveText("+1");
     await expect(row(page, "www.cdn.example.net").locator(".result .match")).toHaveText(
       "Blocklist",
     );
-    await expect(row(page, "example.org").locator(".result button.add")).toBeVisible();
+    const add = row(page, "example.org").getByRole("button", { name: "Add to group" });
+    await expect(add).toBeVisible();
+    await expect(add).toHaveText("");
+    await add.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Add to group");
   });
 
   test("details show the answers and the overridden rule sets", async ({ page }) => {
@@ -288,8 +321,15 @@ test.describe("DNS journal", () => {
         }),
       )
       .toBe(true);
+    await expect(routed.getByRole("cell")).toHaveCount(4);
+    await expect(routed).not.toContainText("IPv4");
     await routed.locator(".result .more").click();
-    const details = routed.locator(".details");
+    const details = page.locator(".journal-page .details");
+    await expect(routed).not.toContainText("UDP");
+    await expect(details).toContainText("UDP");
+    await expect(details.locator(".query-type")).toHaveText("IPv4 (A)");
+    await expect(details.locator(".raw-query time")).toHaveText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
+    await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
     await expect(details.locator(".answers li")).toHaveCount(2);
     await expect(details.locator(".answers")).toContainText("edge.example.net");
     const matches = details.locator(".matches li");
@@ -302,11 +342,15 @@ test.describe("DNS journal", () => {
     await expect(matches.nth(1).locator(".match")).toHaveClass(/struck/);
 
     await expect(row(page, "gone.example.org").locator(".rcode")).toHaveText("NXDOMAIN");
-    await row(page, "v6.example.org").locator(".row").click();
-    await expect(row(page, "v6.example.org").locator(".details")).toContainText(
+    await row(page, "v6.example.org").locator(".name").click();
+    await expect(page.locator(".journal-page .details")).toHaveCount(2);
+    await expect(page.locator(".journal-page .details").first()).toContainText(
       "AAAA records were dropped",
     );
 
+    await expect(details.first().locator(".query-type")).toHaveText("IPv6 (AAAA)");
+    await row(page, "v6.example.org").locator(".row").click();
+    await expect(details).toHaveCount(1);
     await routed.locator(".row").click();
     await expect(details).toHaveCount(0);
   });
@@ -373,6 +417,7 @@ test.describe("DNS journal", () => {
     server.setSubscriptions(subscriptions);
 
     await page.getByRole("tab", { name: "Journal" }).click();
+    await start(page);
     await row(page, "www.cdn.example.net").locator(".result .match").click();
 
     await expect(page.getByText("save their changes or reload the page")).toBeVisible();
@@ -414,33 +459,124 @@ test.describe("DNS journal", () => {
 
   test("adds a rule for an unmatched query to a group", async ({ page }) => {
     const server = await setup(page, { initial: [entry("www.news.example.org")] });
+    await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
 
     await row(page, "www.news.example.org").locator("button.add").click();
     const dialog = page.locator("[data-dialog-content]");
     await expect(dialog).toBeVisible();
-    const pattern = dialog.locator("#journal-rule-pattern");
+    const pattern = dialog.getByRole("textbox", { name: "Pattern" });
+    const type = dialog.getByRole("button", { name: "Type", exact: true });
     await expect(pattern).toHaveValue("www.news.example.org");
-    await expect(dialog.locator(".chip")).toHaveText([
-      "www.news.example.org",
-      "news.example.org",
-      "example.org",
-    ]);
-
-    await dialog.getByRole("radio", { name: "Wildcard" }).click();
+    await expect(pattern).toBeFocused();
+    await expect(type).toHaveText("Domain");
+    const suggestions = dialog.getByRole("group", { name: "Suggested namespaces" });
+    await expect(suggestions.getByRole("button")).toHaveText(["news.example.org", "example.org"]);
+    await expect(suggestions.getByRole("button", { pressed: true })).toHaveCount(0);
+    await type.click();
+    await expect(page.getByRole("option")).toHaveText(["Namespace", "Wildcard", "Domain"]);
+    await page.keyboard.press("Escape");
+    await expect(type).toBeFocused();
+    await type.click();
+    await page.getByRole("option", { name: "Wildcard", exact: true }).click();
     await expect(pattern).toHaveValue("*www.news.example.org");
-    await dialog.locator(".chip", { hasText: "*example.org" }).click();
+    const parent = suggestions.getByRole("button", { name: "example.org", exact: true });
+    await parent.press("Enter");
+    await expect(pattern).toHaveValue("example.org");
+    await expect(type).toHaveText("Namespace");
+    await expect(parent).toHaveAttribute("aria-pressed", "true");
+    await expect(parent).toHaveCSS("border-top-style", "dashed");
+    await type.click();
+    await page.getByRole("option", { name: "Wildcard", exact: true }).click();
     await expect(pattern).toHaveValue("*example.org");
+    await expect(parent).toHaveAttribute("aria-pressed", "false");
 
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(row(page, "www.news.example.org").locator("button.match")).toHaveText("Broad");
+    await expect(row(page, "www.news.example.org").locator("button.add")).toHaveCount(0);
 
-    // The rule goes into the unsaved groups state; the journal offers to save it.
-    await expect(page.locator(".unsaved")).toBeVisible();
-    await page.locator(".unsaved").getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => server.savedGroups).not.toBeNull();
+    await saveFromGroups(page, server);
     const saved = server.savedGroups as { groups: typeof groups };
     expect(saved.groups[0].rules[0]).toMatchObject({ type: "wildcard", rule: "*example.org" });
-    await expect(page.locator(".unsaved")).toBeHidden();
+  });
+
+  test("a journal namespace immediately links to the draft and follows edits", async ({ page }) => {
+    const name = "cdn.assets.test";
+    const other = "img.assets.test";
+    const existing = "www.assets.test";
+    const server = await setup(page, {
+      initial: [
+        entry(name),
+        entry(other),
+        entry("notassets.test"),
+        entry(existing, [groupMatch(1, existing)]),
+      ],
+    });
+    const first = row(page, name);
+    await first.locator("button.add").click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group" });
+    await dialog.getByRole("button", { name: "assets.test", exact: true }).click();
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    const badge = first.locator("button.match");
+    await expect(badge).toHaveText("Broad");
+    await expect(row(page, other).locator("button.match")).toHaveText("Broad");
+    await expect(row(page, existing).locator("button.match")).toHaveText("Google");
+    await expect(row(page, "notassets.test").locator("button.add")).toBeVisible();
+    await first.locator(".row").click();
+    await expect(page.locator(".details")).not.toContainText("No group matched");
+    await page.getByRole("searchbox").fill("broad");
+    await expect(rows(page)).toHaveCount(2);
+    await page.getByRole("searchbox").fill("");
+    await page.locator(".filter [data-select-trigger]").click();
+    await page.getByRole("option", { name: "Routed to a group" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    await page.locator(".filter [data-select-trigger]").click();
+    await page.getByRole("option", { name: "All queries" }).click();
+    await badge.click();
+    const rule = page.locator('.rule[data-duplicate-highlighted="true"] .pattern-input');
+    await expect(rule).toHaveValue("assets.test");
+    await rule.fill("elsewhere.test");
+    await openTab(page, "journal");
+    await expect(first.locator("button.add")).toBeVisible();
+    await expect(row(page, other).locator("button.add")).toBeVisible();
+    expect(server.savedGroups).toBeNull();
+  });
+
+  test("mobile namespace suggestions include aliases and leave the pattern editable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const name = "telemetry.device-with-a-long-name.home-network.example.net";
+    const server = await setup(page, {
+      initial: [
+        entry(name, [], {
+          answers: [{ name, type: "CNAME", value: "edge.cdn.example.org.", ttl: 60 }],
+        }),
+      ],
+    });
+    await rows(page).locator(".add").click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group" });
+    const pattern = dialog.getByRole("textbox", { name: "Pattern" });
+    await expect(pattern).toHaveValue(name);
+    const suggestions = dialog.getByRole("group", { name: "Suggested namespaces" });
+    await expect(suggestions).toBeInViewport();
+    expect(await suggestions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const alias = suggestions.getByRole("button", { name: "cdn.example.org", exact: true });
+    await alias.click();
+    await expect(pattern).toHaveValue("cdn.example.org");
+    await expect(alias).toHaveAttribute("aria-pressed", "true");
+    await pattern.fill("custom.example.org");
+    await expect(alias).toHaveAttribute("aria-pressed", "false");
+    await expect(dialog.getByRole("button", { name: "Type" })).toHaveText("Namespace");
+    await pattern.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(rows(page).locator("button.add")).toBeVisible();
+    await saveFromGroups(page, server);
+    const saved = server.savedGroups as { groups: typeof groups };
+    expect(saved.groups[0].rules[0]).toMatchObject({
+      type: "namespace",
+      rule: "custom.example.org",
+    });
   });
 
   test("after a reload the history shows the groups the server matched again", async ({ page }) => {
@@ -449,13 +585,15 @@ test.describe("DNS journal", () => {
 
     await steam().locator("button.add").click();
     const dialog = page.locator("[data-dialog-content]");
-    await dialog.locator(".chip", { hasText: /^steamserver\.net$/ }).click();
+    await dialog.getByRole("button", { name: "steamserver.net", exact: true }).click();
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
-    await page.locator(".unsaved").getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => server.savedGroups).not.toBeNull();
+    await saveFromGroups(page, server);
+    const saved = server.savedGroups as { groups: typeof groups };
+    expect(saved.groups[0].rules[0]).toMatchObject({ type: "namespace", rule: "steamserver.net" });
 
-    // The journal does not guess on its own: the row changes only once the server says so.
-    await expect(steam().locator("button.add")).toBeVisible();
+    // Keep the local link for the current session until the server reports a match.
+    await openTab(page, "journal");
+    await expect(steam().getByRole("button", { name: "Broad", exact: true })).toBeVisible();
 
     // A new connection replays the buffer with groups matched against the current rules.
     server.rematch("p2p-fra1.discovery.steamserver.net", [
@@ -463,6 +601,7 @@ test.describe("DNS journal", () => {
     ]);
     await page.reload();
     await openTab(page, "journal");
+    await start(page);
     await expect(steam().locator(".result .match")).toHaveText("Broad");
     await expect(steam().locator("button.add")).toHaveCount(0);
 
@@ -470,21 +609,45 @@ test.describe("DNS journal", () => {
     server.rematch("p2p-fra1.discovery.steamserver.net", []);
     await page.reload();
     await openTab(page, "journal");
+    await start(page);
     await expect(steam().locator("button.add")).toBeVisible();
     await expect(steam().locator(".result .match")).toHaveCount(0);
   });
 
-  test("warns that a group placed earlier stays overridden", async ({ page }) => {
+  test("a matched query keeps its rule badge and offers another group in details", async ({
+    page,
+  }) => {
+    await setup(page, { initial: [entry("mail.google.com", [groupMatch(1, "mail.google.com")])] });
+    const matched = row(page, "mail.google.com");
+    await matched.getByRole("button", { name: "mail.google.com", exact: true }).click();
+    const details = page.locator(".journal-page .details");
+    await expect(details).toBeVisible();
+    await expect(matched.getByRole("button", { name: "Add to group", exact: true })).toHaveCount(0);
+    await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
+    await matched.getByRole("button", { name: "Google", exact: true }).click();
+    await expect(page.locator('.rule[data-uuid="b1000001"]')).toHaveAttribute(
+      "data-duplicate-highlighted",
+      "true",
+    );
+  });
+
+  test("warns that an earlier group stays overridden at equal priority", async ({ page }) => {
     await setup(page, { initial: [entry("mail.google.com", [groupMatch(1, "mail.google.com")])] });
 
-    await row(page, "mail.google.com").locator(".row").click();
-    await row(page, "mail.google.com").getByRole("button", { name: "Add rule to group" }).click();
-    const dialog = page.locator("[data-dialog-content]");
-    await expect(dialog.locator(".note.warning")).toContainText("Google");
+    await row(page, "mail.google.com")
+      .getByRole("button", { name: "mail.google.com", exact: true })
+      .click();
+    await page
+      .locator(".journal-page .details")
+      .getByRole("button", { name: "Add to group", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+    await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+    await expect(dialog.getByRole("status")).toContainText("Google");
 
-    await dialog.locator("[data-select-trigger]").click();
-    await page.getByRole("option", { name: /Google/ }).click();
-    await expect(dialog.locator(".note.warning")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Group", exact: true }).click();
+    await page.getByRole("option", { name: "Google", exact: true }).click();
+    await expect(dialog.getByRole("status")).toHaveCount(0);
   });
 
   test("warns by priority before the order of the groups", async ({ page }) => {
@@ -494,15 +657,21 @@ test.describe("DNS journal", () => {
       groups: [{ ...broad, priority: 301 }, google],
     });
 
-    await row(page, "mail.google.com").locator(".row").click();
-    await row(page, "mail.google.com").getByRole("button", { name: "Add rule to group" }).click();
-    const dialog = page.locator("[data-dialog-content]");
-    await expect(dialog.locator(".note.warning")).toHaveCount(0);
+    await row(page, "mail.google.com")
+      .getByRole("button", { name: "mail.google.com", exact: true })
+      .click();
+    await page
+      .locator(".journal-page .details")
+      .getByRole("button", { name: "Add to group", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+    await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+    await expect(dialog.getByRole("status")).toHaveCount(0);
 
     // Google is lower in the list, but its priority is lower too.
-    await dialog.locator("[data-select-trigger]").click();
-    await page.getByRole("option", { name: /Google/ }).click();
-    await expect(dialog.locator(".note.warning")).toContainText("Broad");
+    await dialog.getByRole("button", { name: "Group", exact: true }).click();
+    await page.getByRole("option", { name: "Google", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText("Broad");
   });
 
   for (const [priority, warnings] of [
@@ -517,12 +686,18 @@ test.describe("DNS journal", () => {
         subscriptions: [{ ...subscriptions[0], priority }],
       });
 
-      await row(page, "cdn.example.net").locator(".row").click();
-      await row(page, "cdn.example.net").getByRole("button", { name: "Add rule to group" }).click();
-      const dialog = page.locator("[data-dialog-content]");
-      await expect(dialog.locator("#journal-rule-pattern")).toBeVisible();
-      await expect(dialog.locator(".note.warning")).toHaveCount(warnings);
-      if (warnings) await expect(dialog.locator(".note.warning")).toContainText("Blocklist");
+      await row(page, "cdn.example.net")
+        .getByRole("button", { name: "cdn.example.net", exact: true })
+        .click();
+      await page
+        .locator(".journal-page .details")
+        .getByRole("button", { name: "Add to group", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+      await expect(dialog.getByRole("textbox", { name: "Pattern", exact: true })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+      await expect(dialog.getByRole("status")).toHaveCount(warnings);
+      if (warnings) await expect(dialog.getByRole("status")).toContainText("Blocklist");
     });
   }
 
@@ -556,24 +731,55 @@ test.describe("DNS journal", () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test("holds new queries while paused", async ({ page }) => {
-    const server = await setup(page, { initial: [entry("first.example.org")] });
-    await expect(rows(page)).toHaveCount(1);
+  for (const width of [1280, 390]) {
+    test(`holds new queries while paused without shifting the list (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const server = await setup(page, { initial: [entry("first.example.org")] });
+      await expect(rows(page)).toHaveCount(1);
 
-    await page.locator(".controls .actions button[aria-pressed]").click();
-    await expect(page.locator(".status")).toHaveAttribute("data-status", "paused");
-    await expect(page.locator(".status")).toHaveText("");
-    server.push(entry("held.example.org"));
+      await page.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      const toolbar = page.locator(".journal-page .dns-toolbar");
+      await expect(toolbar.getByRole("status")).toHaveText(
+        "Viewing is paused; recording continues.",
+      );
+      const heldRow = row(page, "first.example.org");
+      await page.evaluate(() => document.fonts.ready);
+      const before = await heldRow.boundingBox();
+      const headerBefore = await page.locator(".journal-page thead").boundingBox();
+      expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
+      server.push(entry("held.example.org"));
 
-    const pill = page.locator(".pending");
-    await expect(pill).toContainText("+1", { timeout: 10_000 });
-    await expect(rows(page)).toHaveCount(1);
+      const pill = page.getByRole("button", { name: "Resume: 1", exact: true });
+      await expect(pill).toBeVisible({ timeout: 10_000 });
+      await expect(rows(page)).toHaveCount(1);
+      const after = await heldRow.boundingBox();
+      const pillBox = await pill.boundingBox();
+      const toolbarBox = await toolbar.boundingBox();
+      expect(after).not.toBeNull();
+      expect(pillBox).not.toBeNull();
+      expect(toolbarBox).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      expect(pillBox!.y).toBeGreaterThanOrEqual(toolbarBox!.y + toolbarBox!.height);
+      expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(after!.y + 1);
+      const headerAfter = await expectNoticeInHeader(page, pill);
+      expect(Math.abs(headerAfter.height - headerBefore!.height)).toBeLessThanOrEqual(1);
 
-    await pill.click();
-    await expect(pill).toBeHidden();
-    await expect(rows(page).first().locator(".name")).toHaveText("held.example.org");
-    await expect(page.locator(".status")).not.toHaveAttribute("data-status", "paused");
-  });
+      await pill.click();
+      await expect(pill).toBeHidden();
+      await expect(rows(page).first().locator(".name")).toHaveText("held.example.org");
+      await expect(page.getByRole("button", { name: "Pause", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    });
+  }
 
   test("filters by text and by whether a group matched", async ({ page }) => {
     await setup(page, {
@@ -605,13 +811,36 @@ test.describe("DNS journal", () => {
   test("clear empties only this page", async ({ page }) => {
     const server = await setup(page, { initial: [entry("first.example.org")] });
     await expect(rows(page)).toHaveCount(1);
-    await page.locator(".controls .actions button").last().click();
+    await page.getByRole("button", { name: "Clear (only in this tab)" }).click();
     await expect(rows(page)).toHaveCount(0);
 
     server.push(entry("after.example.org"));
     await expect(rows(page).locator(".name")).toHaveText(["after.example.org"], {
       timeout: 10_000,
     });
+  });
+
+  test("the journal toolbar exports and reopens the config on mobile", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page, { initial: [entry("example.org")] });
+    await expect(rows(page)).toHaveCount(1);
+    const journal = page.getByRole("region", { name: "DNS queries" });
+    const downloading = page.waitForEvent("download");
+    await journal.getByRole("button", { name: "Export Config" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("config.mtrickle");
+    const path = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(path);
+
+    const choosing = page.waitForEvent("filechooser");
+    await journal.getByRole("button", { name: "Import Config" }).click();
+    const chooser = await choosing;
+    await chooser.setFiles(path);
+    const dialog = page.getByRole("dialog", { name: "Import Config" });
+    await expect(dialog.getByText("Broad", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Blocklist", { exact: true })).toBeVisible();
   });
 
   test("connects only while the journal tab is open", async ({ page }) => {
@@ -621,6 +850,9 @@ test.describe("DNS journal", () => {
     expect(server.requests).toHaveLength(0);
 
     await page.getByRole("tab", { name: "Journal" }).click();
+    await expect(page.getByText("DNS recording is off")).toBeVisible();
+    expect(server.requests).toHaveLength(0);
+    await start(page);
     await expect.poll(() => server.requests.length).toBeGreaterThan(0);
   });
 
@@ -642,65 +874,220 @@ test.describe("DNS journal", () => {
 
   test("stays in connecting state until the first stream succeeds", async ({ page }) => {
     await setup(page, { status: 503 });
-    await expect(page.locator(".journal-page .status")).toHaveText("");
-    await expect(page.locator(".journal-page .status")).toHaveAttribute(
-      "data-status",
-      "connecting",
-    );
+    await expect(page.getByText("Connecting...", { exact: true })).toBeVisible();
     await expect(page.getByText("No DNS queries yet")).toHaveCount(0);
   });
 
-  test("aligns top controls with groups and subscriptions tabs", async ({ page }) => {
-    await setup(page, { tab: "groups" });
-
-    const measure = async (searchSel: string, buttonSel: string) => {
-      await expect(page.locator(searchSel)).toBeVisible();
-      return page.evaluate(
-        ([s, b]) => {
-          const sr = document.querySelector(s)!.getBoundingClientRect();
-          const br = document.querySelector(b)!.getBoundingClientRect();
-          return {
-            searchTop: Math.round(sr.top),
-            searchHeight: Math.round(sr.height),
-            searchWidth: Math.round(sr.width),
-            buttonTop: Math.round(br.top),
-            buttonHeight: Math.round(br.height),
-          };
-        },
-        [searchSel, buttonSel],
-      );
-    };
-
-    const groupsRect = await measure(
-      ".group-controls .search-container",
-      ".group-controls-actions button",
-    );
-
-    await openTab(page, "subscriptions");
-    const subsRect = await measure(
-      ".subscription-controls .search-container",
-      ".subscription-controls-actions button",
-    );
-
-    await openTab(page, "journal");
-    const journalConnectingRect = await measure(
-      ".journal-page .search-container",
-      ".journal-page .actions button",
-    );
-    expect(journalConnectingRect).toEqual(groupsRect);
-    expect(journalConnectingRect).toEqual(subsRect);
-
-    // Search width stays stable when status text changes (e.g. Reconnecting... -> Paused).
-    await page.locator(".controls .actions button[aria-pressed]").click();
-    const journalPausedRect = await measure(
-      ".journal-page .search-container",
-      ".journal-page .actions button",
-    );
-    expect(journalPausedRect).toEqual(groupsRect);
+  test("stopping disconnects and leaves a searchable snapshot until restarted", async ({
+    page,
+  }) => {
+    const server = await setup(page, { initial: [entry("first.org")] });
+    await expect(rows(page)).toHaveCount(1);
+    const stop = page.getByRole("button", { name: "Stop recording", pressed: true });
+    await expect(stop).toHaveText("");
+    await stop.click();
+    const startButton = page.getByRole("button", { name: "Start recording", pressed: false });
+    await expect(startButton).toHaveText("");
+    await expect(page.locator(".journal-page").getByRole("status")).toHaveCount(0);
+    const count = server.requests.length;
+    server.push(entry("new.org"));
+    await page.waitForTimeout(1300);
+    expect(server.requests).toHaveLength(count);
+    await expect(rows(page)).toHaveCount(1);
+    await page.getByRole("searchbox").fill("new");
+    await expect(rows(page)).toHaveCount(0);
+    await start(page);
+    await expect(rows(page).locator(".name")).toHaveText(["new.org"]);
+    expect(server.requests[count]).toBe(`${EPOCH}:1`);
   });
 
+  test("dates follow the latest query per domain on mobile without extra rows", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const midnight = await page.evaluate(() => new Date(2026, 11, 24).getTime());
+    await setup(page, {
+      initial: [
+        entry("alpha.org", [], { time: midnight - 2000 }),
+        entry("beta.org", [], { time: midnight - 1000 }),
+        entry("alpha.org", [], { time: midnight }),
+        entry("gamma.org", [], { time: midnight + 1000 }),
+      ],
+    });
+    const table = page.getByRole("table", { name: "DNS query results" });
+    const times = table.locator(".timestamp-value");
+    const date = table.getByRole("button", { name: "Time", exact: true });
+    await expect(date).toHaveText("12/24/2026");
+    await expect(times.locator(".date")).toHaveText(["12/23/2026"]);
+    await page.evaluate(() => document.fonts.ready);
+    const sortPositions = () =>
+      table
+        .getByRole("button", { name: /^(Time|Domain)$/ })
+        .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().x));
+    const individual = await sortPositions();
+    await page.getByRole("button", { name: "Group by domain" }).click();
+    await expect(table.getByRole("row")).toHaveCount(4);
+    expect(await sortPositions()).toEqual(individual);
+    await expect(times.nth(1)).toHaveText("00:00:00");
+    await expect(times.last().locator(".date")).toHaveText("12/23/2026");
+    await table.getByRole("button", { name: "Requests", exact: true }).click();
+    await expect(date).toHaveText("12/24/2026");
+    await expect(times.first()).toHaveText("00:00:00");
+    await expect(times.nth(1)).toHaveText("00:00:01");
+  });
+
+  test("sorts and groups the complete filtered history", async ({ page }) => {
+    await setup(page, {
+      initial: [
+        entry("alpha.org"),
+        entry("alpha.org"),
+        entry("beta.org"),
+        entry("gamma.org", [], { client: "192.168.1.20:54321" }),
+      ],
+    });
+    const table = page.getByRole("table", { name: "DNS query results" });
+    await expect(table.getByRole("columnheader")).toHaveText([
+      /^\d{2}\/\d{2}\/\d{4}\s*$/,
+      "Client",
+      "Domain",
+      "Group",
+    ]);
+    await table.getByRole("button", { name: "Time", exact: true }).click();
+    await expect(rows(page).first().locator(".name")).toHaveText("alpha.org");
+    await table.getByRole("button", { name: "Domain", exact: true }).click();
+    await table.getByRole("button", { name: "Domain", exact: true }).click();
+    await expect(rows(page).first().locator(".name")).toHaveText("gamma.org");
+    await page.getByRole("button", { name: "Device" }).click();
+    await page.getByRole("option", { name: "192.168.1.10" }).click();
+    await expect(rows(page)).toHaveCount(3);
+    await page.getByRole("button", { name: "Group by domain" }).click();
+    await expect(table.getByRole("columnheader")).toHaveText([
+      /^\d{2}\/\d{2}\/\d{4}\s*$/,
+      "Clients",
+      "Domain",
+      "Requests",
+    ]);
+    await table.getByRole("button", { name: "Requests", exact: true }).click();
+    await expect(table.locator("tbody tr")).toHaveCount(2);
+    await expect(table.locator("tbody tr").first().getByRole("cell")).toHaveText([
+      /\d{2}:\d{2}:\d{2}/,
+      "192.168.1.10",
+      "alpha.org",
+      "2",
+    ]);
+  });
+
+  for (const width of [1280, 390]) {
+    test(`holds arrivals during virtual scrolling and restores expanded rows (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const server = await setup(page, {
+        initial: Array.from({ length: 150 }, (_, i) => entry(`host${i}.example`)),
+      });
+      const first = page.getByRole("button", { name: "host149.example", exact: true });
+      await first.click();
+      await expect(page.locator(".details")).toHaveAttribute("aria-rowindex", "3");
+      await expect(page.locator(".dns-table")).toHaveAttribute("aria-rowcount", "152");
+      await page.getByRole("searchbox").focus();
+      await expect(page.locator(".journal-page .pagination")).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const last = page.getByRole("button", { name: "host0.example", exact: true });
+      await expect(last).toBeInViewport();
+      await expect(first).toHaveCount(0);
+      expect(await rows(page).count()).toBeLessThan(75);
+      const before = await last.boundingBox();
+      const headerBefore = await page.locator(".journal-page thead").boundingBox();
+      expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
+      server.push(entry("new.example"));
+      const pending = page.getByRole("button", { name: "Show new: 1", exact: true });
+      await expect(pending).toBeInViewport();
+      await expect(last).toBeInViewport();
+      const after = await last.boundingBox();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      const headerAfter = await expectNoticeInHeader(page, pending);
+      expect(Math.abs(headerAfter.height - headerBefore!.height)).toBeLessThanOrEqual(1);
+      await pending.click();
+      await expect(rows(page).first().locator(".name")).toHaveText("new.example");
+      await expect(pending).toBeHidden();
+      await expect(first).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator(".details")).toBeInViewport();
+      await expect(page.locator(".details")).toHaveAttribute("aria-rowindex", "4");
+    });
+  }
+
+  for (const width of [320, 390]) {
+    test(`mobile grouped queries keep sorting reachable as the pending count grows (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const server = await setup(page, {
+        initial: Array.from({ length: 150 }, (_, i) => entry(`host${i}.example`)),
+      });
+      await page.getByRole("button", { name: "Group by domain", exact: true }).click();
+      const table = page.locator(".journal-page .dns-table.grouped");
+      await expect(table).toHaveAttribute("aria-rowcount", "151");
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const last = table.getByText("host0.example", { exact: true });
+      await expect(last).toBeInViewport();
+      const before = await last.boundingBox();
+      const headerBefore = await table.locator("thead").boundingBox();
+      expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
+
+      server.push(entry("new0.example"));
+      const one = page.getByRole("button", { name: "Show new: 1", exact: true });
+      await expect(one).toBeInViewport();
+      const headerOne = await expectNoticeInHeader(page, one);
+      expect(Math.abs(headerOne.height - headerBefore!.height)).toBeLessThanOrEqual(1);
+
+      server.push(...Array.from({ length: 9 }, (_, i) => entry(`new${i + 1}.example`)));
+      const ten = page.getByRole("button", { name: "Show new: 10", exact: true });
+      await expect(ten).toBeInViewport();
+      const headerTen = await expectNoticeInHeader(page, ten);
+      expect(Math.abs(headerTen.height - headerBefore!.height)).toBeLessThanOrEqual(1);
+      const after = await last.boundingBox();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+        false,
+      );
+
+      const domain = table.getByRole("button", { name: "Domain", exact: true });
+      await expect(domain).toBeInViewport();
+      const domainBox = await domain.boundingBox();
+      const pendingBox = await ten.boundingBox();
+      expect(domainBox).not.toBeNull();
+      expect(pendingBox).not.toBeNull();
+      expect(
+        domainBox!.x + domainBox!.width <= pendingBox!.x + 1 ||
+          pendingBox!.x + pendingBox!.width <= domainBox!.x + 1 ||
+          domainBox!.y + domainBox!.height <= pendingBox!.y + 1 ||
+          pendingBox!.y + pendingBox!.height <= domainBox!.y + 1,
+        "the new-query notice must not overlap Domain sorting",
+      ).toBe(true);
+      if (width === 390) {
+        const requestsBox = await table
+          .getByRole("button", { name: "Requests", exact: true })
+          .boundingBox();
+        expect(requestsBox).not.toBeNull();
+        expect(Math.abs(requestsBox!.y - domainBox!.y)).toBeLessThanOrEqual(1);
+      }
+      await domain.click();
+      await expect(table.locator(".domain-sort-header")).toHaveAttribute("aria-sort", "ascending");
+      const requests = table.getByRole("button", { name: "Requests", exact: true });
+      await expect(requests).toBeInViewport();
+      await requests.click();
+      await expect(table.locator(".count-sort-header")).toHaveAttribute("aria-sort", "descending");
+    });
+  }
+
   test("works on a phone screen", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 800 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await setup(page, {
       initial: [
         entry("a-very-long-subdomain-name.of.some.service.example.org"),
@@ -708,38 +1095,14 @@ test.describe("DNS journal", () => {
       ],
     });
     await expect(rows(page)).toHaveCount(2);
-    await expect(page.locator(".journal-page .status")).toBeVisible();
-    await expect(page.locator(".journal-page .input-wrapper")).toHaveCSS("width", "0px");
-    const layout = await page.evaluate(() => {
-      const status = document.querySelector(".journal-page .status")!.getBoundingClientRect();
-      const filter = document
-        .querySelector(".journal-page .filter [data-select-trigger]")!
-        .getBoundingClientRect();
-      return { inlineBefore: status.right <= filter.left + 2, filterLeft: Math.round(filter.left) };
-    });
-    expect(layout.inlineBefore).toBe(true);
-
-    await page.locator(".controls .actions button[aria-pressed]").click();
-    const filterLeftAfterPause = await page.evaluate(() =>
-      Math.round(
-        document
-          .querySelector(".journal-page .filter [data-select-trigger]")!
-          .getBoundingClientRect().left,
-      ),
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await page.getByRole("searchbox").fill("google");
+    await expect(rows(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Domain", exact: true }).click();
+    await page.getByRole("button", { name: "notagoogle.com", exact: true }).click();
+    await expect(page.locator(".details")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+      false,
     );
-    expect(filterLeftAfterPause).toBe(layout.filterLeft);
-
-    const overflowCollapsed = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    );
-    expect(overflowCollapsed).toBe(false);
-
-    await page.locator(".journal-page .search-container").click();
-    await expect(page.locator(".journal-page .search-input")).toBeFocused();
-    await expect(page.locator(".journal-page .search-input")).toHaveCSS("opacity", "1");
-    const overflowExpanded = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    );
-    expect(overflowExpanded).toBe(false);
   });
 });

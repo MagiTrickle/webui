@@ -10,9 +10,11 @@
     selected?: string;
     onValueChange?: (v: string) => void;
     ariaLabel?: string;
+    icon?: typeof Check;
     trigger?: Snippet;
     triggerClass?: string;
     triggerId?: string;
+    customAnchor?: string | HTMLElement;
     describedBy?: string;
     disabled?: boolean;
     invalid?: boolean;
@@ -29,9 +31,11 @@
     selected = $bindable<string>(),
     onValueChange,
     ariaLabel = "Select",
+    icon: Icon,
     trigger,
     triggerClass,
     triggerId,
+    customAnchor,
     describedBy,
     disabled = false,
     invalid,
@@ -84,6 +88,9 @@
       {#if trigger}
         {@render trigger()}
       {:else}
+        {#if Icon}
+          <span class="selected-icon" aria-hidden="true"><Icon size={16} /></span>
+        {/if}
         <div class="selected" class:has-descriptions={hasDescriptions}>
           <div class="selected-text">
             <div class="selected-value">{selected_label}</div>
@@ -101,6 +108,7 @@
     {#if open}
       <Select.Content
         strategy="fixed"
+        {customAnchor}
         preventScroll
         align="start"
         sideOffset={4}
@@ -244,6 +252,12 @@
     background-color: var(--bg-light-extra);
   }
 
+  .selected-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+    color: var(--text-2);
+  }
   .selected {
     display: inline-flex;
     align-items: center;

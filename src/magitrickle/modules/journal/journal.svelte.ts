@@ -1,6 +1,10 @@
 import { token } from "../../../shared/data/auth.svelte";
+import { JournalBuffer } from "../../../shared/modules/journal/buffer.svelte";
 
+import type { JournalAddition, JournalQuery } from "../../../shared/modules/journal/data";
+import { dnsTypeCode } from "../../../shared/utils/dns-type";
 import { API_BASE } from "../../../shared/utils/fetcher";
+import { clientHost } from "./format";
 import { SSEParser } from "./sse";
 import type { JournalEntry, JournalHello } from "./types";
 
@@ -9,10 +13,23 @@ export type MatchFilter = "all" | "matched" | "unmatched";
 
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
-const RENDER_STEP = 200;
+type JournalRecord = JournalQuery & { entry: JournalEntry };
 
-function entryMatchesQuery(entry: JournalEntry, query: string) {
+export function entryMatchesQuery(
+  { entry }: JournalRecord,
+  query: string,
+  filter: MatchFilter,
+  added?: JournalAddition,
+) {
+  const matched = !!entry.matches.length || !!added;
+  if (filter === "matched" && !matched) return false;
+  if (filter === "unmatched" && matched) return false;
   if (!query) return true;
+  if (
+    added &&
+    (added.name.toLowerCase().includes(query) || added.pattern.toLowerCase().includes(query))
+  )
+    return true;
   if (entry.name.toLowerCase().includes(query)) return true;
   if (entry.client.toLowerCase().includes(query)) return true;
   if (entry.answers.some((answer) => answer.value.toLowerCase().includes(query))) return true;
@@ -30,10 +47,15 @@ function entryMatchesQuery(entry: JournalEntry, query: string) {
  * tabs would starve the rest of the UI. On reconnect, Last-Event-ID resumes the stream.
  */
 export class JournalStore {
+  #buffer = new JournalBuffer<JournalRecord>();
   /** Newest first. */
-  entries = $state.raw<JournalEntry[]>([]);
+  get entries() {
+    return this.#buffer.entries;
+  }
   /** Entries that arrived while the list was held (paused or scrolled away), newest first. */
-  pending = $state.raw<JournalEntry[]>([]);
+  get pending() {
+    return this.#buffer.pending;
+  }
   status = $state<JournalStatus>("idle");
   capacity = $state(0);
 
@@ -42,32 +64,15 @@ export class JournalStore {
   scrolledAway = $state(false);
   held = $derived(this.paused || this.scrolledAway);
 
-  search = $state("");
-  matchFilter = $state<MatchFilter>("all");
-  expanded = $state<Record<number, boolean>>({});
-  renderLimit = $state(RENDER_STEP);
-
-  #query = $derived(this.search.trim().toLowerCase());
-  filtered = $derived.by(() => {
-    const query = this.#query;
-    const filter = this.matchFilter;
-    if (!query && filter === "all") return this.entries;
-    return this.entries.filter((entry) => {
-      if (filter === "matched" && !entry.matches.length) return false;
-      if (filter === "unmatched" && entry.matches.length) return false;
-      return entryMatchesQuery(entry, query);
-    });
-  });
-  visible = $derived(this.filtered.slice(0, this.renderLimit));
-
   #wanted = false;
   #connectedOnce = false;
   #abort: AbortController | null = null;
   #lastEventId = "";
   #retryDelay = RECONNECT_MIN_MS;
   #retryTimer: number | null = null;
-  #incoming: JournalEntry[] = [];
-  #flushScheduled = false;
+  #incoming: JournalRecord[] = [];
+  #incomingStart = 0;
+  #frame = 0;
 
   /** Connects or disconnects; safe to call repeatedly with the same value. */
   setWanted(wanted: boolean) {
@@ -98,29 +103,14 @@ export class JournalStore {
   }
 
   releasePending() {
-    if (!this.pending.length) return;
-    this.entries = this.#trim([...this.pending, ...this.entries]);
-    this.pending = [];
+    this.#buffer.release();
   }
 
   /** Clears the list in this tab only; the server keeps its buffer. */
   clear() {
-    this.entries = [];
-    this.pending = [];
-    this.expanded = {};
-    this.renderLimit = RENDER_STEP;
-  }
-
-  toggleExpanded(id: number) {
-    this.expanded[id] = !this.expanded[id];
-  }
-
-  showMore() {
-    this.renderLimit += RENDER_STEP;
-  }
-
-  #trim(list: JournalEntry[]) {
-    return this.capacity > 0 && list.length > this.capacity ? list.slice(0, this.capacity) : list;
+    this.#buffer.clear();
+    this.#incoming = [];
+    this.#incomingStart = 0;
   }
 
   #disconnect() {
@@ -130,6 +120,8 @@ export class JournalStore {
     }
     this.#abort?.abort();
     this.#abort = null;
+    cancelAnimationFrame(this.#frame);
+    this.#flush();
   }
 
   #scheduleReconnect() {
@@ -162,6 +154,7 @@ export class JournalStore {
         signal: abort.signal,
         cache: "no-store",
       });
+      if (abort.signal.aborted) return;
       if (res.status === 401 || res.status === 403) {
         token.reset();
         return;
@@ -176,6 +169,7 @@ export class JournalStore {
       const parser = new SSEParser();
       for (;;) {
         const { value, done } = await reader.read();
+        if (abort.signal.aborted) return;
         if (done) break;
         for (const message of parser.push(value)) {
           this.#handle(message.event, message.data, message.id);
@@ -196,10 +190,10 @@ export class JournalStore {
       if (!hello.resumed) {
         // A fresh stream replays the whole server buffer: drop what we have to avoid duplicates.
         this.#incoming = [];
-        this.entries = [];
-        this.pending = [];
-        this.expanded = {};
+        this.#incomingStart = 0;
+        this.#buffer.clear();
       }
+      this.#buffer.update(this.#buffer.latest, this.capacity, this.held);
       if (hello.size > 0) this.#connectedOnce = true;
       this.status = hello.size > 0 ? "live" : "disabled";
       this.#retryDelay = RECONNECT_MIN_MS;
@@ -207,30 +201,43 @@ export class JournalStore {
     }
     if (event !== "entry") return;
     if (id) this.#lastEventId = id;
-    this.#incoming.push(JSON.parse(data) as JournalEntry);
+    if (this.capacity < 1) return;
+    const entry = JSON.parse(data) as JournalEntry;
+    const record: JournalRecord = {
+      id: entry.id,
+      time_ms: entry.time,
+      domain: entry.name,
+      qtype: dnsTypeCode(entry.type) ?? entry.type,
+      protocol: entry.network,
+      client: clientHost(entry.client),
+      endpoint: entry.client,
+      match_id: entry.matches.at(-1)?.id,
+      responseError: entry.rcode === "NOERROR" ? undefined : entry.rcode,
+      entry,
+    };
+    // Bound arrivals even if many SSE chunks are handled before the next frame.
+    if (this.#incoming.length < this.capacity) this.#incoming.push(record);
+    else {
+      this.#incoming[this.#incomingStart] = record;
+      this.#incomingStart = (this.#incomingStart + 1) % this.capacity;
+    }
     this.#scheduleFlush();
   }
 
   /** Batches entries per frame: a burst of DNS answers must not re-render the list per message. */
   #scheduleFlush() {
-    if (this.#flushScheduled) return;
-    this.#flushScheduled = true;
-    const flush = () => {
-      this.#flushScheduled = false;
-      if (!this.#incoming.length) return;
-      const batch = this.#incoming.reverse();
-      this.#incoming = [];
-      if (this.held) {
-        this.pending = this.#trim([...batch, ...this.pending]);
-      } else {
-        this.entries = this.#trim([...batch, ...this.entries]);
-      }
-    };
-    // rAF does not fire in background tabs; the stream is closed there anyway, but don't rely on it.
-    if (typeof document !== "undefined" && document.visibilityState === "visible") {
-      requestAnimationFrame(flush);
-    } else {
-      setTimeout(flush, 0);
-    }
+    if (!this.#frame) this.#frame = requestAnimationFrame(() => this.#flush());
+  }
+
+  #flush() {
+    this.#frame = 0;
+    if (!this.#incoming.length) return;
+    const batch = [
+      ...this.#incoming.slice(this.#incomingStart),
+      ...this.#incoming.slice(0, this.#incomingStart),
+    ].reverse();
+    this.#incoming = [];
+    this.#incomingStart = 0;
+    this.#buffer.append(batch, this.capacity, this.held);
   }
 }

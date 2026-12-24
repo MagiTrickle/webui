@@ -5,7 +5,8 @@
   import { SizeEstimate } from "../../lib/virtual/size-estimate.svelte";
   import { RuleFocus } from "../../modules/rule-focus.svelte";
   import VirtualList from "../ui/VirtualList.svelte";
-  import RulesHeader, { type RuleColumn } from "./RulesHeader.svelte";
+  import type { HeaderColumn } from "./ColumnHeader.svelte";
+  import RulesHeader from "./RulesHeader.svelte";
 
   import { focusRuleError } from "../../modules/rule-errors";
   import type { SortDirection } from "../../utils/rule-sorter";
@@ -13,7 +14,7 @@
   type Props = {
     panelId: string;
     active?: boolean;
-    leading?: RuleColumn;
+    leading?: HeaderColumn;
     kind: "group" | "subscription";
     rules: Rule[];
     indices?: number[] | null;

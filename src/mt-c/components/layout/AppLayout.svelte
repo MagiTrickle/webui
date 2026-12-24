@@ -7,6 +7,7 @@
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import Toast from "../../../shared/components/feedback/Toast.svelte";
   import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
+  import { initPageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
@@ -29,7 +30,7 @@
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
 
-  import { Globe, LayoutList, Settings } from "../../../shared/components/ui/icons";
+  import { Globe, Route, Settings } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
   import { HttpError } from "../../../shared/utils/http-error";
@@ -73,12 +74,11 @@
   import { cleanProfiles, profileError } from "../../modules/settings/profiles-data";
   import type { Subscription } from "../../types";
   import { initDocumentScrollShortcuts, scrollToDocumentBoundary } from "../../utils/scroll-motion";
-  import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";
 
   onMount(initDocumentScrollShortcuts);
 
   let { active = true }: { active?: boolean } = $props();
-  setContext<PageControlsMotion>(PAGE_CONTROLS_MOTION, {});
+  initPageControlsMotion();
 
   const lastActiveTab = persistedState("active_tab", "routing");
   const lastRoutingTab = persistedState("routing_tab", "groups");
@@ -97,7 +97,7 @@
       : "routing",
   );
   const tabs = [
-    { value: "routing", label: "Routing", icon: LayoutList },
+    { value: "routing", label: "Routing", icon: Route },
     { value: "hosts", label: "Domain addresses", icon: Globe },
     { value: "settings", label: "Settings", icon: Settings },
   ];
@@ -121,6 +121,25 @@
   let subscriptionsStore = $state.raw<SubscriptionsStore>();
   let policySource = $state.raw<PolicyDraftSource>();
   let hostsSource = $state.raw<HostsDraftSource>();
+
+  async function openJournalRule(panelId: string, ruleId: string) {
+    const group = groupsStore?.tracker.rawData.find((item) => item.id === panelId);
+    const store = group ? groupsStore : subscriptionsStore;
+    if (!store) return;
+    const containsRule = () =>
+      store.tracker.rawData
+        .find((item) => item.id === panelId)
+        ?.rules.some((rule) => rule.id === ruleId);
+    if (!containsRule()) {
+      // A scheduled subscription update can predate the journal entry and postdate the editor.
+      if (group || store.hasUnsavedChanges || store.saving) return;
+      await store.mount({ preserveDrafts: true });
+      if (active_tab !== "settings" || !containsRule()) return;
+    }
+    routing_tab = group ? "groups" : "subscriptions";
+    active_tab = "routing";
+    store.focus.openHighlighted(panelId, ruleId);
+  }
 
   let importPreview = $state.raw<{
     file: PortableConfig;
@@ -655,7 +674,12 @@
         <HostsView bind:selected={hosts_tab} active={active && active_tab === "hosts"} />
       </Tabs.Content>
       <Tabs.Content value="settings" class="app-tab-content"
-        ><SettingsPanel active={active && active_tab === "settings"} /></Tabs.Content
+        ><SettingsPanel
+          {groupsStore}
+          {subscriptionsStore}
+          onOpenRule={openJournalRule}
+          active={active && active_tab === "settings"}
+        /></Tabs.Content
       >
     </article>
   </Tabs.Root>
