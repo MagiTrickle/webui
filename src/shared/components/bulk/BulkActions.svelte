@@ -26,6 +26,21 @@
   } = $props();
   const currentEnabled = $derived(selection.enabled);
   let busy = $state(false);
+  let panel: HTMLDivElement;
+  let panelHeight = $state(0);
+
+  // The fixed panel covers the end of the page: reserve room so the last item can scroll above it,
+  // and keep keyboard-focused items clear of it (WCAG 2.4.11).
+  $effect(() => {
+    const bottom = parseFloat(getComputedStyle(panel).bottom) || 0;
+    const reserved = `${panelHeight + bottom * 2}px`;
+    document.body.style.paddingBottom = reserved;
+    document.documentElement.style.scrollPaddingBottom = reserved;
+    return () => {
+      document.body.style.removeProperty("padding-bottom");
+      document.documentElement.style.removeProperty("scroll-padding-bottom");
+    };
+  });
 
   function panelMotion(node: HTMLElement, { entering }: { entering: boolean }) {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,6 +80,8 @@
 
 <div
   class="bulk-actions"
+  bind:this={panel}
+  bind:offsetHeight={panelHeight}
   role="region"
   aria-label={t("Bulk actions")}
   aria-busy={busy}

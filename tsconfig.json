@@ -10,7 +10,8 @@
     "isolatedModules": true,
     "moduleDetection": "force",
     "paths": {
-      "#platform/settings": ["./src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"]
+      "#platform/settings": ["./src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"],
+      "#magitrickle/keenetic": ["./src/magitrickle/modules/keenetic/KeeneticPolicyView.svelte"]
     },
     "types": ["vite/client", "node"]
   },

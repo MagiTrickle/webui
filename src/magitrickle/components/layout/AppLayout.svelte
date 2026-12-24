@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeeneticPolicyView from "#magitrickle/keenetic";
   import { Tabs } from "bits-ui";
   import { tick } from "svelte";
 
@@ -15,7 +16,7 @@
   import JournalView from "../../modules/journal/JournalView.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
 
-  import { Journal, LayoutList, RSS } from "../../../shared/components/ui/icons";
+  import { Journal, LayoutList, RSS, Settings } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
   import { parseConfig, type Group, type Subscription } from "../../types";
 
@@ -37,6 +38,9 @@
     { value: "groups", label: "Groups", icon: LayoutList },
     { value: "subscriptions", label: "Subscriptions", icon: RSS, strokeWidth: 3 },
     { value: "journal", label: "Journal", icon: Journal },
+    ...(import.meta.env.VITE_KEENETIC
+      ? [{ value: "settings", label: "Settings", icon: Settings }]
+      : []),
   ];
 
   $effect(() => {
@@ -220,6 +224,13 @@
       <Tabs.Content value="journal">
         <JournalView />
       </Tabs.Content>
+      {#if import.meta.env.VITE_KEENETIC}
+        <Tabs.Content value="settings">
+          {#if navigation.activeTab === "settings"}
+            <KeeneticPolicyView />
+          {/if}
+        </Tabs.Content>
+      {/if}
     </article>
   </Tabs.Root>
 </main>

@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
 
   type Props = {
-    search: Snippet;
+    search?: Snippet;
     actions: Snippet;
     class?: string;
     actionsClass?: string;
@@ -21,9 +21,11 @@
 </script>
 
 <div class={`page-toolbar ${className}`} class:sticky style:--actions-reserve-size={actionsReserve}>
-  <div class="page-toolbar-search">
-    {@render search()}
-  </div>
+  {#if search}
+    <div class="page-toolbar-search">
+      {@render search()}
+    </div>
+  {/if}
 
   <div class={`page-toolbar-actions ${actionsClass}`}>
     {@render actions()}
@@ -58,11 +60,12 @@
     display: flex;
     align-items: center;
     flex-shrink: 0;
+    margin-left: auto;
     gap: 0.5rem;
   }
 
   @media (max-width: 570px) {
-    .page-toolbar {
+    .page-toolbar:has(.page-toolbar-search) {
       display: block;
       --pad-y: 0.4rem;
       --row-h: 44px;
@@ -78,7 +81,7 @@
       transition: padding-right 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }
 
-    .page-toolbar-actions {
+    .page-toolbar:has(.page-toolbar-search) .page-toolbar-actions {
       position: absolute;
       right: 0;
       top: var(--actions-top);

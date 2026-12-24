@@ -19,6 +19,7 @@
     class?: string;
     compact?: boolean;
     bounded?: boolean;
+    missing?: boolean;
     missingLabel?: string;
     [key: string]: any;
   };
@@ -37,6 +38,7 @@
     class: className = "",
     compact = false,
     bounded = false,
+    missing = false,
     missingLabel,
     ...rest
   }: Props = $props();
@@ -59,7 +61,7 @@
     return result;
   });
   const missing_selection = $derived(
-    Boolean(selected) && !options.some((o) => o.value === selected),
+    missing || (Boolean(selected) && !options.some((o) => o.value === selected)),
   );
 </script>
 
