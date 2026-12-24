@@ -436,6 +436,13 @@ test("journal centers headers and short or wrapped query types in their columns"
   const region = await setup(page, dns);
   const add = region.locator(".entry button.add").first();
   const headers = region.getByRole("columnheader");
+  const columnPositions = () =>
+    region.locator("th.time-sort-header, th.domain-sort-header").evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { x, width } = cell.getBoundingClientRect();
+        return { x, width };
+      }),
+    );
   async function checkHeadings(count: number) {
     await expect(headers).toHaveCount(count);
     const offsets = await headers.or(region.locator("td.type")).evaluateAll((cells) =>
@@ -462,8 +469,10 @@ test("journal centers headers and short or wrapped query types in their columns"
     );
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(16);
+    const individual = await columnPositions();
     await region.getByRole("button", { name: "Group by domain" }).click();
     await checkHeadings(4);
+    expect(await columnPositions()).toEqual(individual);
     await region.getByRole("button", { name: "Individual queries" }).click();
   }
 });

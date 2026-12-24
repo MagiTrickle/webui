@@ -102,8 +102,9 @@
     buffer,
   }: Props = $props();
 
-  const querySize = new SizeEstimate({ desktop: 44, mobile: 65 });
-  const groupSize = new SizeEstimate({ desktop: 55.2, mobile: 150 });
+  const initialRowSize = { desktop: 44, mobile: 65 };
+  const querySize = new SizeEstimate(initialRowSize);
+  const groupSize = new SizeEstimate(initialRowSize);
   const width = $derived(innerWidth.current ?? 1280);
   let addFor = $state.raw<RuleSource | null>(null);
   const expanded = new SvelteSet<R>();
@@ -394,21 +395,19 @@
           aria-rowcount={total + 1 + (grouped ? 0 : detailPositions.size)}
         >
           <colgroup>
-            {#if grouped}
-              <col class="domain-column" /><col class="number-column" /><col
-                class="clients-column"
-              /><col class="time-column" />
-            {:else}
-              <col class="time-column" /><col class="client-column" /><col
-                class="type-column"
-              /><col class="domain-column" /><col class="result-column" />
-            {/if}
+            <col class="time-column" />
+            <col class="client-column" />
+            <col class="type-column" />
+            <col class="domain-column" />
+            <col class="result-column" />
           </colgroup>
           <thead>
             <tr aria-rowindex="1">
+              {@render sortHeader("time", "Time", timeSort, "Oldest first", "Newest first")}
+              <th scope="col" colspan={grouped ? 2 : 1}>
+                <ColumnHeader label={grouped ? t("Clients") : t("Client")} />
+              </th>
               {#if !grouped}
-                {@render sortHeader("time", "Time", timeSort, "Oldest first", "Newest first")}
-                <th scope="col"><ColumnHeader label={t("Client")} /></th>
                 <th scope="col"><ColumnHeader label={t("Type")} /></th>
               {/if}
               {@render sortHeader("domain", "Domain", domainSort, "A to Z", "Z to A")}
@@ -420,8 +419,6 @@
                   "Fewest requests first",
                   "Most requests first",
                 )}
-                <th scope="col"><ColumnHeader label={t("Clients")} /></th>
-                {@render sortHeader("time", "Time", timeSort, "Oldest first", "Newest first")}
               {:else}
                 <th scope="col"><ColumnHeader label={t("Group")} /></th>
               {/if}
@@ -433,22 +430,10 @@
       {#snippet children(index)}
         {#if grouped}
           {@const item = groupedRows[index]}
-          <tr aria-rowindex={index + 2}>
-            <td class="domain"
-              ><span class="cell-label" aria-hidden="true">{t("Domain")}</span><span
-                class="cell-value"
-                title={item.domain}>{item.domain}</span
-              ></td
-            >
-            <td class="number"
-              ><span class="cell-label" aria-hidden="true">{t("Requests")}</span><span
-                class="cell-value">{item.count}</span
-              ></td
-            >
-            <td
-              ><span class="cell-label" aria-hidden="true">{t("Clients")}</span><span
-                class="cell-value client-identities"
-              >
+          <tr class="summary" aria-rowindex={index + 2}>
+            <td class="timestamp">{@render timestamp(index)}</td>
+            <td class="client" colspan="2">
+              <span class="cell-value client-identities">
                 {#each item.clients.slice(0, item.clients.length > 2 ? 1 : 2) as client (client)}
                   {@render clientIdentity(client)}
                 {/each}
@@ -475,14 +460,13 @@
                       </Popover.Content>
                     </Popover.Portal>
                   </Popover.Root>
-                {/if}</span
-              ></td
-            >
-            <td class="timestamp"
-              ><span class="cell-label" aria-hidden="true">{t("Time")}</span>{@render timestamp(
-                index,
-              )}</td
-            >
+                {/if}
+              </span>
+            </td>
+            <td class="domain">
+              <span class="cell-value" title={item.domain}>{item.domain}</span>
+            </td>
+            <td class="number"><span class="cell-value">{item.count}</span></td>
           </tr>
         {:else}
           {@const row = rows[index]}
@@ -554,19 +538,19 @@
 <AddRuleDialog entry={addFor} {rules} onclose={() => (addFor = null)} />
 
 <style>
-  .client-identity,
-  .client-identities {
+  .client-identity {
     display: flex;
     flex-direction: column;
     min-width: 0;
     gap: 0.1rem;
     overflow-wrap: anywhere;
-  }
-  .client-identity {
     line-height: 1.3;
   }
+  /* A second client and the overflow button occupy the same line. */
   .client-identities {
-    gap: 0.4rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1.2rem;
   }
   .client-address {
     color: var(--text-2);
@@ -577,13 +561,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  /* Reserve two single-line slots so name resolution cannot resize rows.
-   * More clients are available in the popover instead of growing the table. */
-  .dns-table.grouped .client-identities {
-    height: 2.5rem;
-    gap: 0.1rem;
-    justify-content: center;
   }
   .dns-table.grouped .client-identity {
     flex-direction: row;
@@ -598,11 +575,10 @@
   }
   .dns-table.grouped .client-identity .client-address {
     flex-shrink: 0;
-    max-width: 48%;
+    max-width: max(5rem, 48%);
   }
   .dns-table :global(button.dns-more-clients) {
     width: fit-content;
-    min-height: 1.2rem;
     padding: 0;
     border: 0;
     background: transparent;
@@ -702,12 +678,6 @@
   .has-matches .result-column {
     width: 10rem;
   }
-  .number-column {
-    width: 7rem;
-  }
-  .clients-column {
-    width: 31%;
-  }
   th {
     padding: 0;
     vertical-align: middle;
@@ -720,9 +690,6 @@
     padding: 0.1rem var(--space-2);
     vertical-align: middle;
     border-bottom: 1px solid var(--border-light);
-  }
-  .dns-table.grouped td {
-    height: 3rem;
   }
   .domain-content {
     display: flex;
@@ -746,9 +713,6 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .cell-label {
-    display: none;
-  }
   .timestamp-value {
     display: inline-flex;
     flex-direction: column;
@@ -763,8 +727,7 @@
   }
   .timestamp,
   .client,
-  .number,
-  .client-identities {
+  .number {
     color: var(--text-2);
     font-size: var(--text-small);
     font-variant-numeric: tabular-nums;
@@ -910,6 +873,12 @@
     .dns-table thead {
       border-bottom: 1px solid var(--bg-light-extra);
     }
+    .dns-table thead tr {
+      width: 100%;
+    }
+    .count-sort-header {
+      margin-left: auto;
+    }
     .dns-table th.sortable {
       padding-inline: var(--space-1);
       border: 0;
@@ -930,20 +899,27 @@
       align-items: center;
       grid-template-columns: minmax(0, 1fr);
     }
-    .dns-table tr.entry {
-      grid-template-columns: max-content minmax(0, 1fr) fit-content(6rem) auto;
-      grid-template-areas: "domain domain domain domain" "time client type result";
+    .dns-table tr.entry,
+    .dns-table tr.summary {
       row-gap: 0.15rem;
       padding-block: 0.35rem;
     }
-    .dns-table td,
-    .dns-table.grouped td {
+    .dns-table tr.entry {
+      grid-template-columns: max-content minmax(0, 1fr) fit-content(6rem) auto;
+      grid-template-areas: "domain domain domain domain" "time client type result";
+    }
+    .dns-table tr.summary {
+      grid-template-columns: max-content minmax(0, 1fr) 5.6rem;
+      grid-template-rows: auto minmax(1.5rem, auto);
+      grid-template-areas: "domain domain domain" "time client count";
+    }
+    .dns-table td {
       min-width: 0;
       height: auto;
       padding: 0;
       border: 0;
     }
-    .entry .domain {
+    .domain {
       grid-area: domain;
     }
     .domain .cell-value {
@@ -953,7 +929,7 @@
       line-clamp: 2;
       white-space: normal;
     }
-    .entry .client {
+    .client {
       grid-area: client;
     }
     .entry .type {
@@ -963,22 +939,12 @@
       grid-area: result;
       max-width: 9.5rem;
     }
-    .entry .timestamp {
+    .timestamp {
       grid-area: time;
     }
-    .grouped td {
-      display: grid;
-      grid-template-columns: 5.6rem minmax(0, 1fr);
-      align-items: start;
-      gap: var(--space-2);
-    }
-    .grouped .domain {
-      order: -1;
-    }
-    .cell-label {
-      display: block;
-      color: var(--text-2);
-      font-size: var(--text-small);
+    .number {
+      grid-area: count;
+      text-align: center;
     }
   }
   @media (max-width: 379px) {

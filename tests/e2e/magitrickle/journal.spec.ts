@@ -728,8 +728,15 @@ test.describe("DNS journal", () => {
     const date = table.getByRole("button", { name: "Time", exact: true });
     await expect(date).toHaveText("12/24/2026");
     await expect(times.locator(".date")).toHaveText(["12/23/2026"]);
+    await page.evaluate(() => document.fonts.ready);
+    const sortPositions = () =>
+      table
+        .getByRole("button", { name: /^(Time|Domain)$/ })
+        .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().x));
+    const individual = await sortPositions();
     await page.getByRole("button", { name: "Group by domain" }).click();
     await expect(table.getByRole("row")).toHaveCount(4);
+    expect(await sortPositions()).toEqual(individual);
     await expect(times.nth(1)).toHaveText("00:00:00");
     await expect(times.last().locator(".date")).toHaveText("12/23/2026");
     await table.getByRole("button", { name: "Requests", exact: true }).click();
@@ -764,10 +771,20 @@ test.describe("DNS journal", () => {
     await page.getByRole("option", { name: "192.168.1.10" }).click();
     await expect(rows(page)).toHaveCount(3);
     await page.getByRole("button", { name: "Group by domain" }).click();
+    await expect(table.getByRole("columnheader")).toHaveText([
+      /^\d{2}\/\d{2}\/\d{4}\s*$/,
+      "Clients",
+      "Domain",
+      "Requests",
+    ]);
     await table.getByRole("button", { name: "Requests", exact: true }).click();
     await expect(table.locator("tbody tr")).toHaveCount(2);
-    await expect(table.locator("tbody tr").first()).toContainText("alpha.org");
-    await expect(table.locator("tbody tr").first().locator(".number .cell-value")).toHaveText("2");
+    await expect(table.locator("tbody tr").first().getByRole("cell")).toHaveText([
+      /\d{2}:\d{2}:\d{2}/,
+      "192.168.1.10",
+      "alpha.org",
+      "2",
+    ]);
   });
 
   for (const width of [1280, 390]) {
