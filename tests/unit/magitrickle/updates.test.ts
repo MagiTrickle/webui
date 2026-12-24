@@ -1,9 +1,10 @@
-import assert from "node:assert/strict";
 import { test } from "bun:test";
+import assert from "node:assert/strict";
 
 import {
   candidate,
   compareVersions,
+  pickRelease,
   releaseWeb,
   type BuildInfo,
   type Release,
@@ -157,4 +158,23 @@ test("prerelease numeric tags use natural ordering", () => {
     compareVersions("0.9.4_pre20261224123127", "0.9.4~git20261224123127.b4f9d12", 1, 1, true),
     0,
   );
+});
+
+test("rolling Prerelease uses uploaded asset updated_at to beat older stable releases", () => {
+  const rolling = makeRelease(
+    "Prerelease",
+    true,
+    `magitrickle_0.9.5.git20270102100000.abcdef0-1_${info.asset_suffix}`,
+  );
+  rolling.published_at = "2026-12-24T12:22:21Z";
+  rolling.assets[0].updated_at = "2027-01-02T10:00:00Z";
+
+  const stable = makeRelease("0.9.4", false);
+  stable.published_at = "2026-12-30T12:00:00Z";
+
+  assert.equal(pickRelease([rolling, stable], true)?.tag_name, "Prerelease");
+  assert.equal(pickRelease([rolling, stable], false)?.tag_name, "0.9.4");
+
+  rolling.assets[0].updated_at = "2026-12-25T10:00:00Z";
+  assert.equal(pickRelease([rolling, stable], true)?.tag_name, "0.9.4");
 });

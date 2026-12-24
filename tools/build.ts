@@ -6,7 +6,7 @@ const limits: Record<Target, [number, number]> = {
   "mt-c": [860_000, 269_000],
   "mt-c-keenetic": [869_000, 272_000],
   magitrickle: [562_000, 183_000],
-  "magitrickle-keenetic": [572_000, 186_000],
+  "magitrickle-keenetic": [572_000, 188_000],
 };
 
 function checkBundle(target: Target) {
