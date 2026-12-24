@@ -130,11 +130,7 @@
     }}
     {notice}
     emptyText={t("No DNS queries yet")}
-    status={!recording
-      ? t("Recording stopped")
-      : store.status === "reconnecting"
-        ? t("Reconnecting...")
-        : ""}
+    status={store.status === "reconnecting" ? t("Reconnecting...") : undefined}
     ruleSource={({ entry }) => {
       const winner = entry.matches.at(-1);
       return {

@@ -57,6 +57,5 @@
   "Up to date": "Актуальная версия",
   "Release notes": "Описание",
   "Start recording to load recent queries and follow new ones.": "Начните запись, чтобы загрузить последние запросы и видеть новые.",
-  "Recording and clearing only affect this tab. The server keeps its history.": "Запись и очистка действуют только в этой вкладке. История на сервере сохраняется.",
-  "Recording stopped": "Запись остановлена"
+  "Recording and clearing only affect this tab. The server keeps its history.": "Запись и очистка действуют только в этой вкладке. История на сервере сохраняется."
 }

@@ -697,6 +697,7 @@ test.describe("DNS journal", () => {
     await stop.click();
     const startButton = page.getByRole("button", { name: "Start recording", pressed: false });
     await expect(startButton).toHaveText("");
+    await expect(page.locator(".journal-page").getByRole("status")).toHaveCount(0);
     const count = server.requests.length;
     server.push(entry("new.org"));
     await page.waitForTimeout(1300);
