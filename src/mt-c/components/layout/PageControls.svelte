@@ -198,8 +198,6 @@
 
 <style>
   .page-controls {
-    /* Match the expanded search icon, padding and border on every tab. */
-    --row-h: calc(1.5rem + 1.2rem + 2px);
     --pad-y: 0.4rem;
     display: grid;
     grid-template-columns: auto minmax(2rem, 1fr) auto;
@@ -224,7 +222,7 @@
   .page-controls-actions {
     display: flex;
     align-items: center;
-    min-height: var(--row-h);
+    min-height: var(--control-height);
     gap: var(--space-2);
   }
 
@@ -306,8 +304,7 @@
 
   @media (max-width: 570px) {
     .page-controls {
-      --row-h: var(--control-height);
-      --search-offset: calc(var(--row-h) + 10px);
+      --search-offset: calc(var(--control-height) + 10px);
       transition: padding-bottom 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }
 
