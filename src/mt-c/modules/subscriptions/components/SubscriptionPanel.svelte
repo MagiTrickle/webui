@@ -1,9 +1,14 @@
+<script module lang="ts">
+  import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
+
+  export const intervalOptions = [{ value: 0, labelKey: "manually" }, ...intervals];
+</script>
+
 <script lang="ts">
   import { getContext, tick, type Snippet } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import { intervals } from "../../../../shared/modules/subscriptions/IntervalSelect.svelte";
   import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionInfo from "../../../../shared/modules/subscriptions/SubscriptionInfo.svelte";
   import SubscriptionRuleRow from "../../../../shared/modules/subscriptions/SubscriptionRuleRow.svelte";
@@ -24,7 +29,6 @@
     ruleTypeCell?: Snippet<[SubscriptionRule]>;
     ruleAddress?: (rule: SubscriptionRule) => string;
     dragScope?: string;
-    intervalOptions?: typeof intervals;
     subscription_index: number;
     active?: boolean;
   };
@@ -37,7 +41,6 @@
     ruleTypeCell,
     ruleAddress,
     dragScope = "subscription",
-    intervalOptions = intervals,
   }: Props = $props();
 
   const store = getContext<SubscriptionsStore>(SUBSCRIPTIONS_STORE_CONTEXT);

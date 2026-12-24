@@ -253,7 +253,7 @@
   "Save subscription changes before syncing": "Сохраните изменения подписки перед обновлением",
   "Check group fields": "Проверьте поля группы",
   "Check subscription fields": "Проверьте поля подписки",
-  "Manually": "Вручную",
+  "manually": "вручную",
   "Invalid last update time": "Некорректная дата последнего обновления",
   "Configuration changed while importing rules": "Конфигурация изменилась во время импорта. Повторите импорт.",
   "Subscription changed on the server": "Подписка обновилась на сервере",
