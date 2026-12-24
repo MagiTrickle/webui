@@ -18,7 +18,7 @@ import {
   DEFAULT_GROUP_PRIORITY,
   DEFAULT_SUBSCRIPTION_PRIORITY,
   PrioritySchema,
-} from "./utils/priority";
+} from "../shared/utils/priority";
 
 export { SubscriptionRuleSchema };
 export const RuleSchema = object({

@@ -177,5 +177,9 @@
   "An update is already running": "Обновление уже выполняется",
   "Cannot save configuration before update": "Не удалось сохранить конфигурацию перед обновлением",
   "Expected same-origin JSON request": "Ожидался JSON-запрос с того же источника",
-  "Invalid or non-newer release": "Некорректный или не более новый релиз"
+  "Invalid or non-newer release": "Некорректный или не более новый релиз",
+  "Group priority": "Приоритет группы",
+  "Subscription priority": "Приоритет подписки",
+  "Decrease priority": "Уменьшить приоритет",
+  "Increase priority": "Увеличить приоритет"
 }
