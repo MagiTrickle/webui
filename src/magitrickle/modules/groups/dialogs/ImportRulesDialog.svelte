@@ -8,6 +8,7 @@
   import Select from "../../../../shared/components/ui/Select.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
 
+  import { RULE_TYPE_ICONS } from "../../../../shared/modules/groups/rule-type-icons";
   import {
     isValidDomain,
     isValidNamespace,
@@ -100,8 +101,8 @@
   let allParsedLines: ParsedLine[] = [];
   let stats = $state<Record<string, number>>({});
 
-  const RULE_TYPE_SELECT = [{ value: "auto", label: "Auto" }, ...RULE_TYPES];
-  type RuleTypeValue = (typeof RULE_TYPE_SELECT)[number]["value"];
+  const ruleTypeOptions = $derived([{ value: "auto", label: t("Auto") }, ...RULE_TYPES]);
+  type RuleTypeValue = (typeof ruleTypeOptions)[number]["value"];
   let selectedRuleType = $state<RuleTypeValue>("auto");
 
   let isEmpty = $derived(!import_rules_text.trim());
@@ -352,7 +353,13 @@
   </div>
 
   <div slot="actions" class="rule-dialog-actions">
-    <Select options={RULE_TYPE_SELECT} bind:selected={selectedRuleType} />
+    <Select
+      bounded
+      icon={RULE_TYPE_ICONS[selectedRuleType]}
+      options={ruleTypeOptions}
+      bind:selected={selectedRuleType}
+      ariaLabel={t("Type")}
+    />
     <Button type="submit">{t("Import")}</Button>
   </div>
 </GenericDialog>

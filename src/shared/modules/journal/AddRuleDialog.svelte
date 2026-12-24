@@ -8,10 +8,11 @@
   import { t } from "../../data/locale.svelte";
   import { persistedState } from "../../utils/persisted-state.svelte";
 
-  import { SelectOpen } from "../../components/ui/icons";
+  import { LayoutList } from "../../components/ui/icons";
   import { RULE_TYPES } from "../../types";
   import { toast } from "../../utils/events";
-  import { VALIDATOR_MAP } from "../../utils/rule-validators";
+  import { isValidNamespace, VALIDATOR_MAP } from "../../utils/rule-validators";
+  import { RULE_TYPE_ICONS } from "../groups/rule-type-icons";
   import type { JournalRules, RuleSource } from "./data";
   import { domainOf, domainSuggestions, patternFor } from "./suggestions";
 
@@ -32,7 +33,7 @@
   const lastGroup = persistedState<string>("journal_last_group", "");
 
   let groupId = $state("");
-  let ruleType = $state("namespace");
+  let ruleType = $state("domain");
   let pattern = $state("");
   let triedSubmit = $state(false);
 
@@ -49,14 +50,11 @@
           : undefined,
     }));
   });
-  let suggestions = $derived(
-    entry ? domainSuggestions([entry.name, ...(entry.aliases ?? [])]) : [],
-  );
-  const patternOptions = $derived(
-    suggestions.map((domain) => ({
-      value: domain,
-      label: patternFor(ruleType, domain),
-    })),
+  const initialDomain = $derived(entry?.name.trim().replace(/\.$/, "") ?? "");
+  const suggestions = $derived(
+    domainSuggestions([initialDomain, ...(entry?.aliases ?? [])]).filter(
+      (domain) => domain !== initialDomain.toLowerCase() && isValidNamespace(domain),
+    ),
   );
   let patternValid = $derived(
     pattern.length > 0 && (!VALIDATOR_MAP[ruleType] || VALIDATOR_MAP[ruleType](pattern)),
@@ -75,8 +73,8 @@
   $effect(() => {
     if (!entry) return;
     triedSubmit = false;
-    ruleType = "namespace";
-    pattern = entry.name;
+    ruleType = "domain";
+    pattern = initialDomain;
     // Edits on the groups tab while the dialog is open must not reset the form.
     untrack(() => {
       groupId = groups.some((group) => group.id === lastGroup.current)
@@ -88,6 +86,11 @@
   function selectType(type: string) {
     pattern = patternFor(type, domainOf(ruleType, pattern));
     ruleType = type;
+  }
+
+  function selectNamespace(domain: string) {
+    pattern = domain;
+    ruleType = "namespace";
   }
 
   async function submit() {
@@ -128,34 +131,31 @@
         label={t("Pattern")}
         error={triedSubmit && !patternValid ? t("Invalid rule") : undefined}
       >
-        <div class="pattern">
-          <input
-            id="journal-rule-pattern"
-            class="form-control"
-            placeholder={t("rule pattern...")}
-            aria-describedby={triedSubmit && !patternValid
-              ? "journal-rule-pattern-error"
-              : undefined}
-            class:invalid={triedSubmit && !patternValid}
-            aria-invalid={triedSubmit && !patternValid}
-            bind:value={pattern}
-            autocomplete="off"
-            spellcheck="false"
-          />
-          {#if patternOptions.length > 1}
-            <Select
-              bounded
-              customAnchor="#journal-rule-pattern"
-              options={patternOptions}
-              selected={domainOf(ruleType, pattern)}
-              onValueChange={(domain) => (pattern = patternFor(ruleType, domain))}
-              ariaLabel={t("Suggested patterns")}
-            >
-              {#snippet trigger()}<SelectOpen size={16} />{/snippet}
-            </Select>
-          {/if}
-        </div>
+        <input
+          id="journal-rule-pattern"
+          class="form-control"
+          placeholder={t("rule pattern...")}
+          aria-describedby={triedSubmit && !patternValid ? "journal-rule-pattern-error" : undefined}
+          class:invalid={triedSubmit && !patternValid}
+          aria-invalid={triedSubmit && !patternValid}
+          bind:value={pattern}
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+        />
       </FormField>
+      {#if suggestions.length}
+        <div class="suggestions" role="group" aria-label={t("Suggested namespaces")}>
+          {#each suggestions as domain (domain)}
+            <Button
+              small
+              type="button"
+              aria-pressed={ruleType === "namespace" && pattern === domain}
+              onclick={() => selectNamespace(domain)}>{domain}</Button
+            >
+          {/each}
+        </div>
+      {/if}
       {#if selectedGroup && !selectedGroup.enable}
         <p class="note warning" role="status">
           {t("This group is disabled: the rule will not route anything.")}
@@ -177,6 +177,7 @@
         bounded
         compact
         class="group-picker"
+        icon={LayoutList}
         triggerId="journal-group"
         options={groupOptions}
         bind:selected={groupId}
@@ -184,6 +185,7 @@
       />
       <Select
         triggerId="journal-type"
+        icon={RULE_TYPE_ICONS[ruleType]}
         options={ruleTypes}
         selected={ruleType}
         onValueChange={selectType}
@@ -208,32 +210,35 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .pattern {
-    position: relative;
-    min-width: 0;
-  }
-  .pattern input:not(:focus) {
+  input:not(:focus) {
     text-overflow: ellipsis;
   }
-  .pattern:has(:global(.select-wrap)) input {
-    padding-right: var(--control-height);
+  .suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    max-height: min(9rem, 24dvh);
+    overflow-y: auto;
+    margin: var(--space-1) calc(-1 * var(--space-1)) 0;
+    padding: var(--space-1);
   }
-  .pattern :global(.select-wrap) {
-    position: absolute;
-    top: 0;
-    right: 0;
+  .suggestions :global(button) {
+    max-width: 100%;
+    min-width: 0;
+    padding: 0.2rem 0.6rem;
+    border-radius: 1rem;
+    border-color: var(--border-light);
+    background: var(--bg-dark-extra);
+    font-size: var(--text-caption);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
-  .pattern :global([data-select-trigger]) {
-    width: var(--control-height);
-    height: var(--control-height);
-    justify-content: center;
-    color: var(--text-2);
+  .suggestions :global(button:hover) {
+    background: var(--bg-light-extra);
+    color: var(--text);
   }
-  .pattern :global([data-select-trigger][data-state="open"] svg) {
-    transform: rotate(180deg);
-  }
-  .pattern :global([data-select-content]) {
-    width: var(--bits-select-anchor-width);
+  .suggestions :global(button[aria-pressed="true"]) {
+    border: 1px dashed var(--accent);
   }
   .rule-dialog-actions :global(button[type="submit"]) {
     margin-left: auto;

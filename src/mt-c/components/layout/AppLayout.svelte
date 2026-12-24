@@ -29,7 +29,7 @@
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
 
-  import { Globe, LayoutList, Settings } from "../../../shared/components/ui/icons";
+  import { Globe, Route, Settings } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
   import { HttpError } from "../../../shared/utils/http-error";
@@ -97,7 +97,7 @@
       : "routing",
   );
   const tabs = [
-    { value: "routing", label: "Routing", icon: LayoutList },
+    { value: "routing", label: "Routing", icon: Route },
     { value: "hosts", label: "Domain addresses", icon: Globe },
     { value: "settings", label: "Settings", icon: Settings },
   ];

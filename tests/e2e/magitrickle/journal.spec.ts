@@ -424,25 +424,31 @@ test.describe("DNS journal", () => {
     await row(page, "www.news.example.org").locator("button.add").click();
     const dialog = page.locator("[data-dialog-content]");
     await expect(dialog).toBeVisible();
-    const pattern = dialog.locator("#journal-rule-pattern");
+    const pattern = dialog.getByRole("textbox", { name: "Pattern" });
+    const type = dialog.getByRole("button", { name: "Type", exact: true });
     await expect(pattern).toHaveValue("www.news.example.org");
-    const patterns = dialog.getByRole("button", { name: "Suggested patterns" });
-    await expect(dialog.getByRole("option")).toHaveCount(0);
-    await patterns.click();
-    await expect(page.getByRole("option")).toHaveText([
-      "www.news.example.org",
-      "news.example.org",
-      "example.org",
-    ]);
-    await page.keyboard.press("Escape");
-    await expect(patterns).toBeFocused();
-    await dialog.getByRole("button", { name: "Type" }).click();
+    await expect(pattern).toBeFocused();
+    await expect(type).toHaveText("Domain");
+    const suggestions = dialog.getByRole("group", { name: "Suggested namespaces" });
+    await expect(suggestions.getByRole("button")).toHaveText(["news.example.org", "example.org"]);
+    await expect(suggestions.getByRole("button", { pressed: true })).toHaveCount(0);
+    await type.click();
     await expect(page.getByRole("option")).toHaveText(["Namespace", "Wildcard", "Domain"]);
+    await page.keyboard.press("Escape");
+    await expect(type).toBeFocused();
+    await type.click();
     await page.getByRole("option", { name: "Wildcard", exact: true }).click();
     await expect(pattern).toHaveValue("*www.news.example.org");
-    await patterns.click();
-    await page.getByRole("option", { name: "*example.org", exact: true }).click();
+    const parent = suggestions.getByRole("button", { name: "example.org", exact: true });
+    await parent.press("Enter");
+    await expect(pattern).toHaveValue("example.org");
+    await expect(type).toHaveText("Namespace");
+    await expect(parent).toHaveAttribute("aria-pressed", "true");
+    await expect(parent).toHaveCSS("border-top-style", "dashed");
+    await type.click();
+    await page.getByRole("option", { name: "Wildcard", exact: true }).click();
     await expect(pattern).toHaveValue("*example.org");
+    await expect(parent).toHaveAttribute("aria-pressed", "false");
 
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
@@ -456,12 +462,12 @@ test.describe("DNS journal", () => {
     await expect(page.locator(".unsaved")).toBeHidden();
   });
 
-  test("mobile pattern menu offers aliases and keeps the selected rule editable", async ({
+  test("mobile namespace suggestions include aliases and leave the pattern editable", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const name = "telemetry.device-with-a-long-name.home-network.example.net";
-    await setup(page, {
+    const server = await setup(page, {
       initial: [
         entry(name, [], {
           answers: [{ name, type: "CNAME", value: "edge.cdn.example.org.", ttl: 60 }],
@@ -472,21 +478,26 @@ test.describe("DNS journal", () => {
     const dialog = page.getByRole("dialog", { name: "Add rule to group" });
     const pattern = dialog.getByRole("textbox", { name: "Pattern" });
     await expect(pattern).toHaveValue(name);
-    await dialog.getByRole("button", { name: "Suggested patterns" }).click();
-    const menu = page.getByRole("listbox", { name: "Suggested patterns" });
-    await expect(menu).toBeInViewport();
-    const fieldBox = await pattern.boundingBox();
-    const menuBox = await menu.boundingBox();
-    expect(Math.abs(menuBox!.x - fieldBox!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(menuBox!.width - fieldBox!.width)).toBeLessThanOrEqual(1);
-    await menu.getByRole("option", { name: "cdn.example.org", exact: true }).click();
+    const suggestions = dialog.getByRole("group", { name: "Suggested namespaces" });
+    await expect(suggestions).toBeInViewport();
+    expect(await suggestions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const alias = suggestions.getByRole("button", { name: "cdn.example.org", exact: true });
+    await alias.click();
     await expect(pattern).toHaveValue("cdn.example.org");
+    await expect(alias).toHaveAttribute("aria-pressed", "true");
     await pattern.fill("custom.example.org");
+    await expect(alias).toHaveAttribute("aria-pressed", "false");
+    await expect(dialog.getByRole("button", { name: "Type" })).toHaveText("Namespace");
     await pattern.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(page.locator(".unsaved")).toBeVisible();
     await page.getByRole("button", { name: "Save Changes", exact: true }).click();
     await expect(page.locator(".unsaved")).toBeHidden();
+    const saved = server.savedGroups as { groups: typeof groups };
+    expect(saved.groups[0].rules[0]).toMatchObject({
+      type: "namespace",
+      rule: "custom.example.org",
+    });
   });
 
   test("after a reload the history shows the groups the server matched again", async ({ page }) => {
@@ -495,11 +506,12 @@ test.describe("DNS journal", () => {
 
     await steam().locator("button.add").click();
     const dialog = page.locator("[data-dialog-content]");
-    await dialog.getByRole("button", { name: "Suggested patterns" }).click();
-    await page.getByRole("option", { name: "steamserver.net", exact: true }).click();
+    await dialog.getByRole("button", { name: "steamserver.net", exact: true }).click();
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await page.locator(".unsaved").getByRole("button", { name: "Save" }).click();
     await expect.poll(() => server.savedGroups).not.toBeNull();
+    const saved = server.savedGroups as { groups: typeof groups };
+    expect(saved.groups[0].rules[0]).toMatchObject({ type: "namespace", rule: "steamserver.net" });
 
     // The journal does not guess on its own: the row changes only once the server says so.
     await expect(steam().locator("button.add")).toBeVisible();

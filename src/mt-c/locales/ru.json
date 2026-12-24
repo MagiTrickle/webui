@@ -236,7 +236,6 @@
   "Duplicate hosts rule in a group": "В группе повторяется правило с тем же типом и шаблоном",
   "Enter at least one rule": "Введите хотя бы одно правило",
   "Rule list": "Список правил",
-  "Auto": "Авто",
   "Parsed rules. Click to edit": "Распознанные правила. Нажмите для редактирования",
   "Go to first invalid line": "Перейти к первой ошибочной строке",
   "Insert hosts entries, one per line: IP address and domain or pattern": "Вставьте записи hosts: IP-адрес и домен или шаблон, по одной на строку",

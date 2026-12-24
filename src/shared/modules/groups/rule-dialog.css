@@ -23,3 +23,10 @@
 .rule-dialog-actions [data-select-content] {
   z-index: 20;
 }
+
+@media (max-width: 379px) {
+  .rule-dialog-actions button:is([data-select-trigger], [type="submit"]) {
+    padding-inline: var(--space-1);
+    font-size: var(--text-small);
+  }
+}

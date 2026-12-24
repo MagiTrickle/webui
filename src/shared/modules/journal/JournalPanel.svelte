@@ -19,7 +19,7 @@
   import {
     Add,
     Clear,
-    LayoutList,
+    List,
     ListOrdered,
     MoveDown,
     Pause,
@@ -325,7 +325,7 @@
                 if (!grouped && sort === "count") sort = "time";
               }}
             >
-              {#if grouped}<LayoutList size={22} />{:else}<ListOrdered size={22} />{/if}
+              {#if grouped}<List size={22} />{:else}<ListOrdered size={22} />{/if}
             </Button>
           </Tooltip>
           <Tooltip value={pauseLabel}>

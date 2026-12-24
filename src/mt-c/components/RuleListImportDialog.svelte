@@ -10,6 +10,7 @@
   import { t } from "../../shared/data/locale.svelte";
 
   import { Dots } from "../../shared/components/ui/icons";
+  import { RULE_TYPE_ICONS } from "../../shared/modules/groups/rule-type-icons";
   import { toast } from "../../shared/utils/events";
   import {
     boundedRuleListLines,
@@ -516,6 +517,8 @@
 
   <div slot="actions" class="rule-dialog-actions">
     <Select
+      bounded
+      icon={RULE_TYPE_ICONS[selectedRuleType]}
       options={ruleTypeOptions}
       bind:selected={selectedRuleType}
       disabled={isApplying}
