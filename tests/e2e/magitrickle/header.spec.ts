@@ -8,6 +8,21 @@ test.describe("Header Settings", () => {
       route.fulfill({ json: { groups: [] } }),
     );
     await page.route("**/interfaces", async (route) => route.fulfill({ json: { interfaces: [] } }));
+    await page.route("**/system/update", async (route) =>
+      route.fulfill({
+        json: {
+          installed_version: "0.9.3",
+          installed_revision: 1,
+          asset_suffix: "entware_aarch64-3.10_kn.ipk",
+          can_install: true,
+          reason: "",
+        },
+      }),
+    );
+    await page.route("**/system/update/status", async (route) =>
+      route.fulfill({ json: { stage: "idle" } }),
+    );
+    await page.route("https://api.github.com/**", async (route) => route.fulfill({ json: [] }));
     await page.goto("/");
   });
 

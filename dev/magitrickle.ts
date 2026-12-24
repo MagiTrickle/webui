@@ -286,6 +286,28 @@ app.delete(`${API_BASE}/subscriptions/:id`, async (c) => {
 
 app.get(`${API_BASE}/system/interfaces`, (c) => c.json(INTERFACES));
 
+app.get(`${API_BASE}/system/update`, (c) =>
+  c.json({
+    installed_version: "0.9.3",
+    installed_revision: 1,
+    asset_suffix: "entware_aarch64-3.10_kn.ipk",
+    can_install: true,
+    reason: "",
+  }),
+);
+app.get(`${API_BASE}/system/update/status`, (c) => c.json({ stage: "idle" }));
+app.post(`${API_BASE}/system/update/install`, async (c) => {
+  const body = await c.req.json();
+  return c.json(
+    {
+      stage: "queued",
+      job_id: "0123456789abcdef0123456789abcdef",
+      tag: body.tag,
+    },
+    202,
+  );
+});
+
 app.get(`${API_BASE}/dns/journal`, (c) => {
   const [epoch, idStr] = (c.req.header("Last-Event-ID") ?? "").split(":");
   const resumed = epoch === JOURNAL_EPOCH && Number(idStr) < journalNextId;

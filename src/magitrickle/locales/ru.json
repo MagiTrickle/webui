@@ -70,5 +70,7 @@
   "Failed to import config": "Ошибка импорта конфига",
   "Failed to import rules": "Ошибка импорта правил",
   "Failed to load groups": "Ошибка загрузки групп",
-  "No rules found": "Правила не найдены"
+  "No rules found": "Правила не найдены",
+  "Up to date": "Актуальная версия",
+  "Release notes": "Описание"
 }

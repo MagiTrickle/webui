@@ -8,6 +8,7 @@
   import Toast from "../../../shared/components/feedback/Toast.svelte";
   import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
   import {
     acceptProfileImport,
@@ -16,6 +17,7 @@
     profilesDirty,
     stageProfileImport,
   } from "../../data/profiles.svelte";
+  import { updatesStore } from "../../data/updates.svelte";
   import ConfigTransferDialog from "../../modules/config-transfer/ConfigTransferDialog.svelte";
   import { notifyGroupSave, type GroupsStore } from "../../modules/groups/groups.svelte";
   import RoutingView from "../../modules/groups/RoutingView.svelte";
@@ -26,7 +28,6 @@
     validateSubscriptionUrl,
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
-  import UpdateControl from "../../modules/updates/UpdateControl.svelte";
 
   import { Globe, LayoutList, Settings } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
@@ -639,7 +640,7 @@
 
 <main>
   <Tabs.Root bind:value={active_tab} class="app-tabs">
-    <AppHeader {tabs}><UpdateControl /></AppHeader>
+    <AppHeader {tabs}><UpdateControl store={updatesStore} /></AppHeader>
 
     <article>
       <Tabs.Content value="routing" class="app-tab-content">

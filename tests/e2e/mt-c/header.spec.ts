@@ -98,7 +98,7 @@ test.describe("Header Settings", () => {
     await page.locator(".locale button").click();
     await infoBtn.click();
     await expect(dialog.locator("[data-dialog-title]")).toHaveText("Инфо");
-    await expect(dialog.locator(".build")).toContainText("Билд:");
+    await expect(dialog.locator(".build")).toContainText("Сборка:");
     await expect(dialog.getByText("Трекер багов")).toBeVisible();
     await expect(dialog.getByText("Репозиторий GitHub")).toBeVisible();
 

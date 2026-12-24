@@ -2,21 +2,19 @@
   import { Popover } from "bits-ui";
   import { onMount } from "svelte";
 
-  import Button from "../../../shared/components/ui/Button.svelte";
-  import Switch from "../../../shared/components/ui/Switch.svelte";
-  import { t } from "../../../shared/data/locale.svelte";
-  import {
-    checkUpdates,
-    installUpdate,
-    mountUpdates,
-    setUpdateChannel,
-    updates,
-  } from "../../data/updates.svelte";
+  import Button from "../../components/ui/Button.svelte";
+  import Switch from "../../components/ui/Switch.svelte";
+  import { t } from "../../data/locale.svelte";
+  import type { UpdatesStore } from "./store.svelte";
 
-  import { headerVersion, isDev } from "../../../shared/build";
-  import { candidate, isActive, RELEASE_WEB } from "./releases";
+  import { headerVersion, isDev } from "../../build";
+  import { candidate, isActive, releaseWeb } from "./releases";
 
-  onMount(mountUpdates);
+  let { store }: { store: UpdatesStore } = $props();
+  const updates = $derived(store.updates);
+  const webUrl = $derived(releaseWeb(store.config.repo));
+
+  onMount(() => store.mountUpdates());
 
   const displayVersion = headerVersion();
   const isMobile =
@@ -27,7 +25,7 @@
     : /Mac/i.test(navigator.platform)
       ? "Press ⌘R to reload the page."
       : "Press F5 to reload the page.";
-  const choice = $derived(candidate(updates.release, updates.info, updates.status));
+  const choice = $derived(candidate(updates.release, updates.info, updates.status, store.config));
   const busy = $derived(isActive(updates.status) || updates.submitting || updates.reconnecting);
   const failed = $derived(["failed", "interrupted"].includes(updates.status.stage));
   const completed = $derived(
@@ -70,7 +68,7 @@
   <Popover.Root
     bind:open={updates.dialogOpen}
     onOpenChange={(open) => {
-      if (open) void checkUpdates();
+      if (open) void store.checkUpdates();
     }}
   >
     <Popover.Trigger
@@ -78,7 +76,10 @@
       aria-label={`${t("Software update")}: ${displayVersion}${choice.newer ? `. ${t("New version available")}` : ""}`}
     >
       <span class="version-text">{displayVersion}</span>
-      {#if choice.newer || isDev}
+      {#if store.config.devBadge && isDev}
+        <span class="dev-badge">beta</span>
+      {/if}
+      {#if choice.newer || (!store.config.devBadge && isDev)}
         <span class="version-dot" class:available={choice.newer} aria-hidden="true"></span>
       {/if}
     </Popover.Trigger>
@@ -98,7 +99,7 @@
             class="accent"
             inactive={!canUpdate && !canRetry && !busy}
             disabled={!canUpdate && !canRetry}
-            onclick={() => void (canRetry ? checkUpdates(true) : installUpdate())}
+            onclick={() => void (canRetry ? store.checkUpdates(true) : store.installUpdate())}
             >{busy
               ? t("Updating…")
               : updates.checking
@@ -111,7 +112,7 @@
           >
         </div>
         <div role="status" aria-live="polite">
-          {#if completed}
+          {#if completed && !store.config.autoReload}
             <p>{t(reloadInstruction)}</p>
           {:else if busy}
             <span class="sr-only"
@@ -122,7 +123,7 @@
           {:else if failed && !updates.status.error}
             <p>{t(statusText)}</p>
           {/if}
-          {#if updates.error}<p>{t(updates.error)}</p>{/if}
+          {#if updates.release && updates.error}<p>{t(updates.error)}</p>{/if}
           {#if !busy && !completed && choice.reason}<p>{t(choice.reason)}</p>{/if}
         </div>
         {#if updates.status.error || (failed && (updates.status.output || updates.status.exit_code !== undefined))}
@@ -140,19 +141,21 @@
           {#if updates.release}
             <a
               class="release-notes"
-              href={`${RELEASE_WEB}/tag/${encodeURIComponent(updates.release.tag_name)}`}
+              href={`${webUrl}/tag/${encodeURIComponent(updates.release.tag_name)}`}
               target="_blank"
               rel="noopener noreferrer">{updates.release.tag_name} · {t("Release notes")}</a
             >
+          {:else if updates.error}
+            <p class="footer-error" role="status" aria-live="polite">{t(updates.error)}</p>
           {/if}
           <label class="dev-builds">
             <Switch
               checked={updates.preview}
-              onCheckedChange={setUpdateChannel}
+              onCheckedChange={store.setUpdateChannel}
               disabled={busy || updates.checking}
-              aria-label={t("dev")}
+              aria-label={t("beta")}
             />
-            <span>{t("dev")}</span>
+            <span>{t("beta")}</span>
           </label>
         </div>
       </Popover.Content>
@@ -188,6 +191,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .dev-badge {
+    background: repeating-linear-gradient(45deg, #ffcc00, #ffcc00 10px, #ff6600 10px, #ff6600 20px);
+    color: black;
+    font-weight: bold;
+    padding: 4px 4px;
+    border-radius: 4px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
   .version-dot {
     order: -1;
     width: 6px;
@@ -201,7 +214,7 @@
   }
   :global(.update-popover) {
     z-index: 50;
-    width: max-content;
+    width: 17rem;
     max-width: calc(100vw - 16px);
     box-sizing: border-box;
     max-height: var(--bits-popover-content-available-height);
@@ -223,6 +236,13 @@
     margin-top: 0.6rem;
     flex-wrap: wrap;
   }
+  .footer-error {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-2);
+  }
   .dev-builds {
     margin-left: auto;
     display: inline-flex;
@@ -241,6 +261,9 @@
     background-color: var(--orange);
   }
   .release-notes {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
     min-width: 0;
     text-align: left;
     font-size: 0.8rem;
@@ -311,15 +334,5 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .update-action :global(button.accent),
-    .update-action :global(button.accent::before),
-    .update-action :global(button.accent::after) {
-      transition: none;
-    }
-    .update-action.busy :global(button.accent::before) {
-      animation: none;
-    }
   }
 </style>
