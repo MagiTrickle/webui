@@ -3,12 +3,12 @@
   import { getContext, onDestroy, tick, untrack } from "svelte";
 
   import Button from "../../../../shared/components/ui/Button.svelte";
+  import FormField from "../../../../shared/components/ui/FormField.svelte";
   import GenericDialog from "../../../../shared/components/ui/GenericDialog.svelte";
   import Placeholder from "../../../../shared/components/ui/Placeholder.svelte";
   import Select from "../../../../shared/components/ui/Select.svelte";
   import { fetchInterfaces, interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import FormField from "../../../components/ui/FormField.svelte";
   import FormSection from "../../../components/ui/FormSection.svelte";
   import SwitchField from "../../../components/ui/SwitchField.svelte";
   import SettingsSection from "../SettingsSection.svelte";

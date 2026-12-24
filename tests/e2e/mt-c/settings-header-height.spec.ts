@@ -208,8 +208,13 @@ for (const width of [320, 390, 1280]) {
         const description = page.locator(
           '.settings-content[data-state="active"] .settings-description',
         );
-        await expect(description).toBeVisible();
-        expect((await description.innerText()).length).toBeGreaterThan(30);
+        if (label === dns) {
+          await expect(description).toHaveCount(0);
+          await expect(page.locator(".dns-query-log .dns-panel")).toBeInViewport();
+        } else {
+          await expect(description).toBeVisible();
+          expect((await description.innerText()).length).toBeGreaterThan(30);
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );

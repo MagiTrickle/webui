@@ -12,9 +12,9 @@
   import { getContext, untrack, type Snippet } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
+  import ContextActionIcon from "../../../shared/components/ui/ContextActionIcon.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import ContextActionIcon from "../ui/ContextActionIcon.svelte";
 
   import { Export, Import, Save } from "../../../shared/components/ui/icons";
   import { PAGE_CONTROLS_MOTION, type PageControlsMotion } from "./page-controls-motion";

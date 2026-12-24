@@ -9,6 +9,7 @@
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import SectionTabs from "../../components/ui/SectionTabs.svelte";
+  import type { GroupsStore } from "../groups/groups.svelte";
   import LogsView from "../logs/LogsView.svelte";
   import DnsQueryLog from "./dns/DnsQueryLog.svelte";
   import GeneralSettingsPanel from "./general/GeneralSettingsPanel.svelte";
@@ -23,11 +24,13 @@
     type SettingsSection,
   } from "./section-controls";
 
-  let { active = true }: { active?: boolean } = $props();
+  type Props = { active?: boolean; groupsStore?: GroupsStore };
+  let { active = true, groupsStore }: Props = $props();
 
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   let sections = $state.raw<SettingsSection[]>([]);
   let saving = $state(false);
+  let toolbarHeight = $state(0);
   let writing = $state(false);
   $effect(() => {
     if (!active || !writing) return;
@@ -166,7 +169,7 @@
 {/each}
 
 <Tabs.Root bind:value={selected} class="settings-page">
-  <div class="settings-toolbar">
+  <div class="settings-toolbar" bind:offsetHeight={toolbarHeight}>
     <PageControls
       {canSave}
       hasUnsavedChanges={dirty || transfer.pending()}
@@ -256,8 +259,8 @@
   </div>
   <Tabs.Content value="profiles" class="settings-content"><ProfilesPanel /></Tabs.Content>
   <Tabs.Content value="keenetic" class="settings-content"><PlatformSettings /></Tabs.Content>
-  <Tabs.Content value="dns" class="settings-content"
-    ><DnsQueryLog active={active && selected === "dns"} /></Tabs.Content
+  <Tabs.Content value="dns" class="settings-content" style={`--sticky-offset: ${toolbarHeight}px`}
+    ><DnsQueryLog {groupsStore} active={active && selected === "dns"} /></Tabs.Content
   >
   <Tabs.Content value="logs" class="settings-content">
     <LogsView active={active && selected === "logs"} />

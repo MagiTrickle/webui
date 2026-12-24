@@ -1,6 +1,8 @@
 import { token } from "../../../shared/data/auth.svelte";
 
+import type { JournalQuery } from "../../../shared/modules/journal/data";
 import { API_BASE } from "../../../shared/utils/fetcher";
+import { clientHost } from "./format";
 import { SSEParser } from "./sse";
 import type { JournalEntry, JournalHello } from "./types";
 
@@ -9,9 +11,11 @@ export type MatchFilter = "all" | "matched" | "unmatched";
 
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
-const RENDER_STEP = 200;
+type JournalRecord = JournalQuery & { entry: JournalEntry };
 
-function entryMatchesQuery(entry: JournalEntry, query: string) {
+export function entryMatchesQuery({ entry }: JournalRecord, query: string, filter: MatchFilter) {
+  if (filter === "matched" && !entry.matches.length) return false;
+  if (filter === "unmatched" && entry.matches.length) return false;
   if (!query) return true;
   if (entry.name.toLowerCase().includes(query)) return true;
   if (entry.client.toLowerCase().includes(query)) return true;
@@ -31,9 +35,9 @@ function entryMatchesQuery(entry: JournalEntry, query: string) {
  */
 export class JournalStore {
   /** Newest first. */
-  entries = $state.raw<JournalEntry[]>([]);
+  entries = $state.raw<JournalRecord[]>([]);
   /** Entries that arrived while the list was held (paused or scrolled away), newest first. */
-  pending = $state.raw<JournalEntry[]>([]);
+  pending = $state.raw<JournalRecord[]>([]);
   status = $state<JournalStatus>("idle");
   capacity = $state(0);
 
@@ -42,32 +46,14 @@ export class JournalStore {
   scrolledAway = $state(false);
   held = $derived(this.paused || this.scrolledAway);
 
-  search = $state("");
-  matchFilter = $state<MatchFilter>("all");
-  expanded = $state<Record<number, boolean>>({});
-  renderLimit = $state(RENDER_STEP);
-
-  #query = $derived(this.search.trim().toLowerCase());
-  filtered = $derived.by(() => {
-    const query = this.#query;
-    const filter = this.matchFilter;
-    if (!query && filter === "all") return this.entries;
-    return this.entries.filter((entry) => {
-      if (filter === "matched" && !entry.matches.length) return false;
-      if (filter === "unmatched" && entry.matches.length) return false;
-      return entryMatchesQuery(entry, query);
-    });
-  });
-  visible = $derived(this.filtered.slice(0, this.renderLimit));
-
   #wanted = false;
   #connectedOnce = false;
   #abort: AbortController | null = null;
   #lastEventId = "";
   #retryDelay = RECONNECT_MIN_MS;
   #retryTimer: number | null = null;
-  #incoming: JournalEntry[] = [];
-  #flushScheduled = false;
+  #incoming: JournalRecord[] = [];
+  #frame = 0;
 
   /** Connects or disconnects; safe to call repeatedly with the same value. */
   setWanted(wanted: boolean) {
@@ -107,19 +93,10 @@ export class JournalStore {
   clear() {
     this.entries = [];
     this.pending = [];
-    this.expanded = {};
-    this.renderLimit = RENDER_STEP;
+    this.#incoming = [];
   }
 
-  toggleExpanded(id: number) {
-    this.expanded[id] = !this.expanded[id];
-  }
-
-  showMore() {
-    this.renderLimit += RENDER_STEP;
-  }
-
-  #trim(list: JournalEntry[]) {
+  #trim(list: JournalRecord[]) {
     return this.capacity > 0 && list.length > this.capacity ? list.slice(0, this.capacity) : list;
   }
 
@@ -130,6 +107,8 @@ export class JournalStore {
     }
     this.#abort?.abort();
     this.#abort = null;
+    cancelAnimationFrame(this.#frame);
+    this.#flush();
   }
 
   #scheduleReconnect() {
@@ -162,6 +141,7 @@ export class JournalStore {
         signal: abort.signal,
         cache: "no-store",
       });
+      if (abort.signal.aborted) return;
       if (res.status === 401 || res.status === 403) {
         token.reset();
         return;
@@ -176,6 +156,7 @@ export class JournalStore {
       const parser = new SSEParser();
       for (;;) {
         const { value, done } = await reader.read();
+        if (abort.signal.aborted) return;
         if (done) break;
         for (const message of parser.push(value)) {
           this.#handle(message.event, message.data, message.id);
@@ -198,7 +179,6 @@ export class JournalStore {
         this.#incoming = [];
         this.entries = [];
         this.pending = [];
-        this.expanded = {};
       }
       if (hello.size > 0) this.#connectedOnce = true;
       this.status = hello.size > 0 ? "live" : "disabled";
@@ -207,30 +187,30 @@ export class JournalStore {
     }
     if (event !== "entry") return;
     if (id) this.#lastEventId = id;
-    this.#incoming.push(JSON.parse(data) as JournalEntry);
+    const entry = JSON.parse(data) as JournalEntry;
+    this.#incoming.push({
+      id: entry.id,
+      time_ms: entry.time,
+      domain: entry.name,
+      client: clientHost(entry.client),
+      matched: entry.matches.length > 0,
+      responseError: entry.rcode === "NOERROR" ? undefined : entry.rcode,
+      entry,
+    });
     this.#scheduleFlush();
   }
 
   /** Batches entries per frame: a burst of DNS answers must not re-render the list per message. */
   #scheduleFlush() {
-    if (this.#flushScheduled) return;
-    this.#flushScheduled = true;
-    const flush = () => {
-      this.#flushScheduled = false;
-      if (!this.#incoming.length) return;
-      const batch = this.#incoming.reverse();
-      this.#incoming = [];
-      if (this.held) {
-        this.pending = this.#trim([...batch, ...this.pending]);
-      } else {
-        this.entries = this.#trim([...batch, ...this.entries]);
-      }
-    };
-    // rAF does not fire in background tabs; the stream is closed there anyway, but don't rely on it.
-    if (typeof document !== "undefined" && document.visibilityState === "visible") {
-      requestAnimationFrame(flush);
-    } else {
-      setTimeout(flush, 0);
-    }
+    if (!this.#frame) this.#frame = requestAnimationFrame(() => this.#flush());
+  }
+
+  #flush() {
+    this.#frame = 0;
+    if (!this.#incoming.length) return;
+    const batch = this.#incoming.reverse();
+    this.#incoming = [];
+    if (this.held) this.pending = this.#trim([...batch, ...this.pending]);
+    else this.entries = this.#trim([...batch, ...this.entries]);
   }
 }

@@ -174,17 +174,22 @@ test("explicit capture combines related DNS types but preserves all raw records"
   dns.emit(28, 1020);
   await expect(region.locator("tbody tr")).toHaveCount(1);
   await expect(region.locator(".query-details")).toContainText("IPv4 · HTTPS · IPv6");
+  await expect(region.locator(".entry")).not.toContainText("UDP");
   await region.locator(".query-details").click();
-  await expect(page.getByText(/HTTPS \(TYPE 65\)/)).toBeVisible();
+  await expect(page.getByText(/HTTPS \(TYPE 65\) · UDP/)).toBeVisible();
   expect(dns.state.queries).toHaveLength(3);
-  await expect(region.getByText("Stored requests: 3", { exact: true })).toBeVisible();
+  await expect(region).not.toContainText("Stored requests");
   await expect(region.getByRole("button", { name: "Combine related queries" })).toHaveCount(0);
-  await expect(page.locator(".dns-query-popover .raw-query")).toHaveCount(3);
+  await expect(page.locator(".dns-query-popover .raw-query")).toHaveText([
+    /^\d{2}:\d{2}:\d{2}\.000 — A \(TYPE 1\) · UDP$/,
+    /^\d{2}:\d{2}:\d{2}\.010 — HTTPS \(TYPE 65\) · UDP$/,
+    /^\d{2}:\d{2}:\d{2}\.020 — AAAA \(TYPE 28\) · UDP$/,
+  ]);
   await expect(page.locator(".settings-toolbar")).not.toContainText("1024 / 1024 KiB");
   await expect(
     page.locator(".settings-toolbar").getByRole("button", { name: "History RAM" }),
   ).toHaveCount(0);
-  await expect(region.locator(".dns-summary").getByRole("button")).toHaveCount(0);
+  await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "2");
   await page.reload();
   await settings(page);
   await expect(region.locator("tbody tr")).toHaveCount(1);

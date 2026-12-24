@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import {
   dnsClientNames,
-  filterDnsQueries,
   isDnsClientName,
   normalizeDnsClientAddress,
 } from "../../../src/mt-c/modules/settings/dns/data";
@@ -12,6 +11,7 @@ import {
   createSnapshotReceiver,
   MAX_EVENT_SIZE,
 } from "../../../src/mt-c/modules/settings/dns/stream";
+import { filterDnsQueries } from "../../../src/shared/modules/journal/data";
 
 const row = (id = 1, name?: string, client = "::ffff:192.168.1.42") => ({
   id,

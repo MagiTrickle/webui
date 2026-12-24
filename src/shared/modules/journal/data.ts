@@ -1,0 +1,118 @@
+export type JournalQuery = {
+  id: number;
+  time_ms: number;
+  client: string;
+  domain: string;
+  responseError?: string;
+  matched?: boolean;
+};
+
+export type DomainSummary = {
+  domain: string;
+  count: number;
+  clients: string[];
+  lastTime: number;
+};
+
+export function filterDnsQueries<T extends JournalQuery>(
+  queries: T[],
+  search: string,
+  client: string,
+  matches?: (row: T, text: string) => boolean,
+): T[] {
+  const text = search.trim().toLocaleLowerCase();
+  return queries.filter(
+    (row) =>
+      (!client || row.client === client) &&
+      (matches ? matches(row, text) : !text || row.domain.toLocaleLowerCase().includes(text)),
+  );
+}
+
+/* Group the full filtered history, including offscreen rows. */
+export function groupDnsQueries(queries: JournalQuery[]): DomainSummary[] {
+  const byDomain = new Map<
+    string,
+    { domain: string; count: number; clients: Set<string>; lastTime: number }
+  >();
+  for (const row of queries) {
+    const key = row.domain.toLocaleLowerCase();
+    const item = byDomain.get(key) ?? {
+      domain: row.domain,
+      count: 0,
+      clients: new Set<string>(),
+      lastTime: row.time_ms,
+    };
+    item.count++;
+    item.clients.add(row.client);
+    item.lastTime = Math.max(item.lastTime, row.time_ms);
+    byDomain.set(key, item);
+  }
+  return [...byDomain.values()]
+    .map((item) => ({
+      domain: item.domain,
+      count: item.count,
+      clients: [...item.clients].sort(),
+      lastTime: item.lastTime,
+    }))
+    .sort(
+      (a, b) => b.count - a.count || b.lastTime - a.lastTime || a.domain.localeCompare(b.domain),
+    );
+}
+
+/** Two states only: newest first by default, oldest first after a click. */
+export type DnsTimeSort = "desc" | "asc";
+
+export function nextDnsTimeSort(direction: DnsTimeSort): DnsTimeSort {
+  return direction === "desc" ? "asc" : "desc";
+}
+
+/** Sort the complete display view without mutating the ingest ring.
+ * Stable ties retain the source view order. Build related-query bursts before sorting
+ * so changing direction cannot change their membership or anchor time. */
+export function sortDnsByTime<T>(
+  rows: readonly T[],
+  direction: DnsTimeSort,
+  timestamp: (row: T) => number,
+): T[] {
+  const sign = direction === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => sign * (timestamp(a) - timestamp(b)));
+}
+
+/** Equal counts keep the most recently requested domain first. */
+export function sortDnsByCount(
+  rows: readonly DomainSummary[],
+  direction: DnsTimeSort,
+): DomainSummary[] {
+  const sign = direction === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => sign * (a.count - b.count) || b.lastTime - a.lastTime);
+}
+
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+export function sortDnsByDomain<T extends { domain: string }>(
+  rows: readonly T[],
+  direction: DnsTimeSort,
+) {
+  const sign = direction === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => sign * collator.compare(a.domain, b.domain));
+}
+
+export type RuleSource = {
+  name: string;
+  aliases?: string[];
+  winnerId?: string;
+};
+
+export type JournalRules = {
+  groups: readonly {
+    id: string;
+    name: string;
+    enable: boolean;
+    interface: string;
+    profile?: string;
+  }[];
+  dirty: boolean;
+  canSave: boolean;
+  busy: boolean;
+  save: () => void;
+  add: (index: number, type: string, rule: string) => Promise<void>;
+};

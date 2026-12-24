@@ -655,7 +655,7 @@
         <HostsView bind:selected={hosts_tab} active={active && active_tab === "hosts"} />
       </Tabs.Content>
       <Tabs.Content value="settings" class="app-tab-content"
-        ><SettingsPanel active={active && active_tab === "settings"} /></Tabs.Content
+        ><SettingsPanel {groupsStore} active={active && active_tab === "settings"} /></Tabs.Content
       >
     </article>
   </Tabs.Root>

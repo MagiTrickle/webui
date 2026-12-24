@@ -71,9 +71,13 @@ test("a 100k byte-budget snapshot, retention and time sorting use one live strea
   try {
     await setup(page, url);
     const region = page.locator(".dns-query-log");
-    const count = region.locator(".dns-summary .count");
-    await expect(count).toHaveText("Stored requests: 100000", { timeout: 30000 });
-    await expect(region.locator("tbody tr").first()).toContainText("history-100000.example");
+    // Each query has a distinct domain. Include the header in the virtual row count.
+    const table = region.locator(".dns-table");
+    await expect(table).toHaveAttribute("aria-rowcount", "100001", { timeout: 30000 });
+    await expect(region.locator(".entry").first()).toContainText("history-100000.example");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(region.getByText("history-1.example", { exact: true })).toBeInViewport();
+    expect(await region.locator(".entry").count()).toBeLessThan(100);
     await region.getByRole("button", { name: "Time", exact: true }).click();
     await expect(region.locator("tbody tr").first()).toContainText("history-1.example");
 
@@ -86,7 +90,7 @@ test("a 100k byte-budget snapshot, retention and time sorting use one live strea
           memory_used: DNS_HISTORY_MEMORY_LIMIT,
         }),
       );
-    await expect(count).toHaveText("Stored requests: 99593");
+    await expect(table).toHaveAttribute("aria-rowcount", "99594");
     await expect(region.locator("tbody tr").first()).toContainText("history-409.example");
     await region.getByRole("searchbox").fill("history-408.example");
     await expect(region.locator("tbody tr")).toHaveCount(0);

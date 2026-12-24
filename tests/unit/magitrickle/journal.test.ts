@@ -7,7 +7,7 @@ import {
   domainOf,
   domainSuggestions,
   patternFor,
-} from "../../../src/magitrickle/modules/journal/suggestions";
+} from "../../../src/shared/modules/journal/suggestions";
 
 describe("SSE parser", () => {
   it("parses events split across chunks", () => {

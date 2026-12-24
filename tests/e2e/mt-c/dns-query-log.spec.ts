@@ -138,7 +138,7 @@ const test = base.extend<{ dns: Backend }>({
     }
   },
 });
-async function setup(page: Page, dns: Backend) {
+async function setup(page: Page, dns: Backend, groups: unknown[] = []) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname.slice("/api/v1".length);
     if (path.startsWith("/system/dns/")) {
@@ -151,7 +151,7 @@ async function setup(page: Page, dns: Backend) {
     }
     const fixtures: Record<string, unknown> = {
       "/auth": { enabled: false },
-      "/groups": { groups: [] },
+      "/groups": { groups },
       "/subscriptions": { subscriptions: [] },
       "/profiles": { profiles: [] },
       "/system/interfaces": { interfaces: [] },
@@ -235,7 +235,7 @@ test("pause closes the subscription; resume and reconnect replace the snapshot",
   await expect(region.locator("tbody tr")).toHaveCount(3);
   await region.getByRole("button", { name: "Pause", exact: true }).click();
   await expect.poll(() => dns.clients.size).toBe(0);
-  await expect(region.locator(".dns-summary").getByRole("status")).toHaveText(
+  await expect(region.locator(".dns-toolbar").getByRole("status")).toHaveText(
     "Viewing is paused; recording continues.",
   );
   dns.emit(liveQuery());
@@ -244,11 +244,11 @@ test("pause closes the subscription; resume and reconnect replace the snapshot",
   await expect(region.locator("tbody tr")).toHaveCount(4);
   dns.disconnect();
   await expect(region.getByRole("alert")).toHaveText("Failed to load DNS queries");
-  await expect(region.locator(".dns-summary").getByRole("status")).toBeHidden();
+  await expect(region.locator(".dns-toolbar").getByRole("status")).toBeHidden();
   await expect(region.locator("tbody tr")).toHaveCount(4);
   await expect(region.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect.poll(() => dns.state.connections).toBe(3);
-  await expect(region.locator(".dns-summary [role='status']")).toHaveText("");
+  await expect(region.locator(".dns-toolbar").getByRole("status")).toHaveCount(0);
   await expect(region.locator("tbody tr")).toHaveCount(4);
 });
 for (const width of [1280, 390]) {
@@ -315,7 +315,8 @@ for (const width of [1280, 390]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     seedHistory(dns, 90);
     const region = await setup(page, dns);
-    await expect(region.locator("tbody tr")).toHaveCount(30);
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "91");
+    await expect(region.locator('tbody[data-virtual-index="0"]')).toBeInViewport();
     const save = page.locator("#save-settings");
     const saveNode = await save.elementHandle();
     await expect(save).toBeDisabled();
@@ -323,7 +324,8 @@ for (const width of [1280, 390]) {
     await page.keyboard.press("Control+f");
     await expect(region.getByRole("searchbox")).toBeFocused();
     await region.getByRole("button", { name: "Group by domain" }).click();
-    await expect(region.locator("tbody tr")).toHaveCount(30);
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "91");
+    await expect(region.locator('tbody[data-virtual-index="0"]')).toBeInViewport();
     for (let i = 0; i < 3; i++) {
       await page.getByRole("tab", { name: "Profiles", exact: true }).click();
       await expect(region).toBeHidden();
@@ -361,51 +363,57 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("shared pagination and empty-search state remain functional", async ({ page, dns }) => {
-  seedHistory(dns, 65);
+test("scrolls through the full virtual history and recovers from an empty search", async ({
+  page,
+  dns,
+}) => {
+  seedHistory(dns, 500);
   const region = await setup(page, dns);
-  await expect(region.locator("tbody tr")).toHaveCount(30);
-  await region.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(region.locator(".page-number")).toHaveText("2 / 3");
-  await expect(region.locator("tbody tr").first()).toContainText("host35.example");
-  await region.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(region.locator("tbody tr")).toHaveCount(5);
+  const entries = region.locator(".entry");
+  await expect(entries.first()).toContainText("host500.example");
+  await expect(region.locator(".pagination")).toHaveCount(0);
+  await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "501");
+  expect(await entries.count()).toBeLessThan(100);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+  await expect(region.getByText("host250.example", { exact: true })).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(entries.last()).toContainText("host1.example");
+  await expect(entries.last()).toBeInViewport();
+  expect(await entries.count()).toBeLessThan(100);
   await region.getByRole("searchbox").fill("does-not-exist");
   await expect(region.getByText("No matching DNS queries", { exact: true })).toBeVisible();
   await region.getByRole("searchbox").fill("");
-  await expect(region.locator(".page-number")).toHaveText("1 / 3");
-  await expect(region.locator("tbody tr")).toHaveCount(30);
+  await expect(entries.first()).toContainText("host500.example");
+  await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "501");
 });
 
 for (const width of [390, 700, 1000, 1160, 1280]) {
-  test(`scroll-to-top leaves pagination accessible (${width}px)`, async ({ page, dns }) => {
+  test(`scroll-to-top leaves the last journal action accessible (${width}px)`, async ({
+    page,
+    dns,
+  }) => {
     await page.setViewportSize({ width, height: 844 });
     seedHistory(dns, 65);
     const region = await setup(page, dns);
-    const next = region.getByRole("button", { name: "Next Page", exact: true });
-    await next.scrollIntoViewIfNeeded();
+    await expect(region.locator(".entry").first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = region.locator(".entry").filter({ hasText: "host1.example" });
+    await expect(last).toBeInViewport();
+    const add = last.getByRole("button", { name: "To group" });
     const toTop = page.getByRole("button", { name: "Back to top", exact: true });
     if (width > 668) {
       await expect(toTop).toBeVisible();
-      await expect(async () => {
-        const paginationBox = await region.locator(".controls").boundingBox();
-        const topBox = await toTop.boundingBox();
-        expect(paginationBox).not.toBeNull();
-        expect(topBox).not.toBeNull();
-        expect(paginationBox!.x + paginationBox!.width).toBeLessThan(topBox!.x);
-      }).toPass();
     } else {
       await expect(toTop).toBeHidden();
     }
-    await next.click();
-    await expect(region.locator(".page-number")).toHaveText("2 / 3");
-    await region.getByRole("button", { name: "Previous Page", exact: true }).click();
-    await expect(region.locator(".page-number")).toHaveText("1 / 3");
+    await expect(add).toBeInViewport();
+    await add.click({ trial: true });
     if (width > 668) {
       await toTop.click();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
       await expect(toTop).toBeHidden();
-      await next.scrollIntoViewIfNeeded();
+      await expect(region.locator(".entry").first()).toContainText("host65.example");
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect(toTop).toBeVisible();
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(toTop).toBeHidden();
@@ -416,30 +424,47 @@ for (const width of [390, 700, 1000, 1160, 1280]) {
   });
 }
 
-test("pagination uses the growing page gutter without a sudden horizontal jump", async ({
+test("journal centers headers and short or wrapped query types in their columns", async ({
   page,
   dns,
 }) => {
-  seedHistory(dns, 65);
+  dns.state.through = 5;
+  dns.state.history.unshift(
+    { ...sample[0], id: 5, time_ms: 3200, qtype: 65 },
+    { ...sample[0], id: 4, time_ms: 3100, qtype: 28 },
+  );
   const region = await setup(page, dns);
-  const controls = region.locator(".controls");
-  const toTop = page.getByRole("button", { name: "Back to top", exact: true });
-  let previousRight: number | undefined;
-  for (const width of [1040, 1080, 1120, 1140, 1160, 1161, 1200]) {
+  const add = region.locator(".entry button.add").first();
+  const headers = region.getByRole("columnheader");
+  async function checkHeadings(count: number) {
+    await expect(headers).toHaveCount(count);
+    const offsets = await headers.or(region.locator("td.type")).evaluateAll((cells) =>
+      cells.map((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell.firstElementChild!);
+        const content = range.getBoundingClientRect();
+        const column = cell.getBoundingClientRect();
+        return Math.abs((content.left + content.right - column.left - column.right) / 2);
+      }),
+    );
+    for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
+  }
+  await expect(add).toBeVisible();
+  await expect(region.locator(".query-details").first()).toContainText("(3)");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [720, 1040, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    await controls.scrollIntoViewIfNeeded();
-    await expect(toTop).toBeVisible();
-    const box = await controls.boundingBox();
-    const button = await toTop.boundingBox();
-    expect(box).not.toBeNull();
-    expect(button).not.toBeNull();
-    const right = box!.x + box!.width;
-    expect(right).toBeLessThan(button!.x);
-    if (previousRight !== undefined) {
-      expect(right).toBeGreaterThan(previousRight);
-      expect(right - previousRight).toBeLessThanOrEqual(41);
-    }
-    previousRight = right;
+    await checkHeadings(5);
+    const gap = await add.evaluate(
+      (button) =>
+        button.closest("table")!.getBoundingClientRect().right -
+        button.getBoundingClientRect().right,
+    );
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(16);
+    await region.getByRole("button", { name: "Group by domain" }).click();
+    await checkHeadings(4);
+    await region.getByRole("button", { name: "Individual queries" }).click();
   }
 });
 
@@ -507,28 +532,81 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("time sorting happens before pagination and resets only the page", async ({ page, dns }) => {
+test("shows the local date in the header and only marks changes of day in the rows", async ({
+  page,
+  dns,
+}) => {
+  const midnight = await page.evaluate(() => new Date(2026, 11, 24).getTime());
+  dns.state.history = [
+    { ...sample[0], time_ms: midnight + 2000, domain: "charlie.example" },
+    { ...sample[1], time_ms: midnight, domain: "alpha.example" },
+    { ...sample[2], time_ms: midnight - 1000, domain: "bravo.example" },
+  ];
+  const region = await setup(page, dns);
+  await page.locator(".locale button").click();
+  const times = region.locator(".timestamp-value");
+  const dates = region.locator(".time-sort-header, .timestamp-value .date");
+  await expect(region.getByRole("row")).toHaveCount(4);
+  await expect(times.first()).toHaveText("00:00:02");
+  await expect(dates).toHaveText(["24.12.2026", "23.12.2026"]);
+  await expect(times.nth(1)).toHaveText("00:00:00");
+  await expect(times.nth(1)).toHaveAttribute("title", "24.12.2026, 00:00:00.000");
+  dns.emit({ ...liveQuery(), time_ms: midnight + 3000 });
+  await expect(times.nth(1)).toHaveText("00:00:02");
+  await expect(dates).toHaveText(["24.12.2026", "23.12.2026"]);
+  await region.getByRole("button", { name: "Время", exact: true }).click();
+  await expect(dates).toHaveText(["23.12.2026", "24.12.2026"]);
+  await region.getByRole("button", { name: "Домен", exact: true }).click();
+  await expect(dates).toHaveText(["24.12.2026", "23.12.2026", "24.12.2026"]);
+  await region.getByRole("searchbox").fill("live");
+  await expect(dates).toHaveText(["24.12.2026"]);
+});
+
+for (const width of [1280, 390]) {
+  test(`the pinned date tracks the visible day under Settings at ${width}px`, async ({
+    page,
+    dns,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const midnight = await page.evaluate(() => new Date(2026, 11, 24).getTime());
+    seedHistory(dns, 140);
+    dns.state.history = dns.state.history.map((row) => ({
+      ...row,
+      time_ms: midnight + (row.id - 70) * 1000,
+    }));
+    const region = await setup(page, dns);
+    const date = region.getByRole("button", { name: "Time", exact: true });
+    await expect(date).toHaveText("12/24/2026");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(date).toHaveText("12/23/2026");
+    await expect(date).toBeInViewport();
+    const toolbar = await page.locator(".settings-toolbar").boundingBox();
+    const header = await region.locator("thead").boundingBox();
+    expect(Math.abs(header!.y - toolbar!.y - toolbar!.height)).toBeLessThanOrEqual(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(date).toHaveText("12/24/2026");
+  });
+}
+
+test("time sorting includes offscreen queries and preserves filters", async ({ page, dns }) => {
   seedHistory(dns, 65);
   dns.state.history = dns.state.history.map((row) => ({ ...row, time_ms: row.id * 1000 }));
   const region = await setup(page, dns);
   await region.getByRole("searchbox").fill("host");
   await region.locator('[data-select-trigger][aria-label="Device"]').click();
   await page.getByRole("option", { name: "192.168.1.10", exact: true }).click();
-  const rows = region.locator("tbody tr");
+  const rows = region.locator(".entry");
   await expect(rows.first()).toContainText("host65.example");
-  await region.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(region.locator(".page-number")).toHaveText("2 / 3");
-  await expect(rows.first()).toContainText("host35.example");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(rows.last()).toContainText("host1.example");
   await region.getByRole("button", { name: "Time", exact: true }).click();
-  await expect(region.locator(".page-number")).toHaveText("1 / 3");
   await expect(rows.first()).toContainText("host1.example");
-  await expect(rows.last()).toContainText("host30.example");
   await expect(region.getByRole("searchbox")).toHaveValue("host");
   await expect(region.locator('[data-select-trigger][aria-label="Device"]')).toContainText(
     "192.168.1.10",
   );
-  await region.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(rows.first()).toContainText("host31.example");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(rows.last()).toContainText("host65.example");
   expect(dns.state.connections).toBe(1);
   expect(dns.state.snapshots).toBe(0);
 });
@@ -594,12 +672,13 @@ test("time sorting preserves combined-question membership and details", async ({
   await expect(rows.first()).toContainText("related.example");
   await rows.filter({ hasText: "related.example" }).locator(".query-details").click();
   await expect(popup.locator(".raw-query")).toHaveCount(3);
-  await expect(region.locator(".dns-summary .count")).toHaveText("Stored requests: 4");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.last()).toContainText("later.example");
   expect(dns.state.connections).toBe(1);
 });
 
 for (const width of [1280, 390]) {
-  test(`group count sorting covers all pages and live updates at ${width}px`, async ({
+  test(`group count sorting covers offscreen domains and live updates at ${width}px`, async ({
     page,
     dns,
   }) => {
@@ -612,17 +691,16 @@ for (const width of [1280, 390]) {
     await region.getByRole("button", { name: "Group by domain" }).click();
     const count = region.getByRole("button", { name: "Requests", exact: true });
     const domains = region.locator("tbody td.domain .cell-value");
-    await region.getByRole("button", { name: "Next Page" }).click();
     await count.click();
     await expect(domains.first()).toHaveText("host1.example");
-    await expect(domains).toHaveCount(30);
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "66");
+    expect(await domains.count()).toBeLessThan(65);
     await expect(region.locator(".count-sort-header")).toHaveAttribute("aria-sort", "descending");
     await expect(region.locator(".time-sort-header")).toHaveAttribute("aria-sort", "none");
     await count.click();
     await expect(domains.first()).not.toHaveText("host1.example");
     await expect(region.locator(".count-sort-header")).toHaveAttribute("aria-sort", "ascending");
-    await region.getByRole("button", { name: "Next Page" }).click();
-    await region.getByRole("button", { name: "Next Page" }).click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(domains.last()).toHaveText("host1.example");
     await count.click();
     await expect(domains.first()).toHaveText("host1.example");
@@ -742,4 +820,52 @@ test("recording action morphs the circle into the stop square and back", async (
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await outline.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe("0s");
+});
+
+test("adds a DNS rule to the existing draft, then saves through the groups API", async ({
+  page,
+  dns,
+}) => {
+  const group = {
+    id: "abcd1234",
+    name: "Office",
+    interface: "eth0",
+    enable: true,
+    priority: 300,
+    color: "#ffffff",
+    rules: [],
+  };
+  const region = await setup(page, dns, [group]);
+  const saves: unknown[] = [];
+  await page.route("**/groups?save=true", async (route) => {
+    const payload = route.request().postDataJSON();
+    saves.push(payload);
+    if (saves.length === 1) await route.fulfill({ status: 409, json: { error: "conflict" } });
+    else await route.fulfill({ json: payload });
+  });
+  await region.getByRole("button", { name: "Domain", exact: true }).click();
+  const first = region.locator("tbody tr").first();
+  await expect(first).toContainText("another.net");
+  await first.getByRole("button", { name: "To group" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add rule to group" });
+  await expect(dialog.getByLabel("Pattern")).toHaveValue("another.net");
+  await expect(dialog.getByRole("button", { name: "Suggested patterns" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Type", exact: true }).click();
+  await page.getByRole("option", { name: "Domain", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(saves).toHaveLength(0);
+  const save = region.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect.poll(() => saves.length).toBe(1);
+  await expect(save).toBeEnabled();
+  expect(saves[0]).toMatchObject({
+    groups: [
+      { id: group.id, rules: [{ name: "", type: "domain", rule: "another.net", enable: true }] },
+    ],
+  });
+  await save.click();
+  await expect(save).toBeHidden();
+  expect(saves).toHaveLength(2);
+  expect(saves[1]).toEqual(saves[0]);
 });
