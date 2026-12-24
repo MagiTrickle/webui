@@ -2,11 +2,11 @@
   import { getContext, onMount } from "svelte";
 
   import Button from "../../../../shared/components/ui/Button.svelte";
+  import FormField from "../../../../shared/components/ui/FormField.svelte";
   import Placeholder from "../../../../shared/components/ui/Placeholder.svelte";
+  import SectionDescription from "../../../../shared/components/ui/SectionDescription.svelte";
   import Select from "../../../../shared/components/ui/Select.svelte";
   import { locales, t } from "../../../../shared/data/locale.svelte";
-  import FormField from "../../../components/ui/FormField.svelte";
-  import SectionDescription from "../../../components/ui/SectionDescription.svelte";
   import SwitchField from "../../../components/ui/SwitchField.svelte";
   import {
     acceptPolicyImport,

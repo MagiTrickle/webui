@@ -16,8 +16,7 @@ export class GroupDuplicates<R extends Rule> {
 
   select(groupId: string, ruleId: string) {
     if (!this.index.ruleIds.has(ruleId)) return;
-    this.focus.highlight(ruleId);
-    this.focus.open(groupId, ruleId);
+    this.focus.openHighlighted(groupId, ruleId);
   }
 
   cancel() {

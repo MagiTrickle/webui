@@ -82,7 +82,9 @@
       <span class="update-text">{formatTime(subscription.lastUpdate)}</span>
       <span class="update-sep">•</span>
       <span class="update-interval">
-        <span class="interval-label">{t("Update every")}</span>
+        {#if subscription.interval !== 0}
+          <span class="interval-label">{t("Update every")}</span>
+        {/if}
         <IntervalSelect
           bind:value={subscription.interval}
           options={intervalOptions}

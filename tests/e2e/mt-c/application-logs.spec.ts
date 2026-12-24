@@ -164,6 +164,7 @@ for (const locale of ["en", "ru"]) {
         .getByRole("tab", { name: locale === "ru" ? "Настройки" : "Settings", exact: true })
         .click();
       await page.getByRole("tab", { name: locale === "ru" ? "Логи" : "Logs", exact: true }).click();
+      await expect(page.locator("#save-settings")).toBeHidden();
       const panel = page.locator(".application-logs");
       const rows = panel.locator(".line:not(.session)");
       await expect(rows).toHaveCount(8);
@@ -626,6 +627,12 @@ test("log highlighting preserves server fields, escapes markup and exports the o
     ]);
     await expect(rows.first().locator(".ip")).toHaveText(["142.251.150.119", "142.251.153.119"]);
     await expect(rows.last().locator(".ip")).toHaveText(["2001:db8::1", "2001:db8::2"]);
+    const types = rows.locator(".dns-type");
+    await expect(types).toHaveText(["A", "AAAA"]);
+    const colors = await types.evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node).color),
+    );
+    expect(colors[0]).not.toBe(colors[1]);
     await expect(rows.locator("svg, img, script")).toHaveCount(0);
     expect(await page.evaluate(() => Reflect.get(window, "__logInjection"))).toBeUndefined();
     const keyColor = await rows

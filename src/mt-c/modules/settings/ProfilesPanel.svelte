@@ -3,8 +3,8 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import SectionDescription from "../../../shared/components/ui/SectionDescription.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import SectionDescription from "../../components/ui/SectionDescription.svelte";
   import { fetchProfiles, profiles, profilesDirty, saveProfiles } from "../../data/profiles.svelte";
   import ProfilePanel from "./ProfilePanel.svelte";
 

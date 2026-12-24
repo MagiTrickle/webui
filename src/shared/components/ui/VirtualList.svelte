@@ -24,6 +24,10 @@
     getKey: (index: number) => string;
     estimateSize?: number | ((index: number) => number);
     children: Snippet<[number]>;
+    /** Render virtual row groups inside a native table with its own header. */
+    table?: Snippet<[Snippet]>;
+    /** Index at the viewport edge, below the sticky table header if present. */
+    onfirstvisible?: (index: number) => void;
     active?: boolean;
     revision?: unknown;
     /** Mount a jump destination before its nested list can scroll to the requested rule. */
@@ -38,6 +42,8 @@
     getKey,
     estimateSize = 40,
     children,
+    table,
+    onfirstvisible,
     active = true,
     revision,
     pinnedIndex,
@@ -77,6 +83,11 @@
   }
   function viewportTop() {
     return scrollElement ? scrollElement.getBoundingClientRect().top + scrollElement.clientTop : 0;
+  }
+  function listTop() {
+    // The first row group can be the spacer above the mounted rows.
+    const start = table ? (host.querySelector("tbody") ?? host) : host;
+    return start.getBoundingClientRect().top - viewportTop();
   }
   function scrollBy(delta: number) {
     if (scrollElement) scrollElement.scrollBy(0, delta);
@@ -167,7 +178,12 @@
       setRange(0, 0);
       return;
     }
-    const top = host.getBoundingClientRect().top - viewportTop();
+    const top = listTop();
+    if (onfirstvisible && count) {
+      const header = table && host.querySelector("thead");
+      const edge = header ? header.getBoundingClientRect().bottom - viewportTop() : 0;
+      onfirstvisible(layout.indexAt(Math.max(0, edge - top)));
+    }
     const base = Math.max(350, viewport.height * 0.6);
     // Cover a few delayed frames in Safari's asynchronous scrolling. Keep a
     // small buffer behind the user and pre-render in the direction of travel.
@@ -387,7 +403,7 @@
       if (signal?.aborted) return;
       const viewport = listViewport();
       const inset = scrollElement ? 0 : 80;
-      const top = host.getBoundingClientRect().top - viewportTop() + layout.offset(index);
+      const top = listTop() + layout.offset(index);
       const height = layout.sizes[index];
       let delta = align === "center" ? top - (viewport.height - height) / 2 : top - inset;
       if (align === "nearest" && top >= inset && top + height <= viewport.height) delta = 0;
@@ -398,32 +414,53 @@
   }
 </script>
 
-<div class="virtual-list" bind:this={host} data-virtual-list role="list">
+{#snippet spacer(size: number)}
+  <div
+    class="virtual-spacer"
+    style:height={`${Math.floor(size)}px`}
+    style:padding-bottom={`${size % 1}px`}
+    aria-hidden="true"
+  ></div>
+{/snippet}
+
+{#snippet gap(size: number)}
+  {#if table}
+    <tbody class="virtual-gap" aria-hidden="true"><tr><td>{@render spacer(size)}</td></tr></tbody>
+  {:else}
+    {@render spacer(size)}
+  {/if}
+{/snippet}
+
+{#snippet items()}
   {#each entries as entry (entry.key)}
-    {#if entry.gap > 0}<div
-        class="virtual-spacer"
-        style:height={`${Math.floor(entry.gap)}px`}
-        style:padding-bottom={`${entry.gap % 1}px`}
-        aria-hidden="true"
-      ></div>{/if}
-    <div
-      class="virtual-item"
-      role="listitem"
-      aria-posinset={entry.index + 1}
-      aria-setsize={count}
-      data-virtual-index={entry.index}
-      data-virtual-slot={entry.slot}
-      use:measure={entry.measurement}
-    >
-      {@render children(entry.index)}
-    </div>
+    {#if entry.gap > 0}{@render gap(entry.gap)}{/if}
+    {#if table}
+      <tbody
+        data-virtual-index={entry.index}
+        data-virtual-slot={entry.slot}
+        use:measure={entry.measurement}
+      >
+        {@render children(entry.index)}
+      </tbody>
+    {:else}
+      <div
+        class="virtual-item"
+        role="listitem"
+        aria-posinset={entry.index + 1}
+        aria-setsize={count}
+        data-virtual-index={entry.index}
+        data-virtual-slot={entry.slot}
+        use:measure={entry.measurement}
+      >
+        {@render children(entry.index)}
+      </div>
+    {/if}
   {/each}
-  {#if tail > 0}<div
-      class="virtual-spacer"
-      style:height={`${Math.floor(tail)}px`}
-      style:padding-bottom={`${tail % 1}px`}
-      aria-hidden="true"
-    ></div>{/if}
+  {#if tail > 0}{@render gap(tail)}{/if}
+{/snippet}
+
+<div class="virtual-list" bind:this={host} data-virtual-list role={table ? undefined : "list"}>
+  {#if table}{@render table(items)}{:else}{@render items()}{/if}
 </div>
 
 <style>
@@ -433,6 +470,13 @@
   .virtual-item {
     display: flow-root;
     min-width: 0;
+  }
+  .virtual-gap {
+    overflow-anchor: none;
+  }
+  .virtual-gap td {
+    padding: 0;
+    border: 0;
   }
   .virtual-spacer {
     /* Huge CSS lengths lose fractional pixels to float precision. Keep the

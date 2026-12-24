@@ -1,12 +1,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-import {
-  dnsQueryType,
-  filterDnsQueries,
-  groupDnsQueries,
-  type DnsQuery,
-} from "../../../src/mt-c/modules/settings/dns/data";
+import { dnsQueryType, type DnsQuery } from "../../../src/mt-c/modules/settings/dns/data";
+import { filterDnsQueries, groupDnsQueries } from "../../../src/shared/modules/journal/data";
 
 const rows: DnsQuery[] = [
   { id: 3, time_ms: 300, client: "192.168.1.2", domain: "EXAMPLE.com", qtype: 1, protocol: "udp" },

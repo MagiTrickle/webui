@@ -113,6 +113,7 @@
 
 <div class="groups-page">
   <PageControls
+    active={navigation.activeTab === "groups"}
     actionsClass="group-controls-actions"
     controlsClass="group-controls"
     addLabel={t("Add Group")}

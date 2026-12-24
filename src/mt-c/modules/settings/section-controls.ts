@@ -17,6 +17,7 @@ export type SectionControls = {
   canAdd?: boolean;
   onAdd?: () => void;
   contextAction?: ContextAction;
+  hideSave?: boolean;
   hideImport?: boolean;
   exportAction?: { label: string; disabled: boolean; onclick: () => void };
 };

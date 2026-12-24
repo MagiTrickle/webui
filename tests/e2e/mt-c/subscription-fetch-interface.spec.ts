@@ -183,6 +183,47 @@ test("create uses the chosen download interface in preview and metadata, indepen
   await expect(downloadSelect(panel)).toContainText("tun0");
 });
 
+test("manual updates survive creation, sync and changes to the saved schedule", async ({
+  page,
+}) => {
+  const state = await backend(page, []);
+  await page.goto("/");
+  await openSubscriptions(page);
+  await page.getByRole("button", { name: "Добавить подписку", exact: true }).click();
+  await page.locator("#sub-url").fill("https://example.test/manual.txt");
+  await page.getByRole("button", { name: "Далее", exact: true }).click();
+  await page.locator("#sub-name").fill("Ручной список");
+  const select = page.getByRole("button", { name: "Раз в", exact: true });
+  await expect(select).toHaveText("день");
+  await select.click();
+  await page.getByRole("option", { name: "вручную", exact: true }).click();
+  await page.getByRole("button", { name: "Маршрут", exact: true }).click();
+  await page.getByRole("option", { name: "eth0", exact: true }).click();
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  const interval = page.locator(".subscription-panel .update-interval");
+  await expect(interval).toHaveText("вручную");
+  expect(state.creates[0]).toMatchObject({ fetch: "true", body: { interval: 0, enable: true } });
+
+  await page.locator(".action.sync button").click();
+  await expect(page.getByText("Синхронизировано", { exact: true })).toBeVisible();
+  expect(state.syncs).toHaveLength(1);
+  await expect(interval).toHaveText("вручную");
+
+  for (const [i, option] of ["час", "вручную"].entries()) {
+    await select.click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+    const save = page.locator("#save-subscriptions");
+    await expect(save).not.toHaveClass(/inactive/);
+    await save.click();
+    await expect(save).toHaveClass(/inactive/);
+    expect(state.saves[i][0]).toMatchObject({ interval: i === 0 ? 3600 : 0, enable: true });
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(interval).toHaveText(i === 0 ? /Раз в\s*час/ : "вручную");
+  }
+  expect(state.syncs).toHaveLength(1);
+});
+
 test("saving a download interface preserves the routing profile and its primary interface", async ({
   page,
 }) => {

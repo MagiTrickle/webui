@@ -9,7 +9,9 @@
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
   import SectionTabs from "../../components/ui/SectionTabs.svelte";
+  import type { GroupsStore } from "../groups/groups.svelte";
   import LogsView from "../logs/LogsView.svelte";
+  import type { SubscriptionsStore } from "../subscriptions/subscriptions.svelte";
   import DnsQueryLog from "./dns/DnsQueryLog.svelte";
   import GeneralSettingsPanel from "./general/GeneralSettingsPanel.svelte";
   import ProfilesPanel from "./ProfilesPanel.svelte";
@@ -23,11 +25,18 @@
     type SettingsSection,
   } from "./section-controls";
 
-  let { active = true }: { active?: boolean } = $props();
+  type Props = {
+    active?: boolean;
+    groupsStore?: GroupsStore;
+    subscriptionsStore?: SubscriptionsStore;
+    onOpenRule: (panelId: string, ruleId: string) => void;
+  };
+  let { active = true, groupsStore, subscriptionsStore, onOpenRule }: Props = $props();
 
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   let sections = $state.raw<SettingsSection[]>([]);
   let saving = $state(false);
+  let toolbarHeight = $state(0);
   let writing = $state(false);
   $effect(() => {
     if (!active || !writing) return;
@@ -84,7 +93,7 @@
   );
 
   async function saveAll() {
-    if (!canSave) return;
+    if (visibleControls?.hideSave || !canSave) return;
     // Confirm runtime changes before writing any section, then apply them last
     // so listener/auth changes cannot interrupt the other settings saves.
     const pending = sections
@@ -166,9 +175,10 @@
 {/each}
 
 <Tabs.Root bind:value={selected} class="settings-page">
-  <div class="settings-toolbar">
+  <div class="settings-toolbar" bind:offsetHeight={toolbarHeight}>
     <PageControls
       {canSave}
+      hideSave={visibleControls?.hideSave}
       hasUnsavedChanges={dirty || transfer.pending()}
       saveBusy={saving || (transfer.pending() && transfer.busy())}
       controlsClass="settings-controls"
@@ -183,9 +193,8 @@
       canExport={!visibleControls?.exportAction?.disabled}
       importLabel={t("Import Config")}
       onExport={visibleControls?.exportAction?.onclick ?? (() => void transfer.exportConfig())}
-      onImport={visibleControls?.hideImport
-        ? undefined
-        : (event) => void transfer.importConfig(event)}
+      hideImport={visibleControls?.hideImport}
+      onImport={(event) => void transfer.importConfig(event)}
       addLabel={visibleControls?.addLabel}
       canAdd={visibleControls?.canAdd ?? false}
       onAdd={visibleControls?.onAdd}
@@ -256,8 +265,13 @@
   </div>
   <Tabs.Content value="profiles" class="settings-content"><ProfilesPanel /></Tabs.Content>
   <Tabs.Content value="keenetic" class="settings-content"><PlatformSettings /></Tabs.Content>
-  <Tabs.Content value="dns" class="settings-content"
-    ><DnsQueryLog active={active && selected === "dns"} /></Tabs.Content
+  <Tabs.Content value="dns" class="settings-content" style={`--sticky-offset: ${toolbarHeight}px`}
+    ><DnsQueryLog
+      {groupsStore}
+      {subscriptionsStore}
+      {onOpenRule}
+      active={active && selected === "dns"}
+    /></Tabs.Content
   >
   <Tabs.Content value="logs" class="settings-content">
     <LogsView active={active && selected === "logs"} />

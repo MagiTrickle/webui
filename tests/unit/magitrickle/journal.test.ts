@@ -6,8 +6,9 @@ import { SSEParser } from "../../../src/magitrickle/modules/journal/sse";
 import {
   domainOf,
   domainSuggestions,
+  matchesJournalRule,
   patternFor,
-} from "../../../src/magitrickle/modules/journal/suggestions";
+} from "../../../src/shared/modules/journal/suggestions";
 
 describe("SSE parser", () => {
   it("parses events split across chunks", () => {
@@ -38,6 +39,17 @@ describe("Journal rule suggestions", () => {
       "cdn.net",
     ]);
     deepStrictEqual(domainSuggestions(["localhost."]), ["localhost"]);
+  });
+
+  it("previews only matching journal rules including aliases with a trailing dot", () => {
+    strictEqual(matchesJournalRule("example.org.", "domain", "example.org"), true);
+    strictEqual(matchesJournalRule("sub.example.org", "domain", "example.org"), false);
+    strictEqual(matchesJournalRule("edge.example.org.", "namespace", "example.org"), true);
+    strictEqual(matchesJournalRule("notexample.org", "namespace", "example.org"), false);
+    strictEqual(matchesJournalRule("api42.example.org", "wildcard", "api?*.example.*"), true);
+    strictEqual(matchesJournalRule("api42Xexample.org", "wildcard", "api?*.example.*"), false);
+    strictEqual(matchesJournalRule("api.example.org", "wildcard", "api?.example.org"), false);
+    strictEqual(matchesJournalRule("anything.org", "regex", ".*"), false);
   });
 
   it("converts between domains and patterns", () => {

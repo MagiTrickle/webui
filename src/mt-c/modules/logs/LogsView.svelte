@@ -61,6 +61,7 @@
     dirty: false,
     canSave: false,
     onSave: async () => {},
+    hideSave: true,
     hideImport: true,
     exportAction: {
       label: t("Export application logs"),

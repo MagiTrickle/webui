@@ -299,9 +299,8 @@ test("a burst uses bounded history and preserves the newest requests", async ({ 
   }).join("");
   for (const stream of dns.streams) stream.write(wire);
   await expect(region.locator("tbody tr").first()).toContainText("burst-10003.example");
-  await expect(region.locator(".dns-summary .count")).toHaveText("Stored requests: 1000");
-  // A byte-bounded journal does not promise a fixed row quota. Check the
-  // actual retained IDs too, not only the visible counter/newest record.
+  await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "1001");
+  // Check the retained IDs on both sides of the server's eviction boundary.
   await region.getByRole("searchbox").fill("burst-9003.example");
   await expect(region.locator("tbody tr")).toHaveCount(0);
   await region.getByRole("searchbox").fill("burst-9004.example");

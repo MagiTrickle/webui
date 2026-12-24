@@ -8,6 +8,7 @@
   import Select from "../../../../shared/components/ui/Select.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
 
+  import { RULE_TYPE_ICONS } from "../../../../shared/modules/groups/rule-type-icons";
   import {
     isValidDomain,
     isValidNamespace,
@@ -19,6 +20,8 @@
   } from "../../../../shared/utils/rule-validators";
   import { RULE_TYPES, type Rule } from "../../../types";
   import { defaultRule } from "../../../utils/defaults";
+
+  import "../../../../shared/modules/groups/rule-dialog.css";
 
   let { open = $bindable(false), group_index = null } = $props();
 
@@ -98,8 +101,8 @@
   let allParsedLines: ParsedLine[] = [];
   let stats = $state<Record<string, number>>({});
 
-  const RULE_TYPE_SELECT = [{ value: "auto", label: "Auto" }, ...RULE_TYPES];
-  type RuleTypeValue = (typeof RULE_TYPE_SELECT)[number]["value"];
+  const ruleTypeOptions = $derived([{ value: "auto", label: t("Auto") }, ...RULE_TYPES]);
+  type RuleTypeValue = (typeof ruleTypeOptions)[number]["value"];
   let selectedRuleType = $state<RuleTypeValue>("auto");
 
   let isEmpty = $derived(!import_rules_text.trim());
@@ -349,9 +352,15 @@
     {/if}
   </div>
 
-  <div slot="actions" class="rule-type-select">
-    <Select options={RULE_TYPE_SELECT} bind:selected={selectedRuleType} />
-    <Button type="submit" style="color: var(--text); font-size: 1rem;">{t("Import")}</Button>
+  <div slot="actions" class="rule-dialog-actions">
+    <Select
+      bounded
+      icon={RULE_TYPE_ICONS[selectedRuleType]}
+      options={ruleTypeOptions}
+      bind:selected={selectedRuleType}
+      ariaLabel={t("Type")}
+    />
+    <Button type="submit">{t("Import")}</Button>
   </div>
 </GenericDialog>
 
@@ -526,37 +535,6 @@
     line-height: 1.1;
   }
 
-  .rule-type-select {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  .rule-type-select :global(.select-root),
-  .rule-type-select :global(button) {
-    height: 2.5rem;
-    font-size: 0.95rem;
-    border: 1px solid var(--bg-light-extra);
-    border-radius: 0.5rem;
-    background-color: var(--bg-light);
-    width: auto !important;
-  }
-
-  .rule-type-select :global(.select-root) {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .rule-type-select :global(button) {
-    flex: 0 0 auto;
-  }
-
-  .rule-type-select :global([data-select-content]) {
-    z-index: 20;
-  }
-
   @media (max-width: 600px) {
     :global([data-dialog-content]:has(.import-rules-body)) {
       max-width: calc(100vw - 2rem) !important;
@@ -576,12 +554,6 @@
     .line-row {
       padding-left: 0.75rem;
       padding-right: 0.75rem;
-    }
-
-    .rule-type-select {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
     }
   }
 </style>

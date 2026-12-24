@@ -121,6 +121,24 @@ test("highlighting preserves spaces, literal markup and display-only escaping", 
       .join(""),
     logText(message),
   );
-  equal(logTokens("value=a=b", false), [{ kind: "text", text: "value=a=b" }]);
+  equal(logTokens("value=a=b", "message"), [{ kind: "text", text: "value=a=b" }]);
   equal(logTokens(""), []);
+});
+test("DNS type colors agree across numeric, named and structured fields only", () => {
+  const message = "A type=A kind=AAAA qtype=1 type=HTTPS kind=domain qtype=28 type=AAAA.example";
+  const tokens = logTokens(message);
+  equal(tokens.map((token) => token.text).join(""), message);
+  const types = tokens.filter((token) => token.kind === "dns-type");
+  equal(
+    types.map((token) => token.text),
+    ["A", "AAAA", "1", "HTTPS", "28"],
+  );
+  equal(new Set(types.map((token) => token.color)).size, 3);
+  equal(types[0].color, types[2].color);
+  equal(types[1].color, types[4].color);
+  equal(logTokens("28", "qtype")[0].color, types[1].color);
+  equal(logTokens("HTTPS", "type")[0].color, types[3].color);
+  equal(logTokens("IPv4", "type")[0].color, types[0].color);
+  equal(logTokens("IPv6", "type")[0].color, types[1].color);
+  equal(logTokens("A", "group"), [{ kind: "text", text: "A" }]);
 });

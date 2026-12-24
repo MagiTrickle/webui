@@ -1,15 +1,15 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
+import { groupDnsBursts, type DnsQuery } from "../../../src/mt-c/modules/settings/dns/data";
 import {
-  groupDnsBursts,
   groupDnsQueries,
   nextDnsTimeSort,
   sortDnsByCount,
+  sortDnsByDomain,
   sortDnsByTime,
-  type DnsQuery,
   type DnsTimeSort,
-} from "../../../src/mt-c/modules/settings/dns/data";
+} from "../../../src/shared/modules/journal/data";
 
 const query = (id: number, time_ms: number, domain = `host${id}.example`): DnsQuery => ({
   id,
@@ -47,7 +47,7 @@ test("time sorting uses numeric timestamps, keeps ties stable and never mutates 
   assert.deepEqual(sortDnsByTime([], "desc", time), []);
 });
 
-test("time sort covers the full retained view before pagination and incoming events", () => {
+test("time sort covers the full retained view including incoming events", () => {
   const rows = Array.from({ length: 65 }, (_, index) => query(65 - index, (65 - index) * 1000));
   const ascending = sortDnsByTime(rows, "asc", time);
   assert.equal(ascending[0].id, 1);
@@ -126,4 +126,16 @@ test("count sorting orders full groups, breaks ties by time and preserves histor
     );
   assert.deepEqual(groups, before);
   assert.deepEqual(sortDnsByCount([], "desc"), []);
+});
+
+test("domain sorting is numeric, case insensitive and stable across equal names", () => {
+  const rows = [
+    query(3, 3000, "host10.test"),
+    query(2, 2000, "Host2.test"),
+    query(1, 1000, "host2.test"),
+  ];
+  const ids = (items: DnsQuery[]) => items.map((row) => row.id);
+  assert.deepEqual(ids(sortDnsByDomain(rows, "asc")), [2, 1, 3]);
+  assert.deepEqual(ids(sortDnsByDomain(rows, "desc")), [3, 2, 1]);
+  assert.deepEqual(ids(rows), [3, 2, 1]);
 });

@@ -82,8 +82,7 @@ class Navigation {
   focusGroupRule(groupId: string, ruleId: string) {
     if (!this.groups?.hasRule(groupId, ruleId)) return false;
     this.activeTab = "groups";
-    this.groups.focus.open(groupId, ruleId);
-    this.groups.focus.highlight(ruleId);
+    this.groups.focus.openHighlighted(groupId, ruleId);
     return true;
   }
 
@@ -103,8 +102,7 @@ class Navigation {
       if (!store.hasRule(subscriptionId, ruleId)) return "missing";
     }
     this.activeTab = "subscriptions";
-    store.focus.open(subscriptionId, ruleId);
-    store.focus.highlight(ruleId);
+    store.focus.openHighlighted(subscriptionId, ruleId);
     return "ok";
   }
 }
