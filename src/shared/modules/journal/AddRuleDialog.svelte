@@ -12,7 +12,7 @@
   import { RULE_TYPES } from "../../types";
   import { isValidNamespace, VALIDATOR_MAP } from "../../utils/rule-validators";
   import { RULE_TYPE_ICONS } from "../groups/rule-type-icons";
-  import type { JournalRules, RuleSource } from "./data";
+  import { journalRuleOverride, type JournalRules, type RuleSource } from "./data";
   import { domainOf, domainSuggestions, patternFor } from "./suggestions";
 
   import "../groups/rule-dialog.css";
@@ -61,6 +61,7 @@
   );
 
   let selectedGroup = $derived(groups.find((group) => group.id === groupId));
+  const overriddenBy = $derived(journalRuleOverride(entry?.winner, groupId, rules));
   $effect(() => {
     if (!entry) return;
     triedSubmit = false;
@@ -149,6 +150,17 @@
       {#if selectedGroup && !selectedGroup.enable}
         <p class="note warning" role="status">
           {t("This group is disabled: the rule will not route anything.")}
+        </p>
+      {/if}
+      {#if overriddenBy}
+        <p class="note warning" role="status">
+          {t(
+            overriddenBy.kind === "subscription"
+              ? "The query also matches subscription"
+              : "The query also matches group",
+          )} «{overriddenBy.name || overriddenBy.id}», {t(
+            "which is applied later and will still win.",
+          )}
         </p>
       {/if}
     {/if}

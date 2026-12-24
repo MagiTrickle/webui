@@ -133,9 +133,11 @@
     ruleSource={({ entry }) => ({
       name: entry.name,
       aliases: entry.answers.filter((a) => a.type === "CNAME").map((a) => a.value),
+      winner: entry.matches.at(-1),
     })}
     rules={{
       groups: navigation.groups?.data ?? [],
+      subscriptions: navigation.subscriptions?.data ?? [],
       busy: navigation.isSaving || !navigation.groups?.dataLoaded,
       open: (groupId, ruleId) => navigation.focusGroupRule(groupId, ruleId),
       add: journalRuleAdder(navigation.groups, defaultRule),

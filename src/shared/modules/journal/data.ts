@@ -1,3 +1,5 @@
+import { DEFAULT_GROUP_PRIORITY, DEFAULT_SUBSCRIPTION_PRIORITY } from "../../utils/priority";
+
 export type JournalQuery = {
   id: number;
   time_ms: number;
@@ -102,6 +104,7 @@ export function sortDnsByDomain<T extends { domain: string }>(
 export type RuleSource = {
   name: string;
   aliases?: string[];
+  winner?: { kind: "group" | "subscription"; id: string };
 };
 
 type JournalRule = { id: string; type: string; rule: string; enable: boolean };
@@ -123,12 +126,42 @@ export type JournalRules = {
     interface: string;
     profile?: string;
     color?: string;
+    priority?: number;
     rules: readonly JournalRule[];
   }[];
+  subscriptions?: readonly { id: string; name: string; priority?: number }[];
   busy: boolean;
   add: (index: number, type: string, rule: string) => Promise<string | undefined>;
   open: (groupId: string, ruleId: string) => void;
 };
+
+/** Higher priority wins; ties favor groups over subscriptions, then later groups. */
+export function journalRuleOverride(
+  winner: RuleSource["winner"],
+  groupId: string,
+  { groups, subscriptions }: Pick<JournalRules, "groups" | "subscriptions">,
+): (NonNullable<RuleSource["winner"]> & { name: string }) | null {
+  if (!winner) return null;
+  const selectedIndex = groups.findIndex((group) => group.id === groupId);
+  if (selectedIndex === -1) return null;
+  const selectedPriority = groups[selectedIndex].priority ?? DEFAULT_GROUP_PRIORITY;
+
+  if (winner.kind === "subscription") {
+    const subscription = subscriptions?.find((item) => item.id === winner.id);
+    return subscription &&
+      (subscription.priority ?? DEFAULT_SUBSCRIPTION_PRIORITY) > selectedPriority
+      ? { kind: winner.kind, id: subscription.id, name: subscription.name }
+      : null;
+  }
+
+  const winnerIndex = groups.findIndex((group) => group.id === winner.id);
+  if (winnerIndex === -1 || winnerIndex === selectedIndex) return null;
+  const group = groups[winnerIndex];
+  const lead = (group.priority ?? DEFAULT_GROUP_PRIORITY) - selectedPriority;
+  return lead > 0 || (lead === 0 && winnerIndex > selectedIndex)
+    ? { kind: winner.kind, id: group.id, name: group.name }
+    : null;
+}
 
 export function journalRuleAdder<R extends JournalRule>(
   store: { addRuleToGroup(index: number, rule: R): Promise<void> } | null | undefined,

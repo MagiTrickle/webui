@@ -663,7 +663,19 @@ for (const subscription of [false, true]) {
     const row = region.locator(".entry").first();
     await row.locator(".name").click();
     await expect(region.locator(".details")).toBeVisible();
-    await expect(region.locator(".details").getByRole("button")).toHaveCount(0);
+    await region
+      .locator(".details")
+      .getByRole("button", { name: "Add to group", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+    await expect(dialog).toBeVisible();
+    if (subscription) {
+      await expect(dialog).toContainText("There are no groups yet. Create one on the Groups tab.");
+    } else {
+      await expect(dialog.getByRole("textbox", { name: "Pattern" })).toHaveValue("example.com");
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
     const badge = row.getByRole("button", { name: panel.name, exact: true });
     await expect(badge).toHaveAttribute("title", "Go to rule");
     await badge.click();

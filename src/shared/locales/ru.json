@@ -208,5 +208,12 @@
   "This group is disabled: the rule will not route anything.": "Группа выключена: правило ничего не будет маршрутизировать.",
   "Go to rule": "Перейти к правилу",
   "A to Z": "От А до Я",
-  "Z to A": "От Я до А"
+  "Z to A": "От Я до А",
+  "Group priority": "Приоритет группы",
+  "Subscription priority": "Приоритет подписки",
+  "Decrease priority": "Уменьшить приоритет",
+  "Increase priority": "Увеличить приоритет",
+  "The query also matches group": "Запрос также совпадает с группой",
+  "The query also matches subscription": "Запрос также совпадает с подпиской",
+  "which is applied later and will still win.": "которая применяется позже и останется в приоритете."
 }

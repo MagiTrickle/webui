@@ -32,6 +32,7 @@ const groups = [
     color: "#2196f3",
     interface: "eth0",
     enable: true,
+    priority: 300,
     rules: [{ id: "a1000001", type: "namespace", rule: "example.com", enable: true }],
   },
   {
@@ -40,6 +41,7 @@ const groups = [
     color: "#4caf50",
     interface: "wlan0",
     enable: true,
+    priority: 300,
     rules: [{ id: "b1000001", type: "wildcard", rule: "*google.com", enable: true }],
   },
 ];
@@ -50,6 +52,7 @@ const subscriptions = [
     name: "Blocklist",
     interface: "eth0",
     enable: true,
+    priority: 100,
     url: "https://lists.example/list.txt",
     lastUpdate: 1700000000,
     interval: 86400,
@@ -158,6 +161,7 @@ async function setup(
     auth?: boolean;
     locale?: string;
     tab?: string;
+    groups?: typeof groups;
     subscriptions?: typeof subscriptions;
   } = {},
 ): Promise<JournalServer> {
@@ -193,7 +197,7 @@ async function setup(
     route.fulfill({ json: { interfaces: [{ id: "eth0" }, { id: "wlan0" }] } }),
   );
   await page.route("**/groups?with_rules=true", (route) =>
-    route.fulfill({ json: { groups: structuredClone(groups) } }),
+    route.fulfill({ json: { groups: structuredClone(options.groups ?? groups) } }),
   );
   await page.route("**/groups?save=true", async (route) => {
     server.savedGroups = route.request().postDataJSON();
@@ -325,7 +329,7 @@ test.describe("DNS journal", () => {
     await expect(details).toContainText("UDP");
     await expect(details.locator(".query-type")).toHaveText("IPv4 (A)");
     await expect(details.locator(".raw-query time")).toHaveText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
-    await expect(details.getByRole("button", { name: /Add.*group/ })).toHaveCount(0);
+    await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
     await expect(details.locator(".answers li")).toHaveCount(2);
     await expect(details.locator(".answers")).toContainText("edge.example.net");
     const matches = details.locator(".matches li");
@@ -610,20 +614,92 @@ test.describe("DNS journal", () => {
     await expect(steam().locator(".result .match")).toHaveCount(0);
   });
 
-  test("a matched query opens its rule from the badge without a second add action", async ({
+  test("a matched query keeps its rule badge and offers another group in details", async ({
     page,
   }) => {
     await setup(page, { initial: [entry("mail.google.com", [groupMatch(1, "mail.google.com")])] });
     const matched = row(page, "mail.google.com");
-    await matched.locator(".row").click();
-    await expect(page.locator(".details")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Add.*group/ })).toHaveCount(0);
+    await matched.getByRole("button", { name: "mail.google.com", exact: true }).click();
+    const details = page.locator(".journal-page .details");
+    await expect(details).toBeVisible();
+    await expect(matched.getByRole("button", { name: "Add to group", exact: true })).toHaveCount(0);
+    await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
     await matched.getByRole("button", { name: "Google", exact: true }).click();
     await expect(page.locator('.rule[data-uuid="b1000001"]')).toHaveAttribute(
       "data-duplicate-highlighted",
       "true",
     );
   });
+
+  test("warns that an earlier group stays overridden at equal priority", async ({ page }) => {
+    await setup(page, { initial: [entry("mail.google.com", [groupMatch(1, "mail.google.com")])] });
+
+    await row(page, "mail.google.com")
+      .getByRole("button", { name: "mail.google.com", exact: true })
+      .click();
+    await page
+      .locator(".journal-page .details")
+      .getByRole("button", { name: "Add to group", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+    await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+    await expect(dialog.getByRole("status")).toContainText("Google");
+
+    await dialog.getByRole("button", { name: "Group", exact: true }).click();
+    await page.getByRole("option", { name: "Google", exact: true }).click();
+    await expect(dialog.getByRole("status")).toHaveCount(0);
+  });
+
+  test("warns by priority before the order of the groups", async ({ page }) => {
+    const [broad, google] = groups;
+    await setup(page, {
+      initial: [entry("mail.google.com", [groupMatch(0, "mail.google.com")])],
+      groups: [{ ...broad, priority: 301 }, google],
+    });
+
+    await row(page, "mail.google.com")
+      .getByRole("button", { name: "mail.google.com", exact: true })
+      .click();
+    await page
+      .locator(".journal-page .details")
+      .getByRole("button", { name: "Add to group", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+    await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+    await expect(dialog.getByRole("status")).toHaveCount(0);
+
+    // Google is lower in the list, but its priority is lower too.
+    await dialog.getByRole("button", { name: "Group", exact: true }).click();
+    await page.getByRole("option", { name: "Google", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText("Broad");
+  });
+
+  for (const [priority, warnings] of [
+    [300, 0],
+    [301, 1],
+  ]) {
+    test(`a subscription with priority ${priority} ${warnings ? "stays above" : "yields to"} the group`, async ({
+      page,
+    }) => {
+      await setup(page, {
+        initial: [entry("cdn.example.net", [subscriptionMatch("cdn.example.net")])],
+        subscriptions: [{ ...subscriptions[0], priority }],
+      });
+
+      await row(page, "cdn.example.net")
+        .getByRole("button", { name: "cdn.example.net", exact: true })
+        .click();
+      await page
+        .locator(".journal-page .details")
+        .getByRole("button", { name: "Add to group", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
+      await expect(dialog.getByRole("textbox", { name: "Pattern", exact: true })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Group", exact: true })).toHaveText("Broad");
+      await expect(dialog.getByRole("status")).toHaveCount(warnings);
+      if (warnings) await expect(dialog.getByRole("status")).toContainText("Blocklist");
+    });
+  }
 
   test("rejects an invalid pattern", async ({ page }) => {
     await setup(page, { initial: [entry("example.org")] });

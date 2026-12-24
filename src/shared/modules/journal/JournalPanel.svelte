@@ -591,6 +591,14 @@
                   </dd>
                   {@render details?.(row, !!added)}
                 </dl>
+                {#if row.match_id}
+                  <div class="detail-actions">
+                    <Button small type="button" disabled={rules.busy} onclick={add}>
+                      <Add size={18} aria-hidden="true" />
+                      {t("Add to group")}
+                    </Button>
+                  </div>
+                {/if}
               </td>
             </tr>
           {/if}
@@ -887,6 +895,15 @@
   }
   .dns-table tr.details td {
     padding: var(--space-3);
+    font-size: var(--text-small);
+  }
+  .detail-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--space-2);
+  }
+  .detail-actions :global(button) {
+    gap: var(--space-1);
     font-size: var(--text-small);
   }
   dl {
