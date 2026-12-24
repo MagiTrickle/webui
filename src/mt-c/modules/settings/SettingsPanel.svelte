@@ -11,6 +11,7 @@
   import SectionTabs from "../../components/ui/SectionTabs.svelte";
   import type { GroupsStore } from "../groups/groups.svelte";
   import LogsView from "../logs/LogsView.svelte";
+  import type { SubscriptionsStore } from "../subscriptions/subscriptions.svelte";
   import DnsQueryLog from "./dns/DnsQueryLog.svelte";
   import GeneralSettingsPanel from "./general/GeneralSettingsPanel.svelte";
   import ProfilesPanel from "./ProfilesPanel.svelte";
@@ -24,8 +25,12 @@
     type SettingsSection,
   } from "./section-controls";
 
-  type Props = { active?: boolean; groupsStore?: GroupsStore };
-  let { active = true, groupsStore }: Props = $props();
+  type Props = {
+    active?: boolean;
+    groupsStore?: GroupsStore;
+    subscriptionsStore?: SubscriptionsStore;
+  };
+  let { active = true, groupsStore, subscriptionsStore }: Props = $props();
 
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
   let sections = $state.raw<SettingsSection[]>([]);
@@ -260,7 +265,11 @@
   <Tabs.Content value="profiles" class="settings-content"><ProfilesPanel /></Tabs.Content>
   <Tabs.Content value="keenetic" class="settings-content"><PlatformSettings /></Tabs.Content>
   <Tabs.Content value="dns" class="settings-content" style={`--sticky-offset: ${toolbarHeight}px`}
-    ><DnsQueryLog {groupsStore} active={active && selected === "dns"} /></Tabs.Content
+    ><DnsQueryLog
+      {groupsStore}
+      {subscriptionsStore}
+      active={active && selected === "dns"}
+    /></Tabs.Content
   >
   <Tabs.Content value="logs" class="settings-content">
     <LogsView active={active && selected === "logs"} />

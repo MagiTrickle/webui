@@ -193,7 +193,7 @@ export class JournalStore {
       time_ms: entry.time,
       domain: entry.name,
       client: clientHost(entry.client),
-      matched: entry.matches.length > 0,
+      match_id: entry.matches.at(-1)?.id,
       responseError: entry.rcode === "NOERROR" ? undefined : entry.rcode,
       entry,
     });

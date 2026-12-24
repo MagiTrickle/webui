@@ -4,6 +4,7 @@ export type DnsQuery = {
   time_ms: number;
   client: string;
   client_name?: string; // Optional current router label; IP remains the identity.
+  match_id?: string;
   domain: string;
   qtype: number;
   protocol: "udp" | "tcp";
@@ -11,23 +12,7 @@ export type DnsQuery = {
 
 export type DnsQueryResponse = { queries: DnsQuery[]; capacity: number };
 
-const typeNames: Record<number, string> = {
-  1: "A",
-  2: "NS",
-  5: "CNAME",
-  6: "SOA",
-  12: "PTR",
-  15: "MX",
-  16: "TXT",
-  28: "AAAA",
-  33: "SRV",
-  41: "OPT",
-  65: "HTTPS",
-};
-
-export function dnsQueryType(qtype: number): string {
-  return typeNames[qtype] ?? `TYPE${qtype}`;
-}
+export { dnsQueryType } from "../../../../shared/utils/dns-type";
 
 /** Defensive wire validation, derived from the router byte budget and minimum
  * lossless record size. This is not a configurable/history eviction quota.
@@ -114,6 +99,7 @@ export function groupDnsBursts(queries: readonly DnsQuery[]): DnsBurst[] {
     if (
       relatedTypes.has(row.qtype) &&
       previous &&
+      previous.match_id === row.match_id &&
       elapsed >= 0 &&
       elapsed <= 1000 &&
       !previous.queries.some((query) => query.qtype === row.qtype)

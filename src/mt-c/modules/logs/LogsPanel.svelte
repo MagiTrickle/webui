@@ -431,9 +431,11 @@
 
 <svelte:window onkeydown={expansionKeydown} onresize={resizeExpansion} />
 
-{#snippet highlighted(value: string, keys = true)}
-  {#each logTokens(value, keys) as token}
-    {#if token.kind === "text"}{token.text}{:else}<span class={token.kind}>{token.text}</span>{/if}
+{#snippet highlighted(value: string, field?: string)}
+  {#each logTokens(value, field) as token}
+    {#if token.kind === "text"}{token.text}{:else}<span class={token.kind} style:color={token.color}
+        >{token.text}</span
+      >{/if}
   {/each}
 {/snippet}
 
@@ -552,7 +554,7 @@
                         {#each Object.entries(item.fields) as [key, value]}
                           {#if key !== "time"}
                             {" "}<span class="key">{logText(key)}=</span><span class="value"
-                              >{@render highlighted(value, false)}</span
+                              >{@render highlighted(value, key)}</span
                             >
                           {/if}
                         {/each}

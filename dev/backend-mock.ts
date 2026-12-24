@@ -100,7 +100,7 @@ app.use(`${API_BASE}/*`, async (c, next) => {
   await next();
 });
 
-registerMockDnsRoutes(app);
+registerMockDnsRoutes(app, () => DATA.groups);
 const mockHosts = registerMockHostsRoutes(app);
 
 app.get(`${API_BASE}/auth`, async (c) => {

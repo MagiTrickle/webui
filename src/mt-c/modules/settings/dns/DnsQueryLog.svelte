@@ -7,8 +7,11 @@
   import { requireAuthentication, token } from "../../../../shared/data/auth.svelte";
   import { locales, t } from "../../../../shared/data/locale.svelte";
   import JournalPanel from "../../../../shared/modules/journal/JournalPanel.svelte";
+  import MatchBadge from "../../../../shared/modules/journal/MatchBadge.svelte";
   import type { GroupsStore } from "../../groups/groups.svelte";
+  import type { SubscriptionsStore } from "../../subscriptions/subscriptions.svelte";
 
+  import { dnsTypeColor } from "../../../../shared/utils/dns-type";
   import { API_BASE, fetcher } from "../../../../shared/utils/fetcher";
   import { defaultRule } from "../../../utils/defaults";
   import { settingsSection } from "../section-controls";
@@ -17,12 +20,26 @@
   import translations from "./ru.json";
   import { subscribeDnsQueries, type StreamState } from "./stream";
 
-  type Props = { active?: boolean; groupsStore?: GroupsStore };
-  let { active = true, groupsStore }: Props = $props();
+  type Props = {
+    active?: boolean;
+    groupsStore?: GroupsStore;
+    subscriptionsStore?: SubscriptionsStore;
+  };
+  let { active = true, groupsStore, subscriptionsStore }: Props = $props();
   Object.assign(locales.ru, translations);
   const section = settingsSection();
   let queries = $state.raw<DnsQuery[]>([]);
   let clientNames = $state.raw<ReadonlyMap<string, string>>(new Map());
+  const matches = $derived.by(() => {
+    const byId = new Map<string, { name: string; color?: string; subscription?: boolean }>();
+    for (const group of groupsStore?.data ?? []) {
+      byId.set(group.id, { name: group.name, color: group.color });
+    }
+    for (const sub of subscriptionsStore?.data ?? []) {
+      byId.set(sub.id, { name: sub.name, subscription: true });
+    }
+    return byId;
+  });
   // Empty placeholder until the server advertises its byte-derived bound.
   let capacity = $state(1);
   let capture = $state.raw<CaptureState | null>(null);
@@ -178,7 +195,7 @@
     }
   }
   const queryLabel = (qtype: number) =>
-    qtype === 1 ? "IPv4" : qtype === 28 ? "IPv6" : qtype === 65 ? "HTTPS" : dnsQueryType(qtype);
+    qtype === 1 ? "IPv4" : qtype === 28 ? "IPv6" : dnsQueryType(qtype);
 </script>
 
 <GenericDialog
@@ -254,12 +271,22 @@
       },
     }}
   >
+    {#snippet result(row)}
+      {#if row.match_id}
+        {@const match = matches.get(row.match_id)}
+        <MatchBadge
+          name={match?.name || row.match_id}
+          color={match?.color}
+          subscription={match?.subscription}
+        />
+      {/if}
+    {/snippet}
     {#snippet typeCell(row, exactTime)}
       <Popover.Root>
         <Popover.Trigger class="query-details">
-          {row.queries
-            .map((query) => queryLabel(query.qtype))
-            .join(" · ")}{#if row.queries.length > 1}&nbsp;({row.queries.length}){/if}
+          {#each row.queries as query, i (query.id)}{#if i}{" · "}{/if}<span
+              style:color={dnsTypeColor(query.qtype)}>{queryLabel(query.qtype)}</span
+            >{/each}{#if row.queries.length > 1}&nbsp;({row.queries.length}){/if}
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
@@ -269,9 +296,13 @@
             collisionPadding={12}
             aria-label={t("DNS query details")}
           >
-            {#each row.queries as query (query.id)}<span class="raw-query"
-                >{exactTime(query.time_ms)} — {dnsQueryType(query.qtype)} (TYPE {query.qtype}) · {query.protocol.toUpperCase()}</span
-              >{/each}
+            {#each row.queries as query (query.id)}
+              <span class="raw-query">
+                {exactTime(query.time_ms)} —
+                <span style:color={dnsTypeColor(query.qtype)}>{dnsQueryType(query.qtype)}</span>
+                (TYPE {query.qtype}) · {query.protocol.toUpperCase()}
+              </span>
+            {/each}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -306,7 +337,7 @@
     font: inherit;
     line-height: 1.3;
     text-align: inherit;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
     cursor: pointer;
     text-decoration: underline dotted;
     text-underline-offset: 0.2rem;

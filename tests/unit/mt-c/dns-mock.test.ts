@@ -8,7 +8,17 @@ import { parseCaptureState } from "../../../src/mt-c/modules/settings/dns/histor
 const base = "/api/v1/system/dns";
 function fixture() {
   const app = new Hono();
-  registerMockDnsRoutes(app);
+  registerMockDnsRoutes(app, () => [
+    {
+      id: "abcd1234",
+      name: "Office",
+      color: "#ffffff",
+      interface: "eth0",
+      enable: true,
+      priority: 300,
+      rules: [{ id: "1234abcd", name: "", type: "namespace", rule: "example.org", enable: true }],
+    },
+  ]);
   const capture = async () =>
     parseCaptureState(await (await app.request(`${base}/capture`)).json());
   const save = (body: unknown) =>
@@ -88,7 +98,8 @@ test("DNS mock streams capture changes to connected viewers", async () => {
     const started = parseCaptureState(await (await save({ enabled: true })).json());
     assert.match(await until("event: query"), /"enabled":true/);
     // Drain all queued sample rows before checking the next transition.
-    await until(`"id":${started.count},`);
+    const rows = await until(`"id":${started.count},`);
+    assert.match(rows, /"match_id":"abcd1234"/);
     await app.request(`${base}/queries`, { method: "DELETE" });
     assert.match(await until("event: clear"), /"count":0/);
     await save({ enabled: false });

@@ -138,7 +138,12 @@ const test = base.extend<{ dns: Backend }>({
     }
   },
 });
-async function setup(page: Page, dns: Backend, groups: unknown[] = []) {
+async function setup(
+  page: Page,
+  dns: Backend,
+  groups: unknown[] = [],
+  subscriptions: unknown[] = [],
+) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname.slice("/api/v1".length);
     if (path.startsWith("/system/dns/")) {
@@ -152,7 +157,7 @@ async function setup(page: Page, dns: Backend, groups: unknown[] = []) {
     const fixtures: Record<string, unknown> = {
       "/auth": { enabled: false },
       "/groups": { groups },
-      "/subscriptions": { subscriptions: [] },
+      "/subscriptions": { subscriptions },
       "/profiles": { profiles: [] },
       "/system/interfaces": { interfaces: [] },
       "/system/update/status": { stage: "idle" },
@@ -400,7 +405,7 @@ for (const width of [390, 700, 1000, 1160, 1280]) {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = region.locator(".entry").filter({ hasText: "host1.example" });
     await expect(last).toBeInViewport();
-    const add = last.getByRole("button", { name: "To group" });
+    const add = last.getByRole("button", { name: "Add to group" });
     const toTop = page.getByRole("button", { name: "Back to top", exact: true });
     if (width > 668) {
       await expect(toTop).toBeVisible();
@@ -425,17 +430,53 @@ for (const width of [390, 700, 1000, 1160, 1280]) {
   });
 }
 
-test("journal centers headers and short or wrapped query types in their columns", async ({
+test("the group replaces the add icon for matched snapshot and live queries", async ({
   page,
   dns,
 }) => {
+  const group = {
+    id: "abcd1234",
+    name: "Office",
+    interface: "eth0",
+    color: "#abcdef",
+    enable: true,
+    rules: [],
+  };
+  const subscription = {
+    ...group,
+    id: "1234abcd",
+    name: "Blocklist",
+    url: "https://example.org/rules",
+  };
+  dns.state.history = [
+    { ...sample[0], match_id: group.id },
+    sample[1],
+    { ...sample[2], match_id: subscription.id },
+  ];
+  const region = await setup(page, dns, [group], [subscription]);
+  const results = region.locator("td.result");
+  await expect(results.first()).toHaveText(group.name);
+  await expect(results.first().getByRole("button")).toHaveCount(0);
+  const add = results.nth(1).getByRole("button", { name: "Add to group" });
+  await expect(add).toHaveText("");
+  await add.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Add to group");
+  dns.emit({ ...sample[2], id: 4, time_ms: 4000, match_id: group.id });
+  await expect(results).toHaveText(["Office", "Office", "", "Blocklist"]);
+});
+
+test("journal centers headers and keeps colored query types on one line", async ({ page, dns }) => {
   dns.state.through = 5;
+  dns.state.history[1] = { ...sample[1], match_id: "abcd1234" };
   dns.state.history.unshift(
     { ...sample[0], id: 5, time_ms: 3200, qtype: 65 },
     { ...sample[0], id: 4, time_ms: 3100, qtype: 28 },
   );
-  const region = await setup(page, dns);
+  const region = await setup(page, dns, [
+    { id: "abcd1234", name: "Group with a long name", interface: "eth0", enable: true, rules: [] },
+  ]);
   const add = region.locator(".entry button.add").first();
+  const badge = region.locator(".entry .match");
   const headers = region.getByRole("columnheader");
   const columnPositions = () =>
     region.locator("th.time-sort-header, th.domain-sort-header").evaluateAll((cells) =>
@@ -458,15 +499,37 @@ test("journal centers headers and short or wrapped query types in their columns"
     for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
   }
   await expect(add).toBeVisible();
-  await expect(region.locator(".query-details").first()).toContainText("(3)");
+  const combined = region.locator(".query-details").first();
+  await expect(combined).toHaveText("IPv4 · IPv6 · HTTPS (3)");
+  const colors = await combined
+    .locator("span")
+    .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));
+  expect(new Set(colors).size).toBe(3);
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [720, 1040, 1280]) {
+  for (const width of [320, 390, 700, 720, 1040, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    const fits = await combined.evaluate((button) => {
+      const bounds = button.getBoundingClientRect();
+      const cell = button.closest("td")!.getBoundingClientRect();
+      return (
+        bounds.height <= parseFloat(getComputedStyle(button).lineHeight) + 1 &&
+        bounds.left >= cell.left - 1 &&
+        bounds.right <= cell.right + 1 &&
+        cell.right <= innerWidth
+      );
+    });
+    expect(fits, `combined type at ${width}px`).toBe(true);
+    if (width <= 700) continue;
     await checkHeadings(5);
-    const gap = await add.evaluate(
-      (button) =>
-        button.closest("table")!.getBoundingClientRect().right -
-        button.getBoundingClientRect().right,
+    const offset = await add.evaluate((button) => {
+      const icon = button.getBoundingClientRect();
+      const cell = button.closest("td")!.getBoundingClientRect();
+      return Math.abs((icon.left + icon.right - cell.left - cell.right) / 2);
+    });
+    expect(offset).toBeLessThanOrEqual(1);
+    const gap = await badge.evaluate(
+      (label) =>
+        label.closest("table")!.getBoundingClientRect().right - label.getBoundingClientRect().right,
     );
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(16);
@@ -857,7 +920,7 @@ test("DNS adds a draft silently and Groups can retry saving it after a conflict"
   await region.getByRole("button", { name: "Domain", exact: true }).click();
   const first = region.locator("tbody tr").first();
   await expect(first).toContainText("another.net");
-  await first.getByRole("button", { name: "To group" }).click();
+  await first.getByRole("button", { name: "Add to group" }).click();
   const dialog = page.getByRole("dialog", { name: "Add rule to group" });
   const type = dialog.getByRole("button", { name: "Type", exact: true });
   const pattern = dialog.getByRole("textbox", { name: "Pattern" });
@@ -870,7 +933,7 @@ test("DNS adds a draft silently and Groups can retry saving it after a conflict"
   await expect(pattern).toHaveValue("another.net");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await first.getByRole("button", { name: "To group" }).click();
+  await first.getByRole("button", { name: "Add to group" }).click();
   await expect(type).toHaveText("Domain");
   await expect(pattern).toHaveValue("another.net");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();

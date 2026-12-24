@@ -3,6 +3,7 @@
   import MatchBadge from "./MatchBadge.svelte";
 
   import { LayoutList, RSS } from "../../../../shared/components/ui/icons";
+  import { dnsTypeColor } from "../../../../shared/utils/dns-type";
   import type { JournalEntry } from "../types";
 
   type Props = { entry: JournalEntry };
@@ -30,7 +31,7 @@
         {#each entry.answers as answer}
           <li>
             <span class="answer-name">{answer.name}</span>
-            <span class="answer-type">{answer.type}</span>
+            <span class="answer-type" style:color={dnsTypeColor(answer.type)}>{answer.type}</span>
             <span class="answer-value">{answer.value}</span>
             <span class="muted">TTL {answer.ttl}</span>
           </li>

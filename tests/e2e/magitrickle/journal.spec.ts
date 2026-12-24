@@ -262,11 +262,16 @@ test.describe("DNS journal", () => {
     const routed = row(page, "notagoogle.com");
     // The last matched rule set wins; the overridden one is counted next to it.
     await expect(routed.locator(".result .match")).toHaveText("Google");
+    await expect(routed.getByRole("button", { name: "Add to group" })).toHaveCount(0);
     await expect(routed.locator(".result .more")).toHaveText("+1");
     await expect(row(page, "www.cdn.example.net").locator(".result .match")).toHaveText(
       "Blocklist",
     );
-    await expect(row(page, "example.org").locator(".result button.add")).toBeVisible();
+    const add = row(page, "example.org").getByRole("button", { name: "Add to group" });
+    await expect(add).toBeVisible();
+    await expect(add).toHaveText("");
+    await add.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Add to group");
   });
 
   test("details show the answers and the overridden rule sets", async ({ page }) => {

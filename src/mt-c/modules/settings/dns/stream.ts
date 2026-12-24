@@ -75,6 +75,8 @@ export function isDnsQuery(value: unknown): value is DnsQuery {
     typeof row.client === "string" &&
     row.client.length <= 48 &&
     (row.client_name === undefined || typeof row.client_name === "string") &&
+    (row.match_id === undefined ||
+      (typeof row.match_id === "string" && /^[0-9a-f]{8}$/.test(row.match_id))) &&
     typeof row.domain === "string" &&
     row.domain.length <= 1024 &&
     Number.isInteger(row.qtype) &&

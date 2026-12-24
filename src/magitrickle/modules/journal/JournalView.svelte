@@ -13,6 +13,7 @@
   import MatchBadge from "./components/MatchBadge.svelte";
   import { entryMatchesQuery, JournalStore, type MatchFilter } from "./journal.svelte";
 
+  import { dnsTypeColor } from "../../../shared/utils/dns-type";
   import { defaultRule } from "../../utils/defaults";
 
   type Props = {
@@ -155,7 +156,9 @@
         ariaLabel={t("Filter")}
       />
     {/snippet}
-    {#snippet typeCell(row)}{row.entry.type}{/snippet}
+    {#snippet typeCell(row)}
+      <span style:color={dnsTypeColor(row.entry.type)}>{row.entry.type}</span>
+    {/snippet}
     {#snippet result(row, toggle)}
       {@const matches = row.entry.matches}
       <MatchBadge match={matches[matches.length - 1]} />

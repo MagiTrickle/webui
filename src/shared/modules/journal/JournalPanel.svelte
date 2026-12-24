@@ -270,9 +270,18 @@
 {/snippet}
 
 {#snippet addButton(add: () => void)}
-  <Button small type="button" class="add" disabled={rules.busy} onclick={add}>
-    <Add size={16} />{t("To group")}
-  </Button>
+  <Tooltip value={t("Add to group")}>
+    <Button
+      small
+      type="button"
+      class="add"
+      aria-label={t("Add to group")}
+      disabled={rules.busy}
+      onclick={add}
+    >
+      <Add size={20} />
+    </Button>
+  </Tooltip>
 {/snippet}
 
 <div bind:this={top} class="top" aria-hidden="true"></div>
@@ -373,7 +382,7 @@
         <table
           class="dns-table"
           class:grouped
-          class:has-matches={!!result}
+          class:has-details={!!details}
           aria-label={t("DNS query results")}
           aria-rowcount={total + 1 + (grouped ? 0 : detailPositions.size)}
         >
@@ -485,7 +494,7 @@
             </td>
             <td class="result">
               <div class="result-content">
-                {#if result && row.matched}{@render result(row, toggle)}{:else}{@render addButton(
+                {#if result && row.match_id}{@render result(row, toggle)}{:else}{@render addButton(
                     add,
                   )}{/if}
                 {#if details}
@@ -647,18 +656,21 @@
     width: 7rem;
   }
   .client-column {
-    width: 9.5rem;
+    width: 8.5rem;
   }
   .type-column {
-    width: 6rem;
+    width: 10.5rem;
   }
-  .has-matches .type-column {
+  .has-details .client-column {
+    width: 9.5rem;
+  }
+  .has-details .type-column {
     width: 4.5rem;
   }
   .result-column {
-    width: 7.25rem;
+    width: clamp(7rem, 14vw, 8.5rem);
   }
-  .has-matches .result-column {
+  .has-details .result-column {
     width: 10rem;
   }
   th {
@@ -717,7 +729,8 @@
   }
   .type {
     font-size: var(--text-small);
-    color: var(--violet-light);
+    color: var(--text-2);
+    padding-inline: var(--space-1);
     overflow-wrap: anywhere;
   }
   :global(.dns-query-popover) {
@@ -754,34 +767,26 @@
     height: 1px;
     scroll-margin-top: var(--sticky-offset, 0px);
   }
-  .result-content,
-  :global(.dns-panel button.add) {
+  .result-content {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-1);
     min-width: 0;
   }
-  :global(.dns-panel button.detail-add),
-  :global(.dns-panel button.add) {
-    gap: var(--space-1);
-    font-size: var(--text-small);
+  .dns-table:not(.has-details) td.result {
+    padding-inline: var(--space-1);
   }
-  .result-content {
+  .has-details .result-content {
     justify-content: flex-end;
-  }
-  .result-content :global(button.add) {
-    padding: 0.15rem 0.55rem;
-    border: 1px dashed var(--bg-light-extra);
-    border-radius: 999px;
-    font-size: 0.85rem;
-    white-space: nowrap;
   }
   .result-content :global(button.add:hover) {
     color: var(--accent);
-    border-color: var(--accent);
   }
   :global(.dns-panel button.detail-add) {
     display: flex;
+    gap: var(--space-1);
+    font-size: var(--text-small);
     margin: var(--space-2) 0 0 auto;
   }
   :global(button.pending) {
@@ -880,6 +885,10 @@
       padding-block: 0.35rem;
     }
     .dns-table tr.entry {
+      grid-template-columns: max-content minmax(0, 1fr) max-content auto;
+      grid-template-areas: "domain domain domain result" "time client type type";
+    }
+    .dns-table.has-details tr.entry {
       grid-template-columns: max-content minmax(0, 1fr) fit-content(6rem) auto;
       grid-template-areas: "domain domain domain domain" "time client type result";
     }
@@ -909,9 +918,11 @@
     }
     .entry .type {
       grid-area: type;
+      justify-self: end;
     }
     .entry .result {
       grid-area: result;
+      justify-self: end;
       max-width: 9.5rem;
     }
     .timestamp {
@@ -923,17 +934,24 @@
     }
   }
   @media (max-width: 379px) {
+    .dns-table:not(.has-details) tr.entry {
+      column-gap: var(--space-1);
+    }
     .dns-table th.sortable {
       padding-inline: 0;
     }
-    .dns-table tr.entry {
+    .dns-table.has-details tr.entry {
       grid-template-columns: max-content minmax(0, 1fr) auto;
       grid-template-areas: "domain domain result" "time client type";
     }
-    .entry .type {
-      justify-self: end;
+    .has-details .entry .type {
       max-width: 6rem;
       text-align: right;
+    }
+    .entry .type,
+    .entry .timestamp,
+    .entry .client {
+      font-size: var(--text-caption);
     }
   }
 </style>

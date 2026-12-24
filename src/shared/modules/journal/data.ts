@@ -4,7 +4,7 @@ export type JournalQuery = {
   client: string;
   domain: string;
   responseError?: string;
-  matched?: boolean;
+  match_id?: string;
 };
 
 export type DomainSummary = {
