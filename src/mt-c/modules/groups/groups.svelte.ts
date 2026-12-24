@@ -10,13 +10,17 @@ import { indexDuplicates, ruleKey } from "../../../shared/modules/groups/duplica
 import { movePanel, moveRule } from "../../../shared/modules/reorder";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
+import {
+  DEFAULT_GROUP_PRIORITY,
+  isValidPriority,
+  withPriorityDefault,
+} from "../../../shared/utils/priority";
 import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
 import { type Group, type Rule } from "../../types";
 import { isAcceptedRegex } from "../../utils/accepted-regex";
 import { appliedGroups } from "../../utils/applied-save";
 import { CooperativeBudget } from "../../utils/cooperative-data";
 import { defaultGroup, defaultRule } from "../../utils/defaults";
-import { DEFAULT_GROUP_PRIORITY, isValidPriority, withPriorityDefault } from "../../utils/priority";
 import { type SortDirection, type SortField } from "../../utils/rule-sorter";
 import type { SaveValidationTarget } from "../rules/save-validation";
 import {

@@ -11,16 +11,16 @@ import {
 } from "../../../shared/modules/subscriptions/urls";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
+import {
+  DEFAULT_SUBSCRIPTION_PRIORITY,
+  isValidPriority,
+  withPriorityDefault,
+} from "../../../shared/utils/priority";
 import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-validators";
 import { type Subscription, type SubscriptionRule } from "../../types";
 import { isAcceptedRegex } from "../../utils/accepted-regex";
 import { appliedSubscriptions } from "../../utils/applied-save";
 import { randomId } from "../../utils/defaults";
-import {
-  DEFAULT_SUBSCRIPTION_PRIORITY,
-  isValidPriority,
-  withPriorityDefault,
-} from "../../utils/priority";
 import { subscriptionRulePattern } from "../../utils/subscription-pattern";
 import type { SaveValidationTarget } from "../rules/save-validation";
 import { buildSubscriptionUpdate, snapshotRules } from "./subscription-payload";
