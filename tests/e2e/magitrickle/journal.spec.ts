@@ -32,6 +32,7 @@ const groups = [
     color: "#2196f3",
     interface: "eth0",
     enable: true,
+    priority: 300,
     rules: [{ id: "a1000001", type: "namespace", rule: "example.com", enable: true }],
   },
   {
@@ -40,6 +41,7 @@ const groups = [
     color: "#4caf50",
     interface: "wlan0",
     enable: true,
+    priority: 300,
     rules: [{ id: "b1000001", type: "wildcard", rule: "*google.com", enable: true }],
   },
 ];
@@ -50,6 +52,7 @@ const subscriptions = [
     name: "Blocklist",
     interface: "eth0",
     enable: true,
+    priority: 100,
     url: "https://lists.example/list.txt",
     lastUpdate: 1700000000,
     interval: 86400,
@@ -146,6 +149,7 @@ async function setup(
     auth?: boolean;
     locale?: string;
     tab?: string;
+    groups?: typeof groups;
     subscriptions?: typeof subscriptions;
   } = {},
 ): Promise<JournalServer> {
@@ -180,7 +184,7 @@ async function setup(
     route.fulfill({ json: { interfaces: [{ id: "eth0" }, { id: "wlan0" }] } }),
   );
   await page.route("**/groups?with_rules=true", (route) =>
-    route.fulfill({ json: { groups: structuredClone(groups) } }),
+    route.fulfill({ json: { groups: structuredClone(options.groups ?? groups) } }),
   );
   await page.route("**/groups?save=true", async (route) => {
     server.savedGroups = route.request().postDataJSON();
@@ -482,6 +486,45 @@ test.describe("DNS journal", () => {
     await page.getByRole("option", { name: /Google/ }).click();
     await expect(dialog.locator(".note.warning")).toHaveCount(0);
   });
+
+  test("warns by priority before the order of the groups", async ({ page }) => {
+    const [broad, google] = groups;
+    await setup(page, {
+      initial: [entry("mail.google.com", [groupMatch(0, "mail.google.com")])],
+      groups: [{ ...broad, priority: 301 }, google],
+    });
+
+    await row(page, "mail.google.com").locator(".row").click();
+    await row(page, "mail.google.com").getByRole("button", { name: "Add rule to group" }).click();
+    const dialog = page.locator("[data-dialog-content]");
+    await expect(dialog.locator(".note.warning")).toHaveCount(0);
+
+    // Google is lower in the list, but its priority is lower too.
+    await dialog.locator("[data-select-trigger]").click();
+    await page.getByRole("option", { name: /Google/ }).click();
+    await expect(dialog.locator(".note.warning")).toContainText("Broad");
+  });
+
+  for (const [priority, warnings] of [
+    [300, 0],
+    [301, 1],
+  ]) {
+    test(`a subscription with priority ${priority} ${warnings ? "stays above" : "yields to"} the group`, async ({
+      page,
+    }) => {
+      await setup(page, {
+        initial: [entry("cdn.example.net", [subscriptionMatch("cdn.example.net")])],
+        subscriptions: [{ ...subscriptions[0], priority }],
+      });
+
+      await row(page, "cdn.example.net").locator(".row").click();
+      await row(page, "cdn.example.net").getByRole("button", { name: "Add rule to group" }).click();
+      const dialog = page.locator("[data-dialog-content]");
+      await expect(dialog.locator("#journal-rule-pattern")).toBeVisible();
+      await expect(dialog.locator(".note.warning")).toHaveCount(warnings);
+      if (warnings) await expect(dialog.locator(".note.warning")).toContainText("Blocklist");
+    });
+  }
 
   test("rejects an invalid pattern", async ({ page }) => {
     await setup(page, { initial: [entry("example.org")] });
