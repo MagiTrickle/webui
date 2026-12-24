@@ -1,52 +1,51 @@
 # Сборка WebUI
 
-Версия интерфейса в [mt-c](https://github.com/MagiTrickle/mt-c/pull/92) закреплена коммитом сабмодуля `src/frontend`. В «О программе» отображается версия пакета.
+[MagiTrickle (Go)](https://github.com/MagiTrickle/MagiTrickle) и [mt-c (C)](https://github.com/MagiTrickle/mt-c) подключают WebUI как подмодуль `src/frontend`. Каждый репозиторий закрепляет свой коммит WebUI. В окне «О программе» отображается версия пакета.
 
-```mermaid
-flowchart TD
-  shared["src/shared"] --> c["src/mt-c"]
-  shared --> go["src/magitrickle"]
-  c --> std["mt-c"]
-  c --> kn["mt-c-keenetic"]
-  go --> mt["magitrickle"]
-  std --> tests["Playwright"]
-  kn --> tests
-  mt --> tests
-  tests --> success["Успешный запуск CI"]
-  checks["Типы и модульные тесты"] --> success
-```
+## Выбор сборки
 
-## Сборка пакетов mt-c
+Для локальной сборки выполните `make build_frontend` в корне репозитория бэкенда. Makefile выбирает `WEBUI_TARGET` по значениям `PLATFORM` и `TARGET` из `.config`. Оба интерфейса используют общие компоненты из `src/shared`.
 
-```mermaid
-flowchart TD
-  pin["Коммит src/frontend"] --> lookup{"Есть готовая сборка этого коммита?"}
-  lookup -->|Да| artifact["Артефакт из GitHub Actions"]
-  lookup -->|Нет| source["Сборка из сабмодуля"]
-  artifact --> version["Подстановка версии пакета"]
-  source --> version
-  version -->|mt-c| plain["OpenWrt и Entware"]
-  version -->|mt-c-keenetic| keenetic["Entware _kn"]
-```
+| Бэкенд           | Исходники в WebUI | OpenWrt и обычный Entware | Entware с суффиксом `_kn` |
+| ---------------- | ----------------- | ------------------------- | ------------------------- |
+| MagiTrickle (Go) | `src/magitrickle` | `magitrickle`             | `magitrickle-keenetic`    |
+| mt-c (C)         | `src/mt-c`        | `mt-c`                    | `mt-c-keenetic`           |
 
-В GitHub Actions после checkout с `submodules: true` вызовите действие из сабмодуля.
+## Сборка пакетов в GitHub Actions
+
+[Сборка MagiTrickle](https://github.com/MagiTrickle/MagiTrickle/blob/develop/.github/workflows/build.yml) и [сборка mt-c](https://github.com/MagiTrickle/mt-c/blob/main/.github/workflows/build-frontend.yml) используют [действие из подмодуля](../action.yml). Для обычной сборки MagiTrickle добавьте этот шаг после `actions/checkout` с параметром `submodules: true`.
 
 ```yaml
 - uses: ./src/frontend
   with:
-    target: mt-c
+    target: magitrickle
     reuse: true
 ```
 
-Вариант собирается в `dist/mt-c/`. Для подстановки версии пакета используйте `sh src/frontend/tools/set-version.sh src/frontend/dist/mt-c` с переменными `PKG_VERSION_DISPLAY` и `PKG_VERSION_PRERELEASE`.
+При `reuse: true` действие ищет артефакт `webui-<target>` в успешном запуске [WebUI CI](../.github/workflows/webui.yml) для закреплённого коммита в `main`. Если артефакт недоступен, действие собирает выбранный вариант из исходников подмодуля. Так собирается `magitrickle-keenetic`, поскольку сейчас WebUI CI запускает сборку и Playwright только для `magitrickle`, `mt-c` и `mt-c-keenetic`.
 
-Локально `make build_frontend` собирает интерфейс из исходников. Для обновления в репозитории `mt-c` задайте `WEBUI_COMMIT` и зафиксируйте изменение сабмодуля.
+```mermaid
+flowchart TD
+  pin["Коммит src/frontend и target"] --> lookup{"Есть готовый артефакт?"}
+  lookup -->|Да| artifact["Скачать артефакт"]
+  lookup -->|Нет| source["Собрать из исходников"]
+  artifact --> version["Подставить версию пакета"]
+  source --> version
+  version --> package["Включить WebUI в пакет бэкенда"]
+```
+
+Действие сохраняет результат в `src/frontend/dist/<target>/`. Перед упаковкой оба проекта вызывают [`tools/set-version.sh`](../tools/set-version.sh) для каталога сборки. Скрипт подставляет `PKG_VERSION_DISPLAY` и помечает сборку как предварительную, если задана непустая `PKG_VERSION_PRERELEASE`.
+
+## Обновление подмодуля
+
+Запишите SHA выбранного коммита WebUI в переменную `WEBUI_COMMIT`. Выполните команды в корне репозитория бэкенда.
 
 ```sh
 git submodule update --init -- src/frontend
 git -C src/frontend fetch origin
 git -C src/frontend switch --detach "$WEBUI_COMMIT"
 git add src/frontend
+git diff --cached --submodule=short -- src/frontend
 ```
 
-Вариант `magitrickle` предназначен для Go-бэкенда. Его сборка в [MagiTrickle](https://github.com/MagiTrickle/MagiTrickle) пока использует собственный `src/frontend`.
+Проверьте и зафиксируйте изменение `src/frontend` в этом репозитории. Чтобы обновить оба бэкенда, повторите эти шаги во втором репозитории.
