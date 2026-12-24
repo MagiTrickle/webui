@@ -9,6 +9,8 @@
 
   type Props = {
     search?: Snippet;
+    contextAction?: Snippet;
+    sticky?: boolean;
     addLabel?: string;
     canSave: boolean;
     controlsClass?: string;
@@ -26,6 +28,8 @@
 
   let {
     search,
+    contextAction,
+    sticky = true,
     addLabel,
     actionsClass = "",
     canSave,
@@ -44,7 +48,7 @@
   let importInputRef = $state<HTMLInputElement>();
   let actionsCount = $derived(
     1 +
-      (onAdd && addLabel ? 1 : 0) +
+      (contextAction || (onAdd && addLabel) ? 1 : 0) +
       (onImport && importLabel ? 1 : 0) +
       (onExport && exportLabel ? 1 : 0),
   );
@@ -56,6 +60,7 @@
   actionsClass={`page-controls-actions ${actionsClass}`}
   {actionsReserve}
   {search}
+  {sticky}
 >
   {#snippet actions()}
     <Tooltip value={saveLabel}>
@@ -80,7 +85,7 @@
           accept={importAccept}
           onchange={onImport}
         />
-        <Button onclick={() => importInputRef?.click()}>
+        <Button aria-label={importLabel} onclick={() => importInputRef?.click()}>
           <Import size={22} />
         </Button>
       </Tooltip>
@@ -88,13 +93,15 @@
 
     {#if onExport && exportLabel}
       <Tooltip value={exportLabel}>
-        <Button onclick={onExport}>
+        <Button aria-label={exportLabel} onclick={onExport}>
           <Export size={22} />
         </Button>
       </Tooltip>
     {/if}
 
-    {#if onAdd && addLabel}
+    {#if contextAction}
+      {@render contextAction()}
+    {:else if onAdd && addLabel}
       <Tooltip value={addLabel}>
         <Button onclick={onAdd}><Add size={22} /></Button>
       </Tooltip>

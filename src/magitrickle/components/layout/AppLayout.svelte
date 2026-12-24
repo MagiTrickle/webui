@@ -185,7 +185,7 @@
 
     if (
       event.code === "KeyS" &&
-      (navigation.activeTab === "groups" || navigation.activeTab === "subscriptions")
+      ["groups", "subscriptions", "journal"].includes(navigation.activeTab)
     ) {
       event.preventDefault();
       if (navigation.canSave) void navigation.saveAll();
@@ -222,7 +222,7 @@
         />
       </Tabs.Content>
       <Tabs.Content value="journal">
-        <JournalView />
+        <JournalView onExport={exportConfig} onImport={importConfig} />
       </Tabs.Content>
       {#if import.meta.env.VITE_KEENETIC}
         <Tabs.Content value="settings">

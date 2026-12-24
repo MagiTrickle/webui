@@ -485,6 +485,8 @@ test.describe("DNS journal", () => {
     await pattern.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(page.locator(".unsaved")).toBeVisible();
+    await page.getByRole("button", { name: "Save Changes", exact: true }).click();
+    await expect(page.locator(".unsaved")).toBeHidden();
   });
 
   test("after a reload the history shows the groups the server matched again", async ({ page }) => {
@@ -627,6 +629,29 @@ test.describe("DNS journal", () => {
     });
   });
 
+  test("the journal toolbar exports and reopens the config on mobile", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page, { initial: [entry("example.org")] });
+    await expect(rows(page)).toHaveCount(1);
+    const journal = page.getByRole("region", { name: "DNS queries" });
+    const downloading = page.waitForEvent("download");
+    await journal.getByRole("button", { name: "Export Config" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("config.mtrickle");
+    const path = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(path);
+
+    const choosing = page.waitForEvent("filechooser");
+    await journal.getByRole("button", { name: "Import Config" }).click();
+    const chooser = await choosing;
+    await chooser.setFiles(path);
+    const dialog = page.getByRole("dialog", { name: "Import Config" });
+    await expect(dialog.getByText("Broad", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Blocklist", { exact: true })).toBeVisible();
+  });
+
   test("connects only while the journal tab is open", async ({ page }) => {
     const server = await setup(page, { tab: "groups" });
     await expect(page.getByRole("tab", { name: "Groups" })).toHaveAttribute("data-state", "active");
@@ -667,7 +692,11 @@ test.describe("DNS journal", () => {
   }) => {
     const server = await setup(page, { initial: [entry("first.org")] });
     await expect(rows(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Stop recording" }).click();
+    const stop = page.getByRole("button", { name: "Stop recording", pressed: true });
+    await expect(stop).toHaveText("");
+    await stop.click();
+    const startButton = page.getByRole("button", { name: "Start recording", pressed: false });
+    await expect(startButton).toHaveText("");
     const count = server.requests.length;
     server.push(entry("new.org"));
     await page.waitForTimeout(1300);

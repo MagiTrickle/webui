@@ -3,11 +3,11 @@
 
   import Button from "../../../shared/components/ui/Button.svelte";
   import ContextActionIcon from "../../../shared/components/ui/ContextActionIcon.svelte";
-  import SectionDescription from "../../../shared/components/ui/SectionDescription.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
+  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import JournalPanel from "../../../shared/modules/journal/JournalPanel.svelte";
-  import PageToolbar from "../../components/layout/PageToolbar.svelte";
+  import PageControls from "../../components/layout/PageControls.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import JournalDetails from "./components/JournalDetails.svelte";
   import MatchBadge from "./components/MatchBadge.svelte";
@@ -15,8 +15,16 @@
 
   import { defaultRule } from "../../utils/defaults";
 
+  type Props = {
+    onExport: () => void;
+    onImport: (event: Event) => void;
+  };
+
+  let { onExport, onImport }: Props = $props();
+
   const store = new JournalStore();
   let recording = $state(false);
+  const recordLabel = $derived(recording ? t("Stop recording") : t("Start recording"));
   let filter = $state<MatchFilter>("all");
   let pageVisible = $state(!document.hidden);
   const active = $derived(navigation.activeTab === "journal");
@@ -75,23 +83,35 @@
 
 <svelte:document onvisibilitychange={() => (pageVisible = !document.hidden)} />
 
-<div class="journal-page">
-  <PageToolbar sticky={false}>
-    {#snippet search()}
-      <h2>{t("DNS queries")}</h2>
-    {/snippet}
-    {#snippet actions()}
-      <Button type="button" class="record" aria-pressed={recording} onclick={toggleRecording}>
-        <ContextActionIcon mode={recording ? "stop" : "record"} />
-        {recording ? t("Stop recording") : t("Start recording")}
-      </Button>
-    {/snippet}
-  </PageToolbar>
-  <SectionDescription
-    >{t(
-      "Recording and clearing only affect this tab. The server keeps its history.",
-    )}</SectionDescription
+<section class="journal-page" aria-label={t("DNS queries")}>
+  <PageControls
+    sticky={false}
+    canSave={navigation.canSave}
+    exportLabel={t("Export Config")}
+    importLabel={t("Import Config")}
+    {onExport}
+    {onImport}
+    onSave={() => navigation.saveAll()}
+    saveButtonId="save-journal"
+    saveLabel={navigation.saveLabel}
   >
+    {#snippet contextAction()}
+      <Tooltip value={recordLabel}>
+        <Button
+          type="button"
+          class="record"
+          aria-label={recordLabel}
+          aria-description={t(
+            "Recording and clearing only affect this tab. The server keeps its history.",
+          )}
+          aria-pressed={recording}
+          onclick={toggleRecording}
+        >
+          <ContextActionIcon mode={recording ? "stop" : "record"} />
+        </Button>
+      </Tooltip>
+    {/snippet}
+  </PageControls>
   <JournalPanel
     {active}
     queries={store.entries}
@@ -155,28 +175,9 @@
     {/snippet}
     {#snippet details(row)}<JournalDetails entry={row.entry} />{/snippet}
   </JournalPanel>
-</div>
+</section>
 
 <style>
-  h2 {
-    font-size: 1.15rem;
-    font-weight: 500;
-    margin: 0;
-    line-height: var(--control-height);
-  }
-  @media (max-width: 570px) {
-    h2 {
-      font-size: var(--text-body);
-    }
-    .journal-page :global(button.record) {
-      font-size: var(--text-small);
-      padding-inline: var(--space-2);
-    }
-  }
-  .journal-page :global(button.record) {
-    gap: var(--space-2);
-    color: var(--text);
-  }
   .journal-page :global(button.record[aria-pressed="true"] svg) {
     color: var(--red);
   }
