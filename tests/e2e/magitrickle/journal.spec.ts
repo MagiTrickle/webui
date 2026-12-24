@@ -232,11 +232,7 @@ const start = (page: Page) =>
   page.getByRole("button", { name: "Start recording", exact: true }).click();
 const rows = (page: Page) => page.locator(".journal-page .entry");
 const row = (page: Page, name: string) =>
-  page.locator(".journal-page .entry").filter({
-    has: page.locator(".name", {
-      hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`),
-    }),
-  });
+  rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
 
 test.describe("DNS journal", () => {
   test.beforeEach(() => {
@@ -643,29 +639,49 @@ test.describe("DNS journal", () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test("holds new queries while paused", async ({ page }) => {
-    const server = await setup(page, { initial: [entry("first.example.org")] });
-    await expect(rows(page)).toHaveCount(1);
+  for (const width of [1280, 390]) {
+    test(`holds new queries while paused without shifting the list (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const server = await setup(page, { initial: [entry("first.example.org")] });
+      await expect(rows(page)).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Pause", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    server.push(entry("held.example.org"));
+      await page.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      const toolbar = page.locator(".journal-page .dns-toolbar");
+      await expect(toolbar.getByRole("status")).toHaveText(
+        "Viewing is paused; recording continues.",
+      );
+      const heldRow = row(page, "first.example.org");
+      const before = await heldRow.boundingBox();
+      expect(before).not.toBeNull();
+      server.push(entry("held.example.org"));
 
-    const pill = page.locator(".pending");
-    await expect(pill).toContainText("+1", { timeout: 10_000 });
-    await expect(rows(page)).toHaveCount(1);
+      const pill = page.getByRole("button", { name: "Resume: 1", exact: true });
+      await expect(pill).toBeVisible({ timeout: 10_000 });
+      await expect(rows(page)).toHaveCount(1);
+      const after = await heldRow.boundingBox();
+      const pillBox = await pill.boundingBox();
+      const toolbarBox = await toolbar.boundingBox();
+      expect(after).not.toBeNull();
+      expect(pillBox).not.toBeNull();
+      expect(toolbarBox).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      expect(pillBox!.y).toBeGreaterThanOrEqual(toolbarBox!.y + toolbarBox!.height);
 
-    await pill.click();
-    await expect(pill).toBeHidden();
-    await expect(rows(page).first().locator(".name")).toHaveText("held.example.org");
-    await expect(page.getByRole("button", { name: "Pause", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-  });
+      await pill.click();
+      await expect(pill).toBeHidden();
+      await expect(rows(page).first().locator(".name")).toHaveText("held.example.org");
+      await expect(page.getByRole("button", { name: "Pause", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    });
+  }
 
   test("filters by text and by whether a group matched", async ({ page }) => {
     await setup(page, {
@@ -883,7 +899,7 @@ test.describe("DNS journal", () => {
       await expect(first).toHaveCount(0);
       expect(await rows(page).count()).toBeLessThan(75);
       server.push(entry("new.example"));
-      const pending = page.getByRole("button", { name: /Show new/ });
+      const pending = page.getByRole("button", { name: "Show new: 1", exact: true });
       await expect(pending).toBeInViewport();
       await expect(last).toBeInViewport();
       await pending.click();

@@ -6,9 +6,6 @@ function checkBundle(target: Target) {
   const cwd = `dist/${target}`;
   const files = Array.from(new Bun.Glob("**/*").scanSync({ cwd, onlyFiles: true })).sort();
   const output = Buffer.concat(files.map((file) => readFileSync(`${cwd}/${file}`)));
-  const gzip = Bun.gzipSync(output).byteLength;
-  console.log(`${target}: ${output.length} bytes / ${gzip} gzip`);
-
   const go = target.startsWith("magitrickle");
   const keenetic = target.endsWith("-keenetic");
   const forbidden = go

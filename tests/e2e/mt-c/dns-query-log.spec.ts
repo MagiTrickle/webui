@@ -256,6 +256,68 @@ test("pause closes the subscription; resume and reconnect replace the snapshot",
   await expect(region.locator(".dns-toolbar").getByRole("status")).toHaveCount(0);
   await expect(region.locator("tbody tr")).toHaveCount(4);
 });
+
+for (const width of [1280, 390]) {
+  test(`holds new DNS queries while reading older rows at ${width}px`, async ({ page, dns }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    seedHistory(dns, 150);
+    const region = await setup(page, dns);
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = region.getByRole("button", { name: "host1.example", exact: true });
+    await expect(last).toBeInViewport();
+
+    dns.emit({ ...liveQuery(), id: 151 });
+    const pending = region.getByRole("button", { name: "Show new: 1", exact: true });
+    await expect(pending).toBeInViewport();
+    await expect(last).toBeInViewport();
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
+    expect(dns.state.connections).toBe(1);
+    expect(dns.clients.size).toBe(1);
+
+    await pending.click();
+    await expect(pending).toBeHidden();
+    await expect(region.locator(".entry").first()).toContainText("live.example");
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "152");
+  });
+}
+
+for (const action of ["clear", "stop", "reconnect"] as const) {
+  test(`a remote ${action} replaces the held DNS history and discards pending queries`, async ({
+    page,
+    dns,
+  }) => {
+    seedHistory(dns, 150);
+    const region = await setup(page, dns);
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(
+      region.getByRole("button", { name: "host1.example", exact: true }),
+    ).toBeInViewport();
+    dns.emit({ ...liveQuery(), id: 151 });
+    await expect(region.getByRole("button", { name: "Show new: 1", exact: true })).toBeVisible();
+
+    if (action === "clear") {
+      await page.request.delete(`${dns.url}/system/dns/queries`);
+    } else if (action === "stop") {
+      dns.setCapture(false);
+    } else {
+      dns.state.history = [{ ...sample[0], id: 500, domain: "replacement.example" }];
+      dns.state.through = 500;
+      dns.disconnect();
+      await expect(region.locator(".entry")).toHaveCount(1);
+      await expect(region.locator(".entry")).toContainText("replacement.example");
+    }
+
+    await expect(region.getByRole("button", { name: /Show new:/ })).toHaveCount(0);
+    if (action !== "reconnect") await expect(region.locator(".entry")).toHaveCount(0);
+    if (action === "stop") dns.setCapture(true);
+    dns.emit({ ...liveQuery(), id: action === "reconnect" ? 501 : 152, domain: "fresh.example" });
+    await expect(region.locator(".entry").first()).toContainText("fresh.example");
+    await expect(region.locator(".entry")).toHaveCount(action === "reconnect" ? 2 : 1);
+  });
+}
+
 for (const width of [1280, 390]) {
   test(`disabled recording shows one status during a connection failure at ${width}px`, async ({
     page,

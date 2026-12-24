@@ -15,6 +15,7 @@
   import { locale, t } from "../../data/locale.svelte";
   import { SizeEstimate } from "../../lib/virtual/size-estimate.svelte";
   import AddRuleDialog from "./AddRuleDialog.svelte";
+  import JournalUpdates from "./JournalUpdates.svelte";
   import MatchBadge from "./MatchBadge.svelte";
 
   import { Add, Clear, List, ListOrdered, MoveDown, Pause, Play } from "../../components/ui/icons";
@@ -332,18 +333,6 @@
 {/snippet}
 
 <div bind:this={top} class="top" aria-hidden="true"></div>
-{#if buffer?.count}
-  <Button
-    small
-    type="button"
-    class="pending"
-    onclick={() => {
-      buffer?.show();
-      top?.scrollIntoView({ block: "start" });
-    }}>{paused ? t("Resume") : t("Show new")} · +{buffer.count}</Button
-  >
-{/if}
-
 <PanelSurface class="dns-panel">
   {#snippet header()}
     {#if showControls}
@@ -398,6 +387,17 @@
       </div>
     {/if}
   {/snippet}
+  {#if buffer?.count}
+    <JournalUpdates
+      count={buffer.count}
+      {paused}
+      floating={hasRows}
+      onshow={() => {
+        buffer?.show();
+        top?.scrollIntoView({ block: "start" });
+      }}
+    />
+  {/if}
   {#if notice}
     <div class="dns-message">
       <Placeholder
@@ -839,17 +839,6 @@
   }
   .result-content :global(button.add:hover) {
     color: var(--accent);
-  }
-  :global(button.pending) {
-    position: sticky;
-    top: calc(var(--sticky-offset, 0px) + 2.75rem);
-    z-index: 3;
-    display: flex;
-    margin: 0 auto var(--space-2);
-    border-color: var(--accent);
-    background: var(--bg-dark);
-    color: var(--accent);
-    box-shadow: var(--shadow-popover);
   }
   .result-content :global(button.row) {
     padding: var(--space-1);

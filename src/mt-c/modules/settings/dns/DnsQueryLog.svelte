@@ -5,6 +5,7 @@
   import GenericDialog from "../../../../shared/components/ui/GenericDialog.svelte";
   import { requireAuthentication, token } from "../../../../shared/data/auth.svelte";
   import { locales, t } from "../../../../shared/data/locale.svelte";
+  import { JournalBuffer } from "../../../../shared/modules/journal/buffer.svelte";
   import JournalPanel from "../../../../shared/modules/journal/JournalPanel.svelte";
   import MatchBadge from "../../../../shared/modules/journal/MatchBadge.svelte";
   import type { GroupsStore } from "../../groups/groups.svelte";
@@ -28,7 +29,8 @@
   let { active = true, groupsStore, subscriptionsStore, onOpenRule }: Props = $props();
   Object.assign(locales.ru, translations);
   const section = settingsSection();
-  let queries = $state.raw<DnsQuery[]>([]);
+  const buffer = new JournalBuffer<DnsQuery>();
+  const queries = $derived(buffer.entries);
   let clientNames = $state.raw<ReadonlyMap<string, string>>(new Map());
   const matches = $derived.by(() => {
     const byId = new Map<string, { name: string; color?: string; subscription?: boolean }>();
@@ -75,11 +77,22 @@
   let failed = $state(false);
   let clearFailed = $state(false);
   let paused = $state(false);
+  let scrolledAway = $state(false);
   let visible = $state(false);
   let streamState = $state<StreamState>("connecting");
 
   let requestGeneration = 0;
   let mounted = false;
+
+  function setScrolledAway(away: boolean) {
+    scrolledAway = away;
+    if (!away && !paused) buffer.release();
+  }
+
+  function showNew() {
+    paused = false;
+    buffer.release();
+  }
   // A capture/clear failure is more actionable than a transport failure. Keep
   // one status message while any confirmed query rows remain available below.
   const errorMessage = $derived(
@@ -110,13 +123,18 @@
     const accessToken = token.current;
     if (!active || !visible || paused || clearing || changing) return;
     const generation = ++requestGeneration;
-    const history = untrack(() => createDnsHistory({ queries, capacity, capture, clientNames }));
+    const history = untrack(() =>
+      createDnsHistory({ queries: buffer.latest, capacity, capture, clientNames }),
+    );
     let frame = 0;
+    let replaceView = false;
     const publish = () => {
       frame = 0;
       if (generation !== requestGeneration) return;
       const view = history.view();
-      queries = view.queries;
+      if (replaceView) buffer.replace(view.queries, view.capacity);
+      else buffer.update(view.queries, view.capacity, scrolledAway);
+      replaceView = false;
       capacity = view.capacity;
       capture = view.capture;
       clientNames = view.clientNames;
@@ -128,6 +146,12 @@
         onEvent: (event) => {
           if (generation !== requestGeneration) return;
           history.ingest(event);
+          if (event.event === "snapshot" || event.event === "clear") replaceView = true;
+          if (event.event === "capture") {
+            // ingest has validated this payload. A reset must also discard a held view.
+            const state = JSON.parse(event.data) as CaptureState;
+            if (!state.enabled || state.capacity !== capacity) replaceView = true;
+          }
           if (!frame) frame = requestAnimationFrame(publish);
         },
         onState: (state) => {
@@ -164,7 +188,7 @@
       if (!mounted) return;
       capture = parseCaptureState(result);
       capacity = capture.capacity;
-      queries = [];
+      buffer.clear();
       paused = false;
     } catch {
       if (mounted) captureFailed = true;
@@ -185,7 +209,7 @@
         { method: "DELETE", silent: true, timeoutMs: 8000 },
       );
       if (!mounted) return;
-      queries = [];
+      buffer.clear();
       failed = false;
       if (typeof result.enabled === "boolean") capture = parseCaptureState(result);
     } catch {
@@ -246,6 +270,7 @@
     onpause={() => (paused = !paused)}
     clearLabel={t("Clear history")}
     onclear={() => (confirmation = "clear")}
+    buffer={{ count: buffer.pending.length, show: showNew, setScrolledAway }}
     searchLabel={t("Search domain")}
     placeholder={t("Search domains...")}
     emptyText={t("No DNS queries captured yet")}
