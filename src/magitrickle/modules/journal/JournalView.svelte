@@ -2,9 +2,7 @@
   import { onDestroy, untrack } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
-  import ContextActionIcon from "../../../shared/components/ui/ContextActionIcon.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
-  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import JournalPanel from "../../../shared/modules/journal/JournalPanel.svelte";
   import PageControls from "../../components/layout/PageControls.svelte";
@@ -94,24 +92,15 @@
     importLabel={t("Import Config")}
     {onExport}
     {onImport}
-  >
-    {#snippet contextAction()}
-      <Tooltip value={recordLabel}>
-        <Button
-          type="button"
-          class="record"
-          aria-label={recordLabel}
-          aria-description={t(
-            "Recording and clearing only affect this tab. The server keeps its history.",
-          )}
-          aria-pressed={recording}
-          onclick={toggleRecording}
-        >
-          <ContextActionIcon mode={recording ? "stop" : "record"} />
-        </Button>
-      </Tooltip>
-    {/snippet}
-  </PageControls>
+    contextAction={{
+      label: recordLabel,
+      description: t("Recording and clearing only affect this tab. The server keeps its history."),
+      pressed: recording,
+      icon: recording ? "stop" : "record",
+      disabled: false,
+      onclick: toggleRecording,
+    }}
+  />
   <JournalPanel
     {active}
     queries={store.entries}
@@ -164,9 +153,6 @@
 </section>
 
 <style>
-  .journal-page :global(button.record[aria-pressed="true"] svg) {
-    color: var(--red);
-  }
   .journal-page :global(button.more) {
     font-size: var(--text-caption);
     padding: var(--space-1);
