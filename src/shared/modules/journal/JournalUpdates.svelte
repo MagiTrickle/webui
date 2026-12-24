@@ -1,50 +1,42 @@
 <script lang="ts">
   import Button from "../../components/ui/Button.svelte";
+  import Tooltip from "../../components/ui/Tooltip.svelte";
   import { t } from "../../data/locale.svelte";
 
   import { MoveUp } from "../../components/ui/icons";
 
-  type Props = { count: number; paused: boolean; floating: boolean; onshow: () => void };
-  let { count, paused, floating, onshow }: Props = $props();
+  type Props = { count: number; paused: boolean; compact?: boolean; onshow: () => void };
+  let { count, paused, compact = false, onshow }: Props = $props();
   const label = $derived(paused ? t("Resume") : t("Show new"));
+  const description = $derived(`${label}: ${count}`);
 </script>
 
-<div class="journal-updates" class:floating>
-  <Button small type="button" class="pending" aria-label={`${label}: ${count}`} onclick={onshow}>
-    <MoveUp size={18} aria-hidden="true" />
-    <span>{label}</span>
-    <span class="count" aria-hidden="true">{count}</span>
-  </Button>
+<div class="journal-updates" class:compact>
+  <Tooltip value={description}>
+    <Button small type="button" class="pending" aria-label={description} onclick={onshow}>
+      <MoveUp size={compact ? 14 : 18} aria-hidden="true" />
+      {#if !compact}<span>{label}</span>{/if}
+      <span class="count" aria-hidden="true">{count}</span>
+    </Button>
+  </Tooltip>
 </div>
 
 <style>
-  /* Overlay the list: an arriving batch must not move the row being read. */
   .journal-updates {
-    position: sticky;
-    top: var(--sticky-offset, 0px);
-    z-index: 3;
     display: flex;
     justify-content: center;
-  }
-  .floating {
-    height: 0;
+    margin-block: var(--space-2);
   }
   .journal-updates :global(button.pending) {
     flex: 0 1 auto;
     align-self: flex-start;
     gap: var(--space-2);
-    max-width: calc(100% - var(--space-4));
     min-height: 2.5rem;
-    margin-block: var(--space-2);
     padding: var(--space-1) var(--space-3);
     border-color: color-mix(in oklab, var(--accent) 50%, var(--bg-light-extra));
     background: var(--bg-dark);
     color: var(--text);
     font-size: var(--text-small);
-    box-shadow: var(--shadow-popover);
-  }
-  .floating :global(button.pending) {
-    margin-top: 2.75rem;
   }
   .journal-updates :global(button.pending:hover) {
     border-color: var(--accent);
@@ -62,5 +54,22 @@
     color: var(--accent);
     font-variant-numeric: tabular-nums;
     text-align: center;
+  }
+  .compact {
+    margin: 0;
+  }
+  .compact :global(button.pending) {
+    width: 3.75rem;
+    min-height: 1.75rem;
+    gap: var(--space-1);
+    padding: 0.1rem var(--space-1);
+    font-size: var(--text-caption);
+  }
+  .compact .count {
+    min-width: 0;
+    padding-inline: 0.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

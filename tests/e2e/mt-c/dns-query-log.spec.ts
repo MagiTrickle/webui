@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 import type { DnsQuery } from "../../../src/mt-c/modules/settings/dns/data";
 import { openMobileNavigation } from "./fixtures/navigation";
@@ -183,6 +183,38 @@ function seedHistory(dns: Backend, count: number) {
   }));
 }
 
+async function heldLayout(header: Locator, row: Locator) {
+  const headerBox = await header.boundingBox();
+  const rowBox = await row.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  return { header: headerBox!, row: rowBox! };
+}
+
+async function expectPendingLayout(
+  pending: Locator,
+  header: Locator,
+  row: Locator,
+  before: Awaited<ReturnType<typeof heldLayout>>,
+) {
+  await expect(pending).toBeInViewport();
+  const after = await heldLayout(header, row);
+  const button = await pending.boundingBox();
+  expect(button).not.toBeNull();
+  for (const element of ["header", "row"] as const) {
+    for (const dimension of ["x", "y", "width", "height"] as const) {
+      expect(
+        Math.abs(after[element][dimension] - before[element][dimension]),
+        `${element} ${dimension} stays fixed while queries are pending`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+  expect(button!.x).toBeGreaterThanOrEqual(after.header.x - 1);
+  expect(button!.y).toBeGreaterThanOrEqual(after.header.y - 1);
+  expect(button!.x + button!.width).toBeLessThanOrEqual(after.header.x + after.header.width + 1);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(after.header.y + after.header.height + 1);
+}
+
 test("one open connection receives immediate updates without 3-second polling", async ({
   page,
   dns,
@@ -260,16 +292,23 @@ test("pause closes the subscription; resume and reconnect replace the snapshot",
 for (const width of [1280, 390]) {
   test(`holds new DNS queries while reading older rows at ${width}px`, async ({ page, dns }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     seedHistory(dns, 150);
     const region = await setup(page, dns);
     await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
+    await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = region.getByRole("button", { name: "host1.example", exact: true });
     await expect(last).toBeInViewport();
+    const header = region.locator("thead");
+    const heldRow = region
+      .locator(".entry")
+      .filter({ has: page.getByRole("button", { name: "host1.example", exact: true }) });
+    const before = await heldLayout(header, heldRow);
 
     dns.emit({ ...liveQuery(), id: 151 });
     const pending = region.getByRole("button", { name: "Show new: 1", exact: true });
-    await expect(pending).toBeInViewport();
+    await expectPendingLayout(pending, header, heldRow, before);
     await expect(last).toBeInViewport();
     await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
     expect(dns.state.connections).toBe(1);
@@ -279,6 +318,71 @@ for (const width of [1280, 390]) {
     await expect(pending).toBeHidden();
     await expect(region.locator(".entry").first()).toContainText("live.example");
     await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "152");
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`grouped pending DNS updates stay inside the header at ${width}px`, async ({
+    page,
+    dns,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    seedHistory(dns, 150);
+    const region = await setup(page, dns);
+    await region.getByRole("button", { name: "Group by domain" }).click();
+    await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const heldRow = region
+      .locator(".summary")
+      .filter({ has: page.getByText("host1.example", { exact: true }) });
+    await expect(heldRow).toBeInViewport();
+    const header = region.locator("thead");
+    const before = await heldLayout(header, heldRow);
+    const countSort = region.getByRole("button", { name: "Requests", exact: true });
+    let pendingCount = 0;
+
+    for (const count of [1, 12, 100]) {
+      for (let id = 151 + pendingCount; id <= 150 + count; id++) {
+        dns.emit({ ...liveQuery(), id, time_ms: id * 1000, domain: "host1.example" });
+      }
+      pendingCount = count;
+      const pending = region.getByRole("button", { name: `Show new: ${count}`, exact: true });
+      await expectPendingLayout(pending, header, heldRow, before);
+      await expect(heldRow.locator(".number")).toHaveText("1");
+      await countSort.click({ trial: true });
+      if (count === 100) {
+        const domainSort = region.getByRole("button", { name: "Domain", exact: true });
+        const domainBox = await domainSort.boundingBox();
+        const pendingBox = await pending.boundingBox();
+        expect(domainBox).not.toBeNull();
+        expect(pendingBox).not.toBeNull();
+        const overlapWidth = Math.max(
+          0,
+          Math.min(domainBox!.x + domainBox!.width, pendingBox!.x + pendingBox!.width) -
+            Math.max(domainBox!.x, pendingBox!.x),
+        );
+        const overlapHeight = Math.max(
+          0,
+          Math.min(domainBox!.y + domainBox!.height, pendingBox!.y + pendingBox!.height) -
+            Math.max(domainBox!.y, pendingBox!.y),
+        );
+        expect(overlapWidth * overlapHeight, "pending action does not cover domain sorting").toBe(
+          0,
+        );
+        await domainSort.click({ trial: true });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+
+    await countSort.click();
+    await expect(region.locator(".count-sort-header")).toHaveAttribute("aria-sort", "descending");
+    await expect(region.locator(".summary").first().locator(".domain")).toHaveText("host1.example");
+    await expect(region.locator(".summary").first().locator(".number")).toHaveText("101");
+    await expect(region.getByRole("button", { name: "Show new: 100", exact: true })).toBeHidden();
   });
 }
 

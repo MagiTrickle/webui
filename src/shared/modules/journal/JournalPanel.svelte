@@ -191,6 +191,11 @@
   const pauseLabel = $derived(paused ? t("Resume") : t("Pause"));
   const groupLabel = $derived(grouped ? t("Individual queries") : t("Group by domain"));
 
+  function showUpdates() {
+    buffer?.show();
+    top?.scrollIntoView({ block: "start" });
+  }
+
   $effect(() => {
     if (!buffered) return;
     if (!active || !top || !hasRows) {
@@ -295,6 +300,8 @@
   <th
     scope="col"
     class={`${field}-sort-header sortable`}
+    class:with-updates={field === "domain" && buffered}
+    aria-label={field === "domain" ? t(label) : undefined}
     aria-sort={selected ? (asc ? "ascending" : "descending") : "none"}
   >
     <ColumnHeader
@@ -305,6 +312,13 @@
       numeric={field !== "domain"}
       onSort={() => sortBy(field)}
     />
+    {#if field === "domain" && buffered}
+      <div class="updates-slot">
+        {#if buffer?.count}
+          <JournalUpdates count={buffer.count} {paused} compact onshow={showUpdates} />
+        {/if}
+      </div>
+    {/if}
   </th>
 {/snippet}
 
@@ -387,16 +401,8 @@
       </div>
     {/if}
   {/snippet}
-  {#if buffer?.count}
-    <JournalUpdates
-      count={buffer.count}
-      {paused}
-      floating={hasRows}
-      onshow={() => {
-        buffer?.show();
-        top?.scrollIntoView({ block: "start" });
-      }}
-    />
+  {#if buffer?.count && !hasRows}
+    <JournalUpdates count={buffer.count} {paused} onshow={showUpdates} />
   {/if}
   {#if notice}
     <div class="dns-message">
@@ -722,6 +728,21 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* Keep the update action inside the sticky header. Reserving its slot also
+     keeps the header and the row being read still when the first batch arrives. */
+  .with-updates {
+    position: relative;
+    padding-inline: 4rem;
+  }
+  .updates-slot {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--space-1);
+    width: 3.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
   .time-column {
     width: 7rem;
   }
@@ -946,6 +967,10 @@
       padding-inline: var(--space-1);
       border: 0;
     }
+    .dns-table th.with-updates {
+      flex: 1 0 auto;
+      padding-inline-end: 4rem;
+    }
     .dns-table th:not(.sortable) {
       position: absolute;
       width: 1px;
@@ -1013,7 +1038,10 @@
       column-gap: var(--space-1);
     }
     .dns-table th.sortable {
-      padding-inline: 0;
+      padding-inline-start: 0;
+    }
+    .dns-table th.sortable:not(.with-updates) {
+      padding-inline-end: 0;
     }
     .entry .timestamp,
     .entry .client {

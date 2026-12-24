@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 type Match = {
   kind: "group" | "subscription";
@@ -233,6 +233,22 @@ const start = (page: Page) =>
 const rows = (page: Page) => page.locator(".journal-page .entry");
 const row = (page: Page, name: string) =>
   rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
+
+async function expectNoticeInHeader(page: Page, notice: Locator) {
+  const header = page.locator(".journal-page thead");
+  await expect(header.locator("button").and(notice)).toBeVisible();
+  const headerBox = await header.boundingBox();
+  const noticeBox = await notice.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(noticeBox).not.toBeNull();
+  expect(noticeBox!.x).toBeGreaterThanOrEqual(headerBox!.x - 1);
+  expect(noticeBox!.y).toBeGreaterThanOrEqual(headerBox!.y - 1);
+  expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width + 1);
+  expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(
+    headerBox!.y + headerBox!.height + 1,
+  );
+  return headerBox!;
+}
 
 test.describe("DNS journal", () => {
   test.beforeEach(() => {
@@ -657,8 +673,11 @@ test.describe("DNS journal", () => {
         "Viewing is paused; recording continues.",
       );
       const heldRow = row(page, "first.example.org");
+      await page.evaluate(() => document.fonts.ready);
       const before = await heldRow.boundingBox();
+      const headerBefore = await page.locator(".journal-page thead").boundingBox();
       expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
       server.push(entry("held.example.org"));
 
       const pill = page.getByRole("button", { name: "Resume: 1", exact: true });
@@ -672,6 +691,9 @@ test.describe("DNS journal", () => {
       expect(toolbarBox).not.toBeNull();
       expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
       expect(pillBox!.y).toBeGreaterThanOrEqual(toolbarBox!.y + toolbarBox!.height);
+      expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(after!.y + 1);
+      const headerAfter = await expectNoticeInHeader(page, pill);
+      expect(Math.abs(headerAfter.height - headerBefore!.height)).toBeLessThanOrEqual(1);
 
       await pill.click();
       await expect(pill).toBeHidden();
@@ -893,21 +915,91 @@ test.describe("DNS journal", () => {
       await expect(page.locator(".dns-table")).toHaveAttribute("aria-rowcount", "152");
       await page.getByRole("searchbox").focus();
       await expect(page.locator(".journal-page .pagination")).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const last = page.getByRole("button", { name: "host0.example", exact: true });
       await expect(last).toBeInViewport();
       await expect(first).toHaveCount(0);
       expect(await rows(page).count()).toBeLessThan(75);
+      const before = await last.boundingBox();
+      const headerBefore = await page.locator(".journal-page thead").boundingBox();
+      expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
       server.push(entry("new.example"));
       const pending = page.getByRole("button", { name: "Show new: 1", exact: true });
       await expect(pending).toBeInViewport();
       await expect(last).toBeInViewport();
+      const after = await last.boundingBox();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      const headerAfter = await expectNoticeInHeader(page, pending);
+      expect(Math.abs(headerAfter.height - headerBefore!.height)).toBeLessThanOrEqual(1);
       await pending.click();
       await expect(rows(page).first().locator(".name")).toHaveText("new.example");
       await expect(pending).toBeHidden();
       await expect(first).toHaveAttribute("aria-expanded", "true");
       await expect(page.locator(".details")).toBeInViewport();
       await expect(page.locator(".details")).toHaveAttribute("aria-rowindex", "4");
+    });
+  }
+
+  for (const width of [320, 390]) {
+    test(`mobile grouped queries keep sorting reachable as the pending count grows (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const server = await setup(page, {
+        initial: Array.from({ length: 150 }, (_, i) => entry(`host${i}.example`)),
+      });
+      await page.getByRole("button", { name: "Group by domain", exact: true }).click();
+      const table = page.locator(".journal-page .dns-table.grouped");
+      await expect(table).toHaveAttribute("aria-rowcount", "151");
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const last = table.getByText("host0.example", { exact: true });
+      await expect(last).toBeInViewport();
+      const before = await last.boundingBox();
+      const headerBefore = await table.locator("thead").boundingBox();
+      expect(before).not.toBeNull();
+      expect(headerBefore).not.toBeNull();
+
+      server.push(entry("new0.example"));
+      const one = page.getByRole("button", { name: "Show new: 1", exact: true });
+      await expect(one).toBeInViewport();
+      const headerOne = await expectNoticeInHeader(page, one);
+      expect(Math.abs(headerOne.height - headerBefore!.height)).toBeLessThanOrEqual(1);
+
+      server.push(...Array.from({ length: 9 }, (_, i) => entry(`new${i + 1}.example`)));
+      const ten = page.getByRole("button", { name: "Show new: 10", exact: true });
+      await expect(ten).toBeInViewport();
+      const headerTen = await expectNoticeInHeader(page, ten);
+      expect(Math.abs(headerTen.height - headerBefore!.height)).toBeLessThanOrEqual(1);
+      const after = await last.boundingBox();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+        false,
+      );
+
+      const domain = table.getByRole("button", { name: "Domain", exact: true });
+      await expect(domain).toBeInViewport();
+      const domainBox = await domain.boundingBox();
+      const pendingBox = await ten.boundingBox();
+      expect(domainBox).not.toBeNull();
+      expect(pendingBox).not.toBeNull();
+      expect(
+        domainBox!.x + domainBox!.width <= pendingBox!.x + 1 ||
+          pendingBox!.x + pendingBox!.width <= domainBox!.x + 1 ||
+          domainBox!.y + domainBox!.height <= pendingBox!.y + 1 ||
+          pendingBox!.y + pendingBox!.height <= domainBox!.y + 1,
+        "the new-query notice must not overlap Domain sorting",
+      ).toBe(true);
+      await domain.click();
+      await expect(table.locator(".domain-sort-header")).toHaveAttribute("aria-sort", "ascending");
+      const requests = table.getByRole("button", { name: "Requests", exact: true });
+      await expect(requests).toBeInViewport();
+      await requests.click();
+      await expect(table.locator(".count-sort-header")).toHaveAttribute("aria-sort", "descending");
     });
   }
 
