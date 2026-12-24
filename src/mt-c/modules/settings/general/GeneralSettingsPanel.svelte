@@ -322,11 +322,6 @@
 {/snippet}
 
 {#snippet feedback()}
-  {#if blocked}
-    <p class="notice" role="status">
-      {t("Save changes in Groups and Subscriptions before changing web access.")}
-    </p>
-  {/if}
   {#if config.snapshot && config.error && (!config.error.field || !fieldForPath(config.error.field))}
     <div class="application-error" role="alert">
       {#if config.error.code === "SETTINGS_CONFLICT"}
@@ -388,10 +383,9 @@
   showFeedback={Boolean(
     !config.busy &&
     !pageSaving &&
-    (blocked ||
-      (config.snapshot &&
-        config.error &&
-        (!config.error.field || !fieldForPath(config.error.field))) ||
+    ((config.snapshot &&
+      config.error &&
+      (!config.error.field || !fieldForPath(config.error.field))) ||
       config.nextWeb ||
       config.pending ||
       externalApplication),
