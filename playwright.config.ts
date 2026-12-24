@@ -9,7 +9,7 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: [`**/e2e/${product}/**/*.spec.ts`, "**/e2e/shared/**/*.spec.ts"],
   grep: keenetic ? /@entware_kn/ : undefined,
-  grepInvert: target === "mt-c" ? /@entware_kn/ : undefined,
+  grepInvert: !keenetic ? /@entware_kn/ : undefined,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

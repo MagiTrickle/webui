@@ -1,0 +1,198 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const keenetic = process.env.VITE_ENTWARE_KN === "1";
+
+type Settings = { enabled: boolean; policy_id: string; mode: "include" | "exclude" };
+
+async function mockBackend(page: Page, initial?: Partial<Settings>) {
+  const state = {
+    settings: {
+      enabled: false,
+      policy_id: "",
+      mode: "include",
+      ...initial,
+    } as Settings,
+    policies: [
+      { id: "Policy0", name: "VPN", available: true },
+      { id: "Policy1", name: "Gaming", available: true },
+      { id: "Policy2", name: "Unready", available: false },
+    ],
+    writes: 0,
+    listReads: 0,
+    settingsReads: 0,
+    listFailure: false,
+    diskFailure: false,
+  };
+
+  await page.route("**/api/v1/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/api/v1", "");
+    if (req.method() === "OPTIONS") {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    if (path === "/auth") {
+      await route.fulfill({ json: { enabled: false } });
+      return;
+    }
+    if (path === "/keenetic/policy") {
+      state.settingsReads++;
+      if (req.method() === "PUT") {
+        state.writes++;
+        const next = req.postDataJSON() as Settings;
+        if (next.enabled && state.listFailure) {
+          await route.fulfill({
+            status: 502,
+            json: { code: "KEENETIC_RCI_UNAVAILABLE", error: "RCI is unavailable" },
+          });
+          return;
+        }
+        state.settings = next;
+      }
+      const selected = state.policies.find((p) => p.id === state.settings.policy_id);
+      const value = {
+        settings: state.settings,
+        runtime: !state.settings.enabled
+          ? { state: "disabled" }
+          : !selected
+            ? { state: "unavailable", reason: "POLICY_NOT_FOUND" }
+            : !selected.available
+              ? { state: "unavailable", reason: "POLICY_UNAVAILABLE" }
+              : { state: "ready" },
+      };
+      await route.fulfill({
+        status: req.method() === "PUT" && state.diskFailure ? 500 : 200,
+        json:
+          req.method() === "PUT" && state.diskFailure
+            ? { ...value, code: "PERSISTENCE_FAILED", applied: true, error: "Disk is full" }
+            : value,
+      });
+      return;
+    }
+    if (path === "/keenetic/policies") {
+      state.listReads++;
+      await route.fulfill({
+        status: state.listFailure ? 502 : 200,
+        json: state.listFailure ? { error: "RCI is unavailable" } : { policies: state.policies },
+      });
+      return;
+    }
+    if (path === "/groups") {
+      await route.fulfill({ json: { groups: [] } });
+      return;
+    }
+    if (path === "/subscriptions") {
+      await route.fulfill({ json: { subscriptions: [] } });
+      return;
+    }
+    if (path === "/system/interfaces") {
+      await route.fulfill({ json: { interfaces: [{ id: "blackhole" }, { id: "nwg0" }] } });
+      return;
+    }
+    if (path === "/system/update") {
+      await route.fulfill({
+        json: {
+          installed_version: "0.9.3",
+          installed_revision: 1,
+          asset_suffix: "entware_aarch64-3.10_kn.ipk",
+          can_install: true,
+          reason: "",
+        },
+      });
+      return;
+    }
+    if (path === "/system/update/status") {
+      await route.fulfill({ json: { stage: "idle" } });
+      return;
+    }
+    await route.fulfill({ json: {} });
+  });
+  await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+
+  return state;
+}
+
+test("generic MagiTrickle UI has no Settings tab or Keenetic policy requests", async ({ page }) => {
+  test.skip(keenetic, "generic build only");
+  const state = await mockBackend(page);
+  await page.goto("/");
+  await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveCount(0);
+  expect(state.settingsReads).toBe(0);
+  expect(state.listReads).toBe(0);
+});
+
+test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
+  test.skip(!keenetic, "Keenetic-only bundle");
+
+  test("enables, configures include/exclude policy, saves, and disables when RCI is down", async ({
+    page,
+  }) => {
+    const state = await mockBackend(page);
+    await page.goto("/");
+    await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
+    // Policy endpoints must not be queried before opening the Settings tab.
+    expect(state.settingsReads).toBe(0);
+    expect(state.listReads).toBe(0);
+
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+
+    const enableSwitch = page.locator("#keenetic-policy-enabled");
+    await expect(enableSwitch).toBeVisible();
+    await expect(enableSwitch).toHaveAttribute("aria-checked", "false");
+
+    await enableSwitch.click();
+    await expect(enableSwitch).toHaveAttribute("aria-checked", "true");
+
+    const modeSwitch = page.locator("#keenetic-policy-mode");
+    await modeSwitch.click();
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+    const policyTrigger = page.locator("#keenetic-policy-select");
+    await expect(policyTrigger).toBeVisible();
+    const triggerBox = await policyTrigger.boundingBox();
+    expect(triggerBox?.width ?? Infinity).toBeLessThan(240);
+
+    const saveButton = page.locator(".page-controls #save-policy");
+    await expect(saveButton).toHaveAccessibleName("Save Changes");
+    await saveButton.click();
+    await expect.poll(() => state.writes).toBe(1);
+    expect(state.settings).toEqual({ enabled: true, policy_id: "Policy0", mode: "exclude" });
+
+    // Persistence failure keeps notice visible and allows retry.
+    state.diskFailure = true;
+    await modeSwitch.click();
+    await page.getByRole("button", { name: "Save Changes", exact: true }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Changes are applied but not saved to disk." }),
+    ).toBeVisible();
+
+    // Disabling succeeds even when RCI is unavailable.
+    state.diskFailure = false;
+    state.listFailure = true;
+    await enableSwitch.click();
+    await page.getByRole("button", { name: "Save Changes", exact: true }).click();
+    await expect.poll(() => state.settings.enabled).toBe(false);
+  });
+
+  test("dims unavailable policy in select without redundant unavailable suffix", async ({
+    page,
+  }) => {
+    await mockBackend(page, { enabled: true, policy_id: "PolicyMissing", mode: "include" });
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+
+    const policyWrap = page.locator(".policy-field .select-wrap");
+    const policyTrigger = page.locator("#keenetic-policy-select");
+    await expect(policyWrap).toHaveClass(/missing/);
+    await expect(policyTrigger).toHaveText("PolicyMissing");
+    await expect(page.locator("#keenetic-policy-hint")).toHaveText(
+      "The filter will become active when the policy is available.",
+    );
+
+    await policyTrigger.click();
+    await page.getByRole("option", { name: /Unready \(Policy2\)/ }).click();
+    await expect(policyWrap).toHaveClass(/missing/);
+    await expect(policyTrigger).toHaveText("Unready (Policy2)");
+  });
+});
