@@ -13,6 +13,7 @@
     trigger?: Snippet;
     triggerClass?: string;
     triggerId?: string;
+    customAnchor?: string | HTMLElement;
     describedBy?: string;
     disabled?: boolean;
     invalid?: boolean;
@@ -32,6 +33,7 @@
     trigger,
     triggerClass,
     triggerId,
+    customAnchor,
     describedBy,
     disabled = false,
     invalid,
@@ -101,6 +103,7 @@
     {#if open}
       <Select.Content
         strategy="fixed"
+        {customAnchor}
         preventScroll
         align="start"
         sideOffset={4}

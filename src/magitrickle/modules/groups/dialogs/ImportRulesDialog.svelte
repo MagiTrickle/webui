@@ -20,6 +20,8 @@
   import { RULE_TYPES, type Rule } from "../../../types";
   import { defaultRule } from "../../../utils/defaults";
 
+  import "../../../../shared/modules/groups/rule-dialog.css";
+
   let { open = $bindable(false), group_index = null } = $props();
 
   const dispatch = createEventDispatcher();
@@ -349,9 +351,9 @@
     {/if}
   </div>
 
-  <div slot="actions" class="rule-type-select">
+  <div slot="actions" class="rule-dialog-actions">
     <Select options={RULE_TYPE_SELECT} bind:selected={selectedRuleType} />
-    <Button type="submit" style="color: var(--text); font-size: 1rem;">{t("Import")}</Button>
+    <Button type="submit">{t("Import")}</Button>
   </div>
 </GenericDialog>
 
@@ -526,37 +528,6 @@
     line-height: 1.1;
   }
 
-  .rule-type-select {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  .rule-type-select :global(.select-root),
-  .rule-type-select :global(button) {
-    height: 2.5rem;
-    font-size: 0.95rem;
-    border: 1px solid var(--bg-light-extra);
-    border-radius: 0.5rem;
-    background-color: var(--bg-light);
-    width: auto !important;
-  }
-
-  .rule-type-select :global(.select-root) {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .rule-type-select :global(button) {
-    flex: 0 0 auto;
-  }
-
-  .rule-type-select :global([data-select-content]) {
-    z-index: 20;
-  }
-
   @media (max-width: 600px) {
     :global([data-dialog-content]:has(.import-rules-body)) {
       max-width: calc(100vw - 2rem) !important;
@@ -576,12 +547,6 @@
     .line-row {
       padding-left: 0.75rem;
       padding-right: 0.75rem;
-    }
-
-    .rule-type-select {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
     }
   }
 </style>

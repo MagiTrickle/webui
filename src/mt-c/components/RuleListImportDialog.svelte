@@ -20,6 +20,8 @@
   import type { RuleListParserClient } from "../modules/groups/rule-list-parser-client";
   import { RULE_TYPES, type Rule } from "../types";
 
+  import "../../shared/modules/groups/rule-dialog.css";
+
   type Props = {
     open?: boolean;
     parser: RuleListParserClient;
@@ -33,6 +35,7 @@
     onclose: () => void;
     formatImportError?: (error: unknown) => string;
   };
+
   let {
     open = false,
     parser,
@@ -511,18 +514,15 @@
     {/if}
   </div>
 
-  <div slot="actions" class="rule-type-select">
+  <div slot="actions" class="rule-dialog-actions">
     <Select
       options={ruleTypeOptions}
       bind:selected={selectedRuleType}
       disabled={isApplying}
       ariaLabel={t("Type")}
     />
-    <Button
-      type="submit"
-      onclick={submit}
-      disabled={isApplying || Boolean(previewError)}
-      style="color: var(--text); font-size: 1rem;">{t("Import")}</Button
+    <Button type="submit" onclick={submit} disabled={isApplying || Boolean(previewError)}
+      >{t("Import")}</Button
     >
   </div>
 </GenericDialog>
@@ -757,37 +757,6 @@
     line-height: 1.1;
   }
 
-  .rule-type-select {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  .rule-type-select :global(.select-root),
-  .rule-type-select :global(button) {
-    height: 2.5rem;
-    font-size: 0.95rem;
-    border: 1px solid var(--bg-light-extra);
-    border-radius: 0.5rem;
-    background-color: var(--bg-light);
-    width: auto !important;
-  }
-
-  .rule-type-select :global(.select-root) {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .rule-type-select :global(button) {
-    flex: 0 0 auto;
-  }
-
-  .rule-type-select :global([data-select-content]) {
-    z-index: 20;
-  }
-
   @media (max-width: 600px) {
     :global([data-dialog-content]) {
       max-width: calc(100vw - 2rem) !important;
@@ -807,12 +776,6 @@
     .line-row {
       padding-left: 0.75rem;
       padding-right: 0.75rem;
-    }
-
-    .rule-type-select {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
     }
   }
 </style>
