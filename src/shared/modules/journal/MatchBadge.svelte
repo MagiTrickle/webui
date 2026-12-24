@@ -15,8 +15,6 @@
 {#snippet label()}
   {#if subscription}
     <RSS size={14} strokeWidth={3} />
-  {:else}
-    <span class="dot"></span>
   {/if}
   <span class="match-name">{name}</span>
 {/snippet}
@@ -73,13 +71,5 @@
 
   .match.struck .match-name {
     text-decoration: line-through;
-  }
-
-  .dot {
-    flex-shrink: 0;
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 50%;
-    background: var(--match-color);
   }
 </style>
