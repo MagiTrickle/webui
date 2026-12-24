@@ -994,6 +994,13 @@ test.describe("DNS journal", () => {
           pendingBox!.y + pendingBox!.height <= domainBox!.y + 1,
         "the new-query notice must not overlap Domain sorting",
       ).toBe(true);
+      if (width === 390) {
+        const requestsBox = await table
+          .getByRole("button", { name: "Requests", exact: true })
+          .boundingBox();
+        expect(requestsBox).not.toBeNull();
+        expect(Math.abs(requestsBox!.y - domainBox!.y)).toBeLessThanOrEqual(1);
+      }
       await domain.click();
       await expect(table.locator(".domain-sort-header")).toHaveAttribute("aria-sort", "ascending");
       const requests = table.getByRole("button", { name: "Requests", exact: true });

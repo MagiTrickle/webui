@@ -373,6 +373,11 @@ for (const width of [320, 390]) {
           0,
         );
         await domainSort.click({ trial: true });
+        if (width === 390) {
+          const countBox = await countSort.boundingBox();
+          expect(countBox).not.toBeNull();
+          expect(Math.abs(countBox!.y - domainBox!.y)).toBeLessThanOrEqual(1);
+        }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,

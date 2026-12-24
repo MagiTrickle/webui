@@ -731,14 +731,15 @@
   /* Keep the update action inside the sticky header. Reserving its slot also
      keeps the header and the row being read still when the first batch arrives. */
   .with-updates {
+    --journal-updates-width: 3.25rem;
     position: relative;
-    padding-inline: 4rem;
+    padding-inline: calc(var(--journal-updates-width) + var(--space-1));
   }
   .updates-slot {
     position: absolute;
     inset-block: 0;
     inset-inline-end: var(--space-1);
-    width: 3.75rem;
+    width: var(--journal-updates-width);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -969,7 +970,7 @@
     }
     .dns-table th.with-updates {
       flex: 1 0 auto;
-      padding-inline-end: 4rem;
+      padding-inline-end: calc(var(--journal-updates-width) + var(--space-1));
     }
     .dns-table th:not(.sortable) {
       position: absolute;

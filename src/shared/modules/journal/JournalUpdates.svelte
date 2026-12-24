@@ -59,15 +59,16 @@
     margin: 0;
   }
   .compact :global(button.pending) {
-    width: 3.75rem;
+    width: var(--journal-updates-width, 3.25rem);
     min-height: 1.75rem;
     gap: var(--space-1);
-    padding: 0.1rem var(--space-1);
+    padding: 0.1rem 0.125rem;
     font-size: var(--text-caption);
   }
   .compact .count {
     min-width: 0;
-    padding-inline: 0.15rem;
+    padding: 0;
+    background: transparent;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
