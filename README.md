@@ -11,11 +11,12 @@ bun run dev
 
 Вход в мок API — `root` / `keenetic`.
 
-| Платформа                  | Запуск               | Сборка                 | Playwright                |
-| -------------------------- | -------------------- | ---------------------- | ------------------------- |
-| MagiTrickle                | `bun run dev:mt`     | `bun run build:mt`     | `bun run test:e2e:mt`     |
-| mt-c для OpenWrt и Entware | `bun run dev:mtc`    | `bun run build:mtc`    | `bun run test:e2e:mtc`    |
-| mt-c для Entware `_kn`     | `bun run dev:mtc:kn` | `bun run build:mtc:kn` | `bun run test:e2e:mtc:kn` |
+| Платформа                                | Запуск               | Сборка                 | Playwright                |
+| ---------------------------------------- | -------------------- | ---------------------- | ------------------------- |
+| MagiTrickle для OpenWrt и Entware        | `bun run dev:mt`     | `bun run build:mt`     | `bun run test:e2e:mt`     |
+| MagiTrickle для Keenetic (Entware `_kn`) | `bun run dev:mt:kn`  | `bun run build:mt:kn`  | `bun run test:e2e:mt:kn`  |
+| mt-c для OpenWrt и Entware               | `bun run dev:mtc`    | `bun run build:mtc`    | `bun run test:e2e:mtc`    |
+| mt-c для Keenetic (Entware `_kn`)        | `bun run dev:mtc:kn` | `bun run build:mtc:kn` | `bun run test:e2e:mtc:kn` |
 
 ## Работа с роутером
 
