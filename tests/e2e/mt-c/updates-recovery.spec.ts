@@ -152,7 +152,7 @@ test("page load fetches both channels; popup and dev switch never refetch", asyn
   await page.keyboard.press("Escape");
   await openPopup(page);
   await expect(popup.getByRole("link", { name: "2.0.0 · Release notes" })).toBeVisible();
-  const toggle = popup.getByRole("switch", { name: "dev" });
+  const toggle = popup.getByRole("switch", { name: "beta" });
   await toggle.click();
   await expect(popup.getByRole("link", { name: "4.0.0 · Release notes" })).toBeVisible();
   await toggle.click();
@@ -163,7 +163,7 @@ test("page load fetches both channels; popup and dev switch never refetch", asyn
   await expect.poll(() => state.releaseReads).toBe(2);
   const reloaded = await openPopup(page);
   await expect(reloaded.getByRole("link", { name: "3.0.0 · Release notes" })).toBeVisible();
-  await reloaded.getByRole("switch", { name: "dev" }).click();
+  await reloaded.getByRole("switch", { name: "beta" }).click();
   await expect(reloaded.getByRole("link", { name: "5.0.0 · Release notes" })).toBeVisible();
   expect(state.releaseReads).toBe(2);
   expect(state.installs).toBe(0);
@@ -227,7 +227,7 @@ test("dev channel selects locally and preference survives reload", async ({ page
   const state = await setup(page);
   await page.goto("/");
   let popup = await openPopup(page);
-  const toggle = popup.getByRole("switch", { name: "dev" });
+  const toggle = popup.getByRole("switch", { name: "beta" });
   await expect(popup.getByRole("link", { name: "2.0.0 · Release notes" })).toBeVisible();
   await toggle.click();
   await expect(toggle).toBeChecked();
@@ -240,7 +240,7 @@ test("dev channel selects locally and preference survives reload", async ({ page
 
   await page.reload();
   popup = await openPopup(page);
-  await expect(popup.getByRole("switch", { name: "dev" })).toBeChecked();
+  await expect(popup.getByRole("switch", { name: "beta" })).toBeChecked();
   await expect(popup.getByRole("link", { name: "4.0.0 · Release notes" })).toBeVisible();
   expect(state.releaseReads).toBe(countBeforeReload + 1);
   expect(state.infoReads).toBe(2);

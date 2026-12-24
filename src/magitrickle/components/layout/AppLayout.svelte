@@ -7,12 +7,13 @@
   import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { navigation } from "../../data/navigation.svelte";
+  import { updatesStore } from "../../data/updates.svelte";
   import ImportItems from "../../modules/groups/dialogs/ImportItems.svelte";
   import GroupsView from "../../modules/groups/GroupsView.svelte";
   import JournalView from "../../modules/journal/JournalView.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
-  import BuildVersion from "./BuildVersion.svelte";
 
   import { Journal, LayoutList, RSS } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
@@ -198,7 +199,7 @@
 
 <main>
   <Tabs.Root bind:value={navigation.activeTab}>
-    <AppHeader {tabs}><BuildVersion /></AppHeader>
+    <AppHeader {tabs}><UpdateControl store={updatesStore} /></AppHeader>
 
     <article>
       <Tabs.Content value="groups">
