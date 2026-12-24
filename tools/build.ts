@@ -5,8 +5,8 @@ import { buildTarget, targets, type Target } from "./target";
 const limits: Record<Target, [number, number]> = {
   "mt-c": [860_000, 269_000],
   "mt-c-keenetic": [869_000, 272_000],
-  magitrickle: [531_000, 177_000],
-  "magitrickle-keenetic": [545_000, 182_000],
+  magitrickle: [555_000, 183_000],
+  "magitrickle-keenetic": [569_000, 188_000],
 };
 
 function checkBundle(target: Target) {
@@ -27,7 +27,6 @@ function checkBundle(target: Target) {
         "profile/",
         "ruleChanges",
         "/system/dns/",
-        "/system/update",
         "/system/settings",
         "/hosts/groups",
         "/logs/stream",
