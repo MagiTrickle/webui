@@ -29,6 +29,7 @@ export type Asset = {
   state: string;
   size: number;
   digest: string | null;
+  updated_at?: string;
 };
 export type Release = {
   id: number;
@@ -217,6 +218,12 @@ export function compareVersions(
   return Math.sign(left.revision - right.revision);
 }
 
+const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+function isIsoTime(value: unknown): value is string {
+  return text(value, 20) && ISO_TIME_RE.test(value) && Number.isFinite(Date.parse(value));
+}
+
 export function parseRelease(value: unknown): Release {
   if (
     !record(value) ||
@@ -224,9 +231,7 @@ export function parseRelease(value: unknown): Release {
     !text(value.tag_name, 80) ||
     typeof value.draft !== "boolean" ||
     typeof value.prerelease !== "boolean" ||
-    !text(value.published_at, 20) ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value.published_at) ||
-    !Number.isFinite(Date.parse(value.published_at)) ||
+    !isIsoTime(value.published_at) ||
     !Array.isArray(value.assets)
   ) {
     throw new Error("Invalid release metadata");
@@ -247,6 +252,7 @@ export function parseRelease(value: unknown): Release {
       state: item.state,
       size: item.size,
       digest: text(item.digest, 128) ? item.digest : null,
+      updated_at: isIsoTime(item.updated_at) ? item.updated_at : undefined,
     });
   }
   return {
@@ -269,14 +275,30 @@ function parseReleases(value: unknown): Release[] {
 export function pickRelease(value: unknown, preview: boolean): Release | null {
   return selectRelease(parseReleases(value), preview);
 }
+// Rolling prereleases reuse one release and replace assets without changing published_at.
+function releaseTimestamp(release: Release): string {
+  let ts = release.published_at;
+  if (release.prerelease) {
+    for (const asset of release.assets) {
+      if (asset.state === "uploaded" && asset.updated_at && asset.updated_at > ts) {
+        ts = asset.updated_at;
+      }
+    }
+  }
+  return ts;
+}
 function selectRelease(releases: Release[], preview: boolean): Release | null {
-  return releases.reduce<Release | null>(
-    (latest, item) =>
-      (!preview && item.prerelease) || (latest && item.published_at <= latest.published_at)
-        ? latest
-        : item,
-    null,
-  );
+  let latest: Release | null = null;
+  let latestTs = "";
+  for (const item of releases) {
+    if (!preview && item.prerelease) continue;
+    const ts = releaseTimestamp(item);
+    if (!latest || ts > latestTs) {
+      latest = item;
+      latestTs = ts;
+    }
+  }
+  return latest;
 }
 function parseAssetVersion(name: string, prefix: string, suffix: string, allowPre: boolean) {
   const head = `${prefix}_`;
