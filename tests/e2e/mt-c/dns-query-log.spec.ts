@@ -329,6 +329,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     seedHistory(dns, 150);
+    dns.state.history = dns.state.history.map((row) => ({ ...row, time_ms: row.id * 1000 }));
     const region = await setup(page, dns);
     await region.getByRole("button", { name: "Group by domain" }).click();
     await expect(region.locator(".dns-table")).toHaveAttribute("aria-rowcount", "151");
