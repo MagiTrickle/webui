@@ -457,6 +457,18 @@ test.describe("DNS journal", () => {
     );
   });
 
+  test("an empty group list disables adding without opening a dialog", async ({ page }) => {
+    await setup(page, { groups: [], initial: [entry("example.org")] });
+    const add = row(page, "example.org").getByRole("button", { name: "Add to group" });
+    await expect(add).toBeDisabled();
+    await add.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("No groups yet");
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".details")).toHaveCount(0);
+  });
+
   test("adds a rule for an unmatched query to a group", async ({ page }) => {
     const server = await setup(page, { initial: [entry("www.news.example.org")] });
     await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);

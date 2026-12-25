@@ -101,6 +101,8 @@
   const querySize = new SizeEstimate(initialRowSize);
   const groupSize = new SizeEstimate(initialRowSize);
   const width = $derived(innerWidth.current ?? 1280);
+  const noGroups = $derived(!rules.busy && rules.groups.length === 0);
+  const disableAdd = $derived(rules.busy || noGroups);
   let addFor = $state.raw<RuleSource | null>(null);
   const expanded = new SvelteSet<Q>();
   let grouped = $state(false);
@@ -331,17 +333,19 @@
   </span>
 {/snippet}
 
-{#snippet addButton(add: () => void)}
-  <Tooltip value={t("Add to group")}>
+{#snippet addButton(add: () => void, withLabel = false)}
+  <Tooltip value={noGroups ? t("No groups yet") : t("Add to group")}>
     <Button
       small
       type="button"
       class="add"
       aria-label={t("Add to group")}
-      disabled={rules.busy}
-      onclick={add}
+      aria-description={noGroups ? t("No groups yet") : undefined}
+      disabled={disableAdd}
+      onclick={disableAdd ? undefined : add}
     >
-      <Add size={20} />
+      <Add size={withLabel ? 18 : 20} aria-hidden="true" />
+      {#if withLabel}{t("Add to group")}{/if}
     </Button>
   </Tooltip>
 {/snippet}
@@ -593,10 +597,7 @@
                 </dl>
                 {#if row.match_id}
                   <div class="detail-actions">
-                    <Button small type="button" disabled={rules.busy} onclick={add}>
-                      <Add size={18} aria-hidden="true" />
-                      {t("Add to group")}
-                    </Button>
+                    {@render addButton(add, true)}
                   </div>
                 {/if}
               </td>
@@ -867,7 +868,14 @@
       justify-self: end;
     }
   }
-  .result-content :global(button.add:hover) {
+  .dns-table :global(button.add:disabled) {
+    opacity: 0.3;
+    cursor: default;
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+  }
+  .result-content :global(button.add:enabled:hover) {
     color: var(--accent);
   }
   .result-content :global(button.row) {

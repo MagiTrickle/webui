@@ -572,7 +572,9 @@ for (const width of [390, 700, 1000, 1160, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     seedHistory(dns, 65);
-    const region = await setup(page, dns);
+    const region = await setup(page, dns, [
+      { id: "abcd1234", name: "Office", interface: "eth0", enable: true, rules: [] },
+    ]);
     await expect(region.locator(".entry").first()).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = region.locator(".entry").filter({ hasText: "host1.example" });
@@ -663,18 +665,19 @@ for (const subscription of [false, true]) {
     const row = region.locator(".entry").first();
     await row.locator(".name").click();
     await expect(region.locator(".details")).toBeVisible();
-    await region
+    const add = region
       .locator(".details")
-      .getByRole("button", { name: "Add to group", exact: true })
-      .click();
+      .getByRole("button", { name: "Add to group", exact: true });
     const dialog = page.getByRole("dialog", { name: "Add rule to group", exact: true });
-    await expect(dialog).toBeVisible();
     if (subscription) {
-      await expect(dialog).toContainText("There are no groups yet. Create one on the Groups tab.");
+      await expect(add).toBeDisabled();
+      await add.hover();
+      await expect(page.getByRole("tooltip")).toHaveText("No groups yet");
     } else {
+      await add.click();
       await expect(dialog.getByRole("textbox", { name: "Pattern" })).toHaveValue("example.com");
+      await page.keyboard.press("Escape");
     }
-    await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     const badge = row.getByRole("button", { name: panel.name, exact: true });
     await expect(badge).toHaveAttribute("title", "Go to rule");
