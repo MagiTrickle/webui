@@ -7,7 +7,7 @@ import {
   isDnsSource,
   normalizeDnsExclusions,
   parseDnsExclusions,
-} from "../../../src/shared/modules/dns/interception";
+} from "../../../src/mt-c/modules/settings/general/dns-interception";
 
 for (const value of [
   "192.168.1.2",

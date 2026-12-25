@@ -19,13 +19,13 @@ import {
   type InferOutput,
 } from "valibot";
 
+import { HttpError } from "../../../../shared/utils/http-error";
 import {
   dnsExclusionsSchema,
   normalizeDnsExclusions,
   parseDnsExclusions,
   proxyWildcardAddress,
-} from "../../../../shared/modules/dns/interception";
-import { HttpError } from "../../../../shared/utils/http-error";
+} from "./dns-interception";
 
 export const UINT32_MAX = 4294967295;
 export const logLevels = [

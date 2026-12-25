@@ -263,7 +263,6 @@
   "Use no more than 128 DNS source exclusions.": "Допускается не более 128 исключений для источников DNS-запросов.",
   "External DNS interception is inactive while interception on port 53 is disabled.": "Перехват внешнего DNS не работает, пока отключён перехват запросов на порту 53.",
   "These settings are kept for DNS proxy mode and do not change NFQUEUE observation.": "Эти настройки сохраняются для режима DNS-прокси и не влияют на наблюдение через NFQUEUE.",
-  "Automatic mode uses the DNS proxy while external DNS interception is enabled.": "В автоматическом режиме при включённом перехвате внешнего DNS используется DNS-прокси.",
   "Select at least one DNS interception interface.": "Выберите хотя бы один интерфейс для перехвата DNS.",
   "Use :: for all interfaces, or 0.0.0.0 with IPv6 processing disabled.": "Укажите :: для всех интерфейсов или 0.0.0.0 при отключённой обработке IPv6.",
   "Observes UDP and TCP DNS replies without changing packets, including replies redirected from port 53. Your existing DNS server stays in use. PTR blocking and AAAA filtering are unavailable in this mode.": "Наблюдает за UDP- и TCP-ответами DNS без изменения пакетов, включая ответы после перенаправления с порта 53. Текущий DNS-сервер продолжает работать. Блокировка PTR и фильтрация AAAA в этом режиме недоступны.",

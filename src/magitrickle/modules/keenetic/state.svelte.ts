@@ -52,8 +52,7 @@ function accept(settings: PolicySettings) {
 }
 
 export async function loadPolicyPage() {
-  // Switching settings sections must not replace an unsaved policy draft.
-  if (policy.loading || (policy.loaded && policyDirty())) return;
+  if (policy.loading) return;
   policy.loading = true;
   policy.listing = true;
   const [settingsResult, listResult] = await Promise.allSettled([

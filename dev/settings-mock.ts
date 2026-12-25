@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 
 import type { ServerConfig } from "../src/mt-c/modules/config-transfer/adapter.ts";
 import { fingerprint } from "../src/mt-c/modules/config-transfer/model";
-import { isDnsSource } from "../src/shared/modules/dns/interception";
+import { isDnsSource } from "../src/mt-c/modules/settings/general/dns-interception";
 
 const BASE = "/api/v1/system/settings";
 const UINT32_MAX = 4294967295;

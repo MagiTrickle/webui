@@ -6,8 +6,6 @@ function checkBundle(target: Target) {
   const cwd = `dist/${target}`;
   const files = Array.from(new Bun.Glob("**/*").scanSync({ cwd, onlyFiles: true })).sort();
   const output = Buffer.concat(files.map((file) => readFileSync(`${cwd}/${file}`)));
-  const gzip = Bun.gzipSync(output).byteLength;
-  console.log(`${target}: ${output.length} bytes / ${gzip} gzip`);
   const go = target.startsWith("magitrickle");
   const keenetic = target.endsWith("-keenetic");
   const forbidden = go
@@ -16,6 +14,7 @@ function checkBundle(target: Target) {
         "/profiles",
         "profile/",
         "ruleChanges",
+        "/system/dns/",
         "/system/settings",
         "/hosts/groups",
         "/logs/stream",
@@ -25,11 +24,6 @@ function checkBundle(target: Target) {
   if (!keenetic) {
     if (go) forbidden.push("Keenetic");
     forbidden.push("/keenetic/policy", "keenetic-policy-enabled");
-  }
-  if (go) {
-    for (const [path] of output.toString().matchAll(/\/system\/dns\/[A-Za-z0-9_/-]*/g)) {
-      if (path !== "/system/dns/proxy") throw Error(`${target} contains ${path}`);
-    }
   }
   for (const marker of forbidden) {
     if (output.includes(marker)) throw Error(`${target} contains ${marker}`);

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Switch from "../../components/ui/Switch.svelte";
-  import { t } from "../../data/locale.svelte";
+  import Switch from "../../../../shared/components/ui/Switch.svelte";
+  import { t } from "../../../../shared/data/locale.svelte";
 
   type Props = {
     id: string;

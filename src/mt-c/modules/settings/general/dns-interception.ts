@@ -30,7 +30,7 @@ export function isDnsSource(value: string): boolean {
   );
 }
 
-/** Compare and submit the same numeric networks the backends apply. In
+/** Compare and submit the same numeric networks the backend applies. In
  * particular, a canonical save response must not look like a different request. */
 export function canonicalDnsSource(value: string): string {
   if (!isDnsSource(value)) throw new Error("Invalid DNS source exclusion");

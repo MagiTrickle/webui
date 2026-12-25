@@ -18,8 +18,6 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
       { id: "Policy2", name: "Unready", available: false },
     ],
     writes: 0,
-    dnsSettings: { interceptAll: false, interceptExclude: [] as string[] },
-    dnsWrites: 0,
     listReads: 0,
     settingsReads: 0,
     listFailure: false,
@@ -79,26 +77,6 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
       });
       return;
     }
-    if (path === "/system/dns/proxy") {
-      if (req.method() === "PUT") {
-        state.dnsWrites++;
-        state.dnsSettings = req.postDataJSON().settings;
-      }
-      return route.fulfill({
-        json: {
-          settings: state.dnsSettings,
-          revision: `dns-${state.dnsWrites + 1}`,
-          context: {
-            mode: "auto",
-            disableRemap53: false,
-            link: ["br0"],
-            host: { address: "::", port: 3553 },
-            upstream: { address: "127.0.0.1", port: 53 },
-          },
-          runtime: { mode: state.dnsSettings.interceptAll ? "proxy" : "nfqueue" },
-        },
-      });
-    }
     if (path === "/groups") {
       await route.fulfill({ json: { groups: [] } });
       return;
@@ -134,14 +112,12 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
   return state;
 }
 
-test("generic MagiTrickle UI offers DNS settings without Keenetic policy requests", async ({
-  page,
-}) => {
+test("generic MagiTrickle UI has no Settings tab or Keenetic policy requests", async ({ page }) => {
   test.skip(keenetic, "generic build only");
   const state = await mockBackend(page);
   await page.goto("/");
   await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveCount(0);
   expect(state.settingsReads).toBe(0);
   expect(state.listReads).toBe(0);
 });
@@ -197,56 +173,6 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await enableSwitch.click();
     await page.getByRole("button", { name: "Save Changes", exact: true }).click();
     await expect.poll(() => state.settings.enabled).toBe(false);
-  });
-
-  test("unsaved policy edits survive a visit to DNS settings", async ({ page }) => {
-    const state = await mockBackend(page);
-    await page.goto("/");
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
-    await page.locator("#keenetic-policy-enabled").click();
-    await page.locator("#keenetic-policy-mode").click();
-    await page.getByRole("tab", { name: "DNS interception", exact: true }).click();
-    await expect(page.locator("#dns-proxy-title")).toBeVisible();
-    await page.getByRole("tab", { name: "Keenetic", exact: true }).click();
-    await expect(page.locator("#keenetic-policy-enabled")).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator("#keenetic-policy-mode")).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator("#save-policy")).toBeEnabled();
-    expect(state.writes).toBe(0);
-    expect(state.settingsReads).toBe(1);
-  });
-
-  test("Ctrl+S saves only the active settings section and preserves the hidden draft", async ({
-    page,
-  }) => {
-    const state = await mockBackend(page);
-    await page.goto("/");
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
-    await page.locator("#keenetic-policy-enabled").click();
-    await page.getByRole("tab", { name: "DNS interception", exact: true }).click();
-
-    const toggle = page.getByRole("switch", {
-      name: "Intercept DNS queries to external servers",
-      exact: true,
-    });
-    await toggle.click();
-    await page.keyboard.press("Control+s");
-    await expect.poll(() => state.dnsWrites).toBe(1);
-    await expect(page.locator("#save-dns-proxy")).toBeDisabled();
-    expect(state.writes).toBe(0);
-
-    await toggle.click();
-    await page.getByRole("tab", { name: "Keenetic", exact: true }).click();
-    await expect(page.locator("#keenetic-policy-enabled")).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator("#save-policy")).toBeEnabled();
-    await page.keyboard.press("Control+s");
-    await expect.poll(() => state.writes).toBe(1);
-    await expect(page.locator("#save-policy")).toBeDisabled();
-    expect(state.dnsWrites).toBe(1);
-    expect(state.dnsSettings.interceptAll).toBe(true);
-
-    await page.getByRole("tab", { name: "DNS interception", exact: true }).click();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await expect(page.locator("#save-dns-proxy")).toBeEnabled();
   });
 
   for (const width of [1280, 390]) {

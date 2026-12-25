@@ -10,9 +10,9 @@
   import SwitchField from "../../../../shared/components/ui/SwitchField.svelte";
   import { fetchInterfaces, interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
-  import DnsInterceptionFields from "../../../../shared/modules/dns/DnsInterceptionFields.svelte";
   import FormSection from "../../../components/ui/FormSection.svelte";
   import SettingsSection from "../SettingsSection.svelte";
+  import DnsInterceptionFields from "./DnsInterceptionFields.svelte";
   import { GeneralSettingsState, type PreparedSettingsSave } from "./settings-state.svelte";
 
   import { Add, GroupCollapse, GroupExpand } from "../../../../shared/components/ui/icons";

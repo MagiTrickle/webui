@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeeneticPolicyView from "#magitrickle/keenetic";
   import { Tabs } from "bits-ui";
   import { tick } from "svelte";
 
@@ -11,8 +12,6 @@
   import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import { updatesStore } from "../../data/updates.svelte";
-  import SettingsView from "../../modules/dns/SettingsView.svelte";
-  import { dnsProxy } from "../../modules/dns/state.svelte";
   import ImportItems from "../../modules/groups/dialogs/ImportItems.svelte";
   import GroupsView from "../../modules/groups/GroupsView.svelte";
   import JournalView from "../../modules/journal/JournalView.svelte";
@@ -41,7 +40,9 @@
     { value: "groups", label: "Groups", icon: LayoutList },
     { value: "subscriptions", label: "Subscriptions", icon: RSS, strokeWidth: 3 },
     { value: "journal", label: "Journal", icon: Journal },
-    { value: "settings", label: "Settings", icon: Settings },
+    ...(import.meta.env.VITE_KEENETIC
+      ? [{ value: "settings", label: "Settings", icon: Settings }]
+      : []),
   ];
 
   $effect(() => {
@@ -53,7 +54,7 @@
   });
 
   $effect(() => {
-    if (typeof window === "undefined" || (!navigation.hasUnsavedChanges && !dnsProxy.dirty)) return;
+    if (typeof window === "undefined" || !navigation.hasUnsavedChanges) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
@@ -222,11 +223,13 @@
       <Tabs.Content value="journal">
         <JournalView onExport={exportConfig} onImport={importConfig} />
       </Tabs.Content>
-      <Tabs.Content value="settings">
-        {#if navigation.activeTab === "settings"}
-          <SettingsView />
-        {/if}
-      </Tabs.Content>
+      {#if import.meta.env.VITE_KEENETIC}
+        <Tabs.Content value="settings">
+          {#if navigation.activeTab === "settings"}
+            <KeeneticPolicyView />
+          {/if}
+        </Tabs.Content>
+      {/if}
     </article>
   </Tabs.Root>
 </main>
