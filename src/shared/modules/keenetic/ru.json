@@ -9,5 +9,12 @@
   "Exclude: MT processes all devices except those in the selected policy": "Exclude: MT обрабатывает все устройства, кроме устройств выбранной политики",
   "Could not load policies. Reload the page to retry.": "Не удалось загрузить политики. Перезагрузите страницу для повтора.",
   "The filter will become active when the policy is available.": "Фильтр начнёт работать, когда политика станет доступна.",
-  "Choose which devices {app} processes using a Keenetic router policy.": "Выберите устройства, которые обрабатывает {app}, с помощью политики роутера Keenetic."
+  "RCI access token": "Токен доступа RCI",
+  "RCI token is configured.": "Токен RCI задан.",
+  "RCI token will be removed after saving.": "Токен RCI будет удалён после сохранения.",
+  "Enter new token to replace": "Введите новый токен для замены",
+  "Paste Keenetic RCI token": "Вставьте токен Keenetic RCI",
+  "Token must contain only printable ASCII characters without spaces.": "Токен должен содержать только печатные ASCII-символы без пробелов.",
+  "Remove": "Удалить",
+  "Cancel": "Отмена"
 }

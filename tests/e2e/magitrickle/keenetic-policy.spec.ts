@@ -20,6 +20,8 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
     writes: 0,
     listReads: 0,
     settingsReads: 0,
+    tokenConfigured: false,
+    tokenValue: "",
     listFailure: false,
     diskFailure: false,
   };
@@ -75,6 +77,18 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
         status: state.listFailure ? 502 : 200,
         json: state.listFailure ? { error: "RCI is unavailable" } : { policies: state.policies },
       });
+      return;
+    }
+    if (path === "/keenetic/token") {
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON() as { token?: string };
+        state.tokenValue = body.token ?? "";
+        state.tokenConfigured = state.tokenValue !== "";
+      } else if (req.method() === "DELETE") {
+        state.tokenValue = "";
+        state.tokenConfigured = false;
+      }
+      await route.fulfill({ json: { configured: state.tokenConfigured } });
       return;
     }
     if (path === "/groups") {
@@ -228,5 +242,33 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await page.getByRole("option", { name: /Unready.*Policy2/ }).click();
     await expect(policyWrap).toHaveClass(/missing/);
     await expect(policyTrigger).toHaveText("Unready");
+  });
+
+  test("saves and removes Keenetic RCI access token via shared Save button", async ({ page }) => {
+    const state = await mockBackend(page);
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+
+    const input = page.locator("#keenetic-rci-token");
+    await expect(input).toBeVisible();
+    await expect(input).toHaveAttribute("type", "text");
+
+    await input.fill("demo-rci-token");
+
+    const readsBefore = state.listReads;
+    const saveButton = page.locator(".page-controls #save-policy");
+    await expect(saveButton).toBeEnabled();
+    await saveButton.click();
+    await expect.poll(() => state.tokenValue).toBe("demo-rci-token");
+    await expect(input).toHaveValue("");
+    await expect.poll(() => state.listReads).toBeGreaterThan(readsBefore);
+
+    const removeButton = page.getByRole("button", { name: "Remove", exact: true });
+    await expect(removeButton).toBeVisible();
+    await removeButton.click();
+    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+    await saveButton.click();
+    await expect.poll(() => state.tokenConfigured).toBe(false);
+    await expect(removeButton).toHaveCount(0);
   });
 });

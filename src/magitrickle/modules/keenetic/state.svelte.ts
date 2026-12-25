@@ -27,6 +27,24 @@ export const policy = $state({
   listFailed: false,
 });
 
+export const rciToken = $state({
+  configured: false,
+  draft: "",
+  clearPending: false,
+  saving: false,
+});
+
+export function rciTokenDirty() {
+  return rciToken.clearPending || rciToken.draft.trim().length > 0;
+}
+
+export function rciTokenValid() {
+  if (rciToken.clearPending) return true;
+  const trimmed = rciToken.draft.trim();
+  if (!trimmed) return true;
+  return trimmed.length <= 4096 && !/[^\x21-\x7e]/.test(trimmed);
+}
+
 export function policyDirty() {
   return policy.persistencePending || JSON.stringify(policy.draft) !== policy.baseline;
 }
@@ -55,10 +73,15 @@ export async function loadPolicyPage() {
   if (policy.loading) return;
   policy.loading = true;
   policy.listing = true;
-  const [settingsResult, listResult] = await Promise.allSettled([
+  const [settingsResult, listResult, tokenResult] = await Promise.allSettled([
     fetcher.get<unknown>("/keenetic/policy", { timeoutMs: 5000 }),
     fetcher.get<{ policies: Policy[] }>("/keenetic/policies", { silent: true, timeoutMs: 5000 }),
+    fetcher.get<{ configured?: boolean }>("/keenetic/token", { silent: true, timeoutMs: 5000 }),
   ]);
+
+  if (tokenResult.status === "fulfilled" && typeof tokenResult.value?.configured === "boolean") {
+    rciToken.configured = tokenResult.value.configured;
+  }
 
   if (settingsResult.status === "fulfilled") {
     try {
@@ -126,5 +149,25 @@ export async function savePolicySettings() {
     throw error;
   } finally {
     policy.saving = false;
+  }
+}
+
+export async function saveRciTokenChanges() {
+  if (rciToken.saving || !rciTokenDirty()) return;
+  rciToken.saving = true;
+  try {
+    if (rciToken.clearPending) {
+      await fetcher.delete<{ configured?: boolean }>("/keenetic/token");
+      rciToken.configured = false;
+      rciToken.clearPending = false;
+      rciToken.draft = "";
+    } else {
+      const token = rciToken.draft.trim();
+      const res = await fetcher.put<{ configured?: boolean }>("/keenetic/token", { token });
+      rciToken.configured = Boolean(res?.configured);
+      rciToken.draft = "";
+    }
+  } finally {
+    rciToken.saving = false;
   }
 }

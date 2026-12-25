@@ -325,6 +325,7 @@ let keeneticPolicy = {
   policy_id: "",
   mode: "include" as "include" | "exclude",
 };
+let keeneticToken = "";
 
 function keeneticPolicyStatus() {
   if (!keeneticPolicy.enabled) {
@@ -364,6 +365,24 @@ app.put(`${API_BASE}/keenetic/policy`, async (c) => {
     mode: body.mode,
   };
   return c.json(keeneticPolicyStatus());
+});
+
+app.get(`${API_BASE}/keenetic/token`, (c) => c.json({ configured: keeneticToken !== "" }));
+app.put(`${API_BASE}/keenetic/token`, async (c) => {
+  const body = await c.req.json();
+  if (typeof body?.token !== "string") {
+    return c.json({ error: "Expected token (string)" }, 400);
+  }
+  const token = body.token.replace(/\r?\n$/, "");
+  if (token !== "" && (token.length > 4096 || /[^\x21-\x7e]/.test(token))) {
+    return c.json({ error: "invalid keenetic RCI token" }, 400);
+  }
+  keeneticToken = token;
+  return c.json({ configured: keeneticToken !== "" });
+});
+app.delete(`${API_BASE}/keenetic/token`, (c) => {
+  keeneticToken = "";
+  return c.json({ configured: false });
 });
 
 app.get(`${API_BASE}/dns/journal`, (c) => {
