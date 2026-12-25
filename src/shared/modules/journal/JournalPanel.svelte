@@ -573,8 +573,6 @@
             <tr class="details" aria-rowindex={rowNumber + 1}>
               <td colspan="4">
                 <dl aria-label={t("DNS query details")}>
-                  <dt>{t("Domain")}</dt>
-                  <dd>{row.domain}</dd>
                   <dt>{t("Client")}</dt>
                   <dd>{row.endpoint || row.client || "—"} · {row.protocol.toUpperCase()}</dd>
                   <dt>{t("Type")}</dt>
@@ -719,6 +717,7 @@
     border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   }
   .dns-table {
+    --time-column: 7rem;
     width: 100%;
     border-spacing: 0;
     background: var(--bg-dark);
@@ -754,7 +753,7 @@
     justify-content: center;
   }
   .time-column {
-    width: 7rem;
+    width: var(--time-column);
   }
   .client-column {
     width: 9.5rem;
@@ -785,6 +784,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .entry.open .domain .cell-value {
+    display: block;
+    white-space: normal;
   }
   .entry {
     cursor: pointer;
@@ -902,7 +905,7 @@
     background: var(--bg-medium);
   }
   .dns-table tr.details td {
-    padding: var(--space-3);
+    padding: var(--space-3) var(--space-2);
     font-size: var(--text-small);
   }
   .detail-actions {
@@ -916,11 +919,12 @@
   }
   dl {
     display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
-    gap: 0.35rem 0.8rem;
+    grid-template-columns: var(--time-column) minmax(0, 1fr);
+    row-gap: 0.35rem;
     margin: 0;
   }
   dl :global(dt) {
+    padding-inline-start: var(--space-5);
     color: var(--text-2);
   }
   dl :global(dd) {
@@ -944,10 +948,14 @@
   }
   @media (max-width: 700px) {
     .dns-table tr.details td {
-      padding: var(--space-1);
+      padding: var(--space-1) 0;
     }
     dl {
       grid-template-columns: max-content minmax(0, 1fr);
+      column-gap: var(--space-2);
+    }
+    dl :global(dt) {
+      padding-inline-start: 0;
     }
     .query-types {
       display: grid;

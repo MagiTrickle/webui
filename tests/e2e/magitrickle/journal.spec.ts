@@ -327,6 +327,8 @@ test.describe("DNS journal", () => {
     const details = page.locator(".journal-page .details");
     await expect(routed).not.toContainText("UDP");
     await expect(details).toContainText("UDP");
+    await expect(details.locator("dt").first()).toHaveText("Client");
+    await expect(details.locator("dt")).not.toContainText(["Domain"]);
     await expect(details.locator(".query-type")).toHaveText("IPv4 (A)");
     await expect(details.locator(".raw-query time")).toHaveText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
     await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
