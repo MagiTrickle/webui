@@ -573,6 +573,8 @@
             <tr class="details" aria-rowindex={rowNumber + 1}>
               <td colspan="4">
                 <dl aria-label={t("DNS query details")}>
+                  <dt>{t("Domain")}</dt>
+                  <dd>{row.domain}</dd>
                   <dt>{t("Client")}</dt>
                   <dd>{row.endpoint || row.client || "—"} · {row.protocol.toUpperCase()}</dd>
                   <dt>{t("Type")}</dt>
@@ -784,10 +786,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .entry.open .domain .cell-value {
-    display: block;
-    white-space: normal;
   }
   .entry {
     cursor: pointer;

@@ -476,11 +476,11 @@ test("DNS streaming controls and long records fit a phone viewport", async ({ pa
   const domain = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.example`;
   dns.emit({ ...liveQuery(), domain, client: "2001:db8:1234:5678:abcd:ef01:2345:6789" });
   await expect(region.locator("tbody tr")).toHaveCount(4);
-  const name = region.getByText(domain, { exact: true });
+  const name = region.locator(".entry").getByText(domain, { exact: true });
   await name.click();
-  await expect(region.locator(".details dt").first()).toHaveText("Client");
-  await expect(name).toHaveCount(1);
-  expect(await name.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  const fullDomain = region.locator(".details dd").first();
+  await expect(fullDomain).toHaveText(domain);
+  expect(await fullDomain.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await name.click();
   await region.locator('[data-select-trigger][aria-label="Device"]').click();
   await expect(page.getByRole("option", { name: "All devices", exact: true })).toBeVisible();
