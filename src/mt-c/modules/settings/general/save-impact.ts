@@ -14,6 +14,8 @@ export function requiresDnsRestart(current: GeneralSettings, next: GeneralSettin
     settings.dnsProxy.upstream.address,
     settings.dnsProxy.upstream.port,
     settings.dnsProxy.disableRemap53,
+    settings.dnsProxy.interceptAll ?? false,
+    settings.dnsProxy.interceptExclude ?? [],
     settings.dnsProxy.maxIdleConns,
     settings.dnsProxy.maxConcurrent,
     settings.dnsProxy.timeoutMs,
