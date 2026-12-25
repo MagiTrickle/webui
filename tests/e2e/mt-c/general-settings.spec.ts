@@ -38,6 +38,7 @@ async function backend(page: Page) {
     readFailure: null as "network" | "malformed" | null,
     previewFailure: null as "network" | "malformed" | "server" | "not-found" | null,
     runtimeActive: true,
+    canonicalMappedExclusion: false,
     previews: [] as SettingsWrite[],
     checkOperationId: null as string | null,
     checkReads: 0,
@@ -67,6 +68,11 @@ async function backend(page: Page) {
       if (state.applyFailure === "rollback_failed") state.runtimeActive = false;
     } else {
       state.settings = structuredClone(state.pending.settings);
+      if (state.canonicalMappedExclusion && state.settings.dnsProxy.interceptExclude) {
+        state.settings.dnsProxy.interceptExclude = state.settings.dnsProxy.interceptExclude.map(
+          (source) => (source === "::ffff:c000:201" ? "::ffff:192.0.2.1" : source),
+        );
+      }
       state.version = state.pending.version;
       state.operation = { ...state.operation, state: "succeeded" };
       state.runtimeActive = true;
@@ -1786,3 +1792,89 @@ for (const russian of [false, true]) {
     });
   }
 }
+
+test(
+  "external DNS interception validates exclusions, persists and survives mode changes",
+  process.env.VITE_ENTWARE_KN === "1" ? { tag: "@entware_kn" } : {},
+  async ({ page }) => {
+    const { state } = await backend(page);
+    await page.goto("/");
+    await openGeneral(page);
+    const toggle = page.getByRole("switch", {
+      name: "Intercept DNS queries to external servers",
+      exact: true,
+    });
+    await toggle.click();
+    const sources = page.getByRole("textbox", { name: "Excluded DNS sources", exact: true });
+    await sources.fill("resolver.lan");
+    await expect(sources).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#save-settings")).toBeDisabled();
+    await sources.fill("192.168.1.2, fd00::2\n10.0.0.0/8");
+    await confirmSave(page);
+    await applied(page);
+    expect(state.settings.dnsProxy.interceptAll).toBe(true);
+    expect(state.settings.dnsProxy.interceptExclude).toEqual([
+      "10.0.0.0/8",
+      "192.168.1.2",
+      "fd00::2",
+    ]);
+    await page.getByLabel("DNS processing mode", { exact: true }).click();
+    await page.getByRole("option", { name: "NFQUEUE (experimental)", exact: true }).click();
+    await expect(toggle).toHaveCount(0);
+    await confirmSave(page);
+    await applied(page);
+    expect(state.settings.dnsProxy.interceptAll).toBe(true);
+    await page.reload();
+    await showPage(page, "Settings");
+    await page.getByRole("tab", { name: "General", exact: true }).click();
+    await page.getByLabel("DNS processing mode", { exact: true }).click();
+    await page.getByRole("option", { name: "DNS proxy", exact: true }).click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(sources).toHaveValue("10.0.0.0/8\n192.168.1.2\nfd00::2");
+  },
+);
+
+test(
+  "older C backends retain unrelated settings saves without interception fields",
+  process.env.VITE_ENTWARE_KN === "1" ? { tag: "@entware_kn" } : {},
+  async ({ page }) => {
+    const { state } = await backend(page);
+    delete state.settings.dnsProxy.interceptAll;
+    delete state.settings.dnsProxy.interceptExclude;
+    await page.goto("/");
+    await openGeneral(page);
+    await expect(
+      page.getByRole("switch", { name: "Intercept DNS queries to external servers", exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("spinbutton", { name: "Response timeout (ms)", exact: true }).fill("7500");
+    await confirmSave(page);
+    await applied(page);
+    expect(state.writes[0].settings.dnsProxy).not.toHaveProperty("interceptAll");
+    expect(state.writes[0].settings.dnsProxy).not.toHaveProperty("interceptExclude");
+  },
+);
+
+test(
+  "canonical exclusion reply confirms the C settings operation",
+  process.env.VITE_ENTWARE_KN === "1" ? { tag: "@entware_kn" } : {},
+  async ({ page }) => {
+    const { state } = await backend(page);
+    state.canonicalMappedExclusion = true;
+    await page.goto("/");
+    await openGeneral(page);
+    await page
+      .getByRole("switch", { name: "Intercept DNS queries to external servers", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Excluded DNS sources", exact: true })
+      .fill("2001:0DB8::1/128, 192.168.2.42/24, ::ffff:c000:201, 2001:db8::1");
+    await confirmSave(page);
+    await applied(page);
+    expect(state.settings.dnsProxy.interceptExclude).toEqual([
+      "192.168.2.0/24",
+      "2001:db8::1",
+      "::ffff:192.0.2.1",
+    ]);
+    await expect(page.locator("#save-settings")).toBeDisabled();
+  },
+);

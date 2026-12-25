@@ -13,6 +13,8 @@ function fixture(): GeneralSettings {
       host: { address: "::", port: 3553 },
       upstream: { address: "127.0.0.1", port: 53 },
       disableRemap53: false,
+      interceptAll: false,
+      interceptExclude: [],
       disableFakePTR: false,
       disableDropAAAA: false,
       maxIdleConns: 10,
@@ -29,6 +31,12 @@ function fixture(): GeneralSettings {
 // Keep all 20 editable fields aligned with the native preview classification
 // test. The browser warns locally; the native PUT still enforces permission.
 const cases: { name: string; change: (settings: GeneralSettings) => void; restart: boolean }[] = [
+  { name: "dnsProxy.interceptAll", change: (s) => (s.dnsProxy.interceptAll = true), restart: true },
+  {
+    name: "dnsProxy.interceptExclude",
+    change: (s) => (s.dnsProxy.interceptExclude = ["192.168.1.2"]),
+    restart: true,
+  },
   { name: "dnsProxy.mode", change: (s) => (s.dnsProxy.mode = "nfqueue"), restart: true },
   {
     name: "dnsProxy.nfqueue.queueNum",

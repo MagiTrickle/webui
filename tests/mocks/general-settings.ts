@@ -10,6 +10,8 @@ export function generalSettings(): MockGeneralSettings {
       host: { address: "::", port: 3553 },
       upstream: { address: "127.0.0.1", port: 53 },
       disableRemap53: false,
+      interceptAll: false,
+      interceptExclude: [],
       disableFakePTR: false,
       disableDropAAAA: false,
       maxIdleConns: 10,
