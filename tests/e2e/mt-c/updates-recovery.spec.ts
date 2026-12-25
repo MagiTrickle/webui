@@ -190,10 +190,11 @@ test("a failed post-install version read retries only GET and keeps installation
   state.installed = "2.0.0";
   state.failedInfoReads = 1;
   state.status = { stage: "idle" }; // new daemon has no persisted success record
+  await expect.poll(() => state.infoReads).toBeGreaterThanOrEqual(2);
+  await expect(popup.getByRole("button", { name: "Updating…", exact: true })).toBeDisabled();
   await expect(
     popup.getByText("Installed version could not be confirmed", { exact: true }),
-  ).toBeVisible();
-  await expect(popup.getByRole("button", { name: "Updating…", exact: true })).toBeDisabled();
+  ).toHaveCount(0);
   await expect(popup.getByRole("button", { name: "Up to date", exact: true })).toBeDisabled({
     timeout: 10000,
   });
@@ -201,6 +202,40 @@ test("a failed post-install version read retries only GET and keeps installation
     popup.getByText("Installed version could not be confirmed", { exact: true }),
   ).toHaveCount(0);
   expect(state.infoReads).toBeGreaterThanOrEqual(3);
+  expect(state.installs).toBe(1);
+});
+
+test("reconnect error stays hidden during brief restart and appears after 20s", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await setup(page);
+  await page.goto("/");
+  const popup = await openPopup(page);
+  await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
+  state.failedStatusReads = 6;
+  await popup.getByRole("button", { name: "Update", exact: true }).click();
+  await expect.poll(() => state.statusFailures).toBe(1);
+  for (const delay of [3000, 4000, 5000, 6000]) {
+    const previous = state.statusFailures;
+    await page.clock.fastForward(delay);
+    await expect.poll(() => state.statusFailures).toBe(previous + 1);
+    await expect(
+      popup.getByText("Installed version could not be confirmed", { exact: true }),
+    ).toHaveCount(0);
+  }
+  await page.clock.fastForward(7000);
+  await expect.poll(() => state.statusFailures).toBe(6);
+  await expect(
+    popup.getByText("Installed version could not be confirmed", { exact: true }),
+  ).toBeVisible();
+  state.installed = "2.0.0";
+  state.status = { stage: "idle" };
+  await page.clock.fastForward(8000);
+  await expect(popup.getByRole("button", { name: "Up to date", exact: true })).toBeDisabled();
+  await expect(
+    popup.getByText("Installed version could not be confirmed", { exact: true }),
+  ).toHaveCount(0);
   expect(state.installs).toBe(1);
 });
 
