@@ -88,7 +88,6 @@
 >
   <PolicyForm
     title={t("Keenetic")}
-    appName="mt-c"
     {policy}
     {options}
     bind:enabled={policy.draft.enabled}

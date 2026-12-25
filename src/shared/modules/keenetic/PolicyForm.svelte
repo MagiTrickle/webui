@@ -10,13 +10,12 @@
   import Button from "../../components/ui/Button.svelte";
   import FormField from "../../components/ui/FormField.svelte";
   import Placeholder from "../../components/ui/Placeholder.svelte";
-  import SectionDescription from "../../components/ui/SectionDescription.svelte";
   import Select from "../../components/ui/Select.svelte";
   import SwitchField from "../../components/ui/SwitchField.svelte";
 
   type Props = {
     title: string;
-    appName: string;
+    showTitle?: boolean;
     policy: {
       loading: boolean;
       loaded: boolean;
@@ -37,7 +36,7 @@
 
   let {
     title,
-    appName,
+    showTitle = false,
     policy,
     enabled = $bindable(),
     mode = $bindable(),
@@ -62,13 +61,9 @@
   );
 </script>
 
-<h2 id="keenetic-policy-title" class="sr-only">{title}</h2>
-<SectionDescription>
-  {t("Choose which devices {app} processes using a Keenetic router policy.").replace(
-    "{app}",
-    appName,
-  )}
-</SectionDescription>
+<h2 id="keenetic-policy-title" class:section-title={showTitle} class:sr-only={!showTitle}>
+  {title}
+</h2>
 
 {#if !policy.loaded}
   <Placeholder variant={policy.failed ? "error" : "loading"} minHeight="auto">
@@ -143,6 +138,12 @@
     overflow: hidden;
     clip-path: inset(50%);
     border: 0;
+  }
+  .section-title {
+    margin: 0 0 var(--space-2);
+    padding-inline: var(--panel-inset);
+    color: var(--text);
+    font: 600 var(--text-body) / var(--line-height-body) var(--font);
   }
   fieldset {
     min-width: 0;

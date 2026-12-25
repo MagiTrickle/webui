@@ -71,6 +71,9 @@ test.describe("Header Settings", () => {
         await page.route("**/keenetic/policy", (route) =>
           route.fulfill({ json: { settings: { enabled: false, mode: "include", policy_id: "" } } }),
         );
+        await page.route("**/keenetic/token", (route) =>
+          route.fulfill({ json: { configured: false } }),
+        );
         const menu = page.locator(".mobile-dropdown-btn");
         const actions = page.locator(".page-controls-actions:visible");
         const open = async (name: string) => {
