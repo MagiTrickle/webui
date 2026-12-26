@@ -13,7 +13,6 @@
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
-  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
@@ -168,7 +167,6 @@
   open={addSubscriptionModal}
   existingUrls={store.data.map((subscription) => subscription.url)}
   onclose={() => (addSubscriptionModal = false)}
-  {FetchInterfaceSelect}
   {loadPreview}
   RouteSelect={InterfaceSelect}
   routeLabel={t("Interface")}

@@ -13,33 +13,31 @@
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
   import { t } from "../../data/locale.svelte";
   import RuleMenu from "../RuleMenu.svelte";
+  import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
   import { CloudSync, Link } from "../../components/ui/icons";
   import type { RuleErrors } from "../rule-errors";
 
   type Props = {
-    subscription: { id: string; name: string; url: string; interval?: number; lastUpdate?: number };
+    subscription: {
+      id: string;
+      name: string;
+      url: string;
+      interval?: number;
+      lastUpdate?: number;
+      fetchInterface?: string;
+    };
     urlError?: string | null;
     errors?: RuleErrors;
     normalize: () => void;
     intervalOptions?: Interval[];
-    inlineDownload?: Snippet;
-    download?: Snippet;
+    isFetchInterface?: (id: string) => boolean;
   };
-  let {
-    subscription,
-    urlError,
-    errors,
-    normalize,
-    intervalOptions,
-    inlineDownload,
-    download,
-  }: Props = $props();
+  let { subscription, urlError, errors, normalize, intervalOptions, isFetchInterface }: Props =
+    $props();
   let url = $state<HTMLInputElement>();
   const invalidReason = $derived(
     [urlError && t(urlError), errors && t("Invalid rules")].filter(Boolean).join(" · "),
@@ -80,7 +78,7 @@
     <span class="update-line">
       <span class="icon-wrap"><CloudSync size={14} /></span>
       <span class="update-text">{formatTime(subscription.lastUpdate)}</span>
-      <span class="update-sep">•</span>
+      <span class="update-sep" aria-hidden="true">•</span>
       <span class="update-interval">
         {#if subscription.interval !== 0}
           <span class="interval-label">{t("Update every")}</span>
@@ -91,9 +89,17 @@
           class="subscription-interval"
         />
       </span>
-      {@render inlineDownload?.()}
+      <span class="update-fetch">
+        <span class="update-sep" aria-hidden="true">•</span>
+        <span class="interval-label">{t("via")}</span>
+        <FetchInterfaceSelect
+          bind:value={subscription.fetchInterface}
+          {isFetchInterface}
+          class="subscription-fetch-interface"
+          title={t("Interface to download the list through")}
+        />
+      </span>
     </span>
-    {@render download?.()}
   </div>
   {#if invalidReason}
     <RuleMenu
@@ -184,6 +190,7 @@
   }
 
   .subscription-name {
+    text-overflow: ellipsis;
     border: none;
     background-color: transparent;
     font-size: 1.3rem;
@@ -205,9 +212,36 @@
     opacity: 0.5;
   }
 
-  .update-interval {
+  .update-interval,
+  .update-fetch {
     display: inline-flex;
     align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  /* Wrap the separator together with the download selector. */
+  .update-fetch .update-sep {
+    margin-right: 0.3rem;
+  }
+
+  .update-line :global([data-select-trigger]) {
+    padding: 0.1rem 0.3rem;
+    font-size: 0.85rem;
+    color: var(--text-2);
+  }
+
+  .update-line :global([data-select-trigger]:focus-visible) {
+    outline-offset: -2px;
+  }
+
+  .interval-label {
+    margin-right: 0.125rem;
+  }
+
+  .update-line :global(.selected-value) {
+    padding-left: 0;
   }
 
   @media (max-width: 700px) {

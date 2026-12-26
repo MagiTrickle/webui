@@ -271,7 +271,7 @@ test.describe("Subscriptions", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog.locator("#sub-url")).toBeFocused();
     await dialog.locator("#sub-url").fill("https://blocked.example/list.txt");
-    await dialog.locator("#sub-fetch-interface [data-select-trigger]").click();
+    await dialog.getByRole("button", { name: "Download via", exact: true }).click();
     await page.getByRole("option", { name: "wlan0" }).click();
     await dialog.getByRole("button", { name: "Next" }).click();
 
@@ -366,12 +366,13 @@ test.describe("Subscriptions", () => {
 
     await page.locator(".subscription-controls-actions button").last().click();
     const dialog = page.getByRole("dialog");
+    const download = dialog.getByRole("button", { name: "Download via", exact: true });
     const [urlBox, selectBox] = await Promise.all([
       dialog.locator("#sub-url").boundingBox(),
-      dialog.locator("#sub-fetch-interface").boundingBox(),
+      download.boundingBox(),
     ]);
     expect(Math.abs((selectBox?.width ?? 0) - (urlBox?.width ?? 0))).toBeLessThan(2);
-    await dialog.locator("#sub-fetch-interface [data-select-trigger]").click();
+    await download.click();
     await expect(page.getByRole("option", { name: "blackhole" })).toHaveCount(0);
     await expect(page.getByRole("option", { name: "wlan0" })).toBeVisible();
   });

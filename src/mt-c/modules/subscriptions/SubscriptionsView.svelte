@@ -12,7 +12,6 @@
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
-  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel, { intervalOptions } from "./components/SubscriptionPanel.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
@@ -23,6 +22,7 @@
 
   import { droppable } from "../../../shared/lib/dnd";
   import { fetcher } from "../../../shared/utils/fetcher";
+  import { isFetchInterface } from "../../utils/fetch-interface";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import { saveValidation } from "../rules/save-validation";
 
@@ -175,7 +175,7 @@
   {intervalOptions}
   existingUrls={store.data.map((subscription) => subscription.url)}
   onclose={() => (addSubscriptionModal = false)}
-  {FetchInterfaceSelect}
+  {isFetchInterface}
   {loadPreview}
   {RouteSelect}
   routeLabel={t("Route")}

@@ -947,7 +947,7 @@ test("hosts URL preview and Add remain a draft until the explicit Save button", 
   await hosts.getByRole("button", { name: "Add Subscription", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("URL", { exact: true }).fill(hostsUrl);
-  await expect(downloadSelect(dialog)).toContainText("System routing");
+  await expect(downloadSelect(dialog)).toContainText("Direct");
   await downloadSelect(dialog).click();
   await expect(page.getByRole("option", { name: "blackhole", exact: true })).toHaveCount(0);
   await page.getByRole("option", { name: "tun0", exact: true }).click();
@@ -1040,7 +1040,7 @@ test("hosts sync uses a one-off interface and keeps it unsaved until Save", asyn
   expect(state.unexpected).toEqual([]);
 });
 
-test("hosts mobile download failure keeps cached addresses and draft before clearing to system", async ({
+test("hosts mobile download failure keeps cached addresses and draft before switching to Direct", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1070,7 +1070,7 @@ test("hosts mobile download failure keeps cached addresses and draft before clea
   expect(state.subscriptions[0].fetchInterface).toBe("tun0");
   expect(state.subscriptionWrites).toEqual([]);
 
-  await selectDownload(page, card, "System routing");
+  await selectDownload(page, card, "Direct");
   state.source = [sourceRules()[1]];
   await sync();
   await expect.poll(() => state.syncs).toBe(2);
@@ -1079,7 +1079,7 @@ test("hosts mobile download failure keeps cached addresses and draft before clea
   expect(state.requests.filter(({ path }) => path.endsWith("/sync")).at(-1)?.body).toEqual({
     fetchInterface: "",
   });
-  await expect(downloadSelect(card)).toContainText("System routing");
+  await expect(downloadSelect(card)).toContainText("Direct");
   await expect(save).toBeEnabled();
   expect(state.subscriptions[0].fetchInterface).toBe("tun0");
   await save.click();
@@ -1089,7 +1089,7 @@ test("hosts mobile download failure keeps cached addresses and draft before clea
   await expect(save).toBeDisabled();
   await page.reload();
   const reloaded = await openHosts(page, "subscriptions");
-  await expect(downloadSelect(reloaded)).toContainText("System routing");
+  await expect(downloadSelect(reloaded)).toContainText("Direct");
   await expect(page.locator("#save-host-subscriptions")).toBeDisabled();
   expect(writesToRouting(state)).toEqual([]);
   expect(state.unexpected).toEqual([]);

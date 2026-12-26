@@ -8,7 +8,6 @@
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel, {
     intervalOptions,
   } from "../subscriptions/components/SubscriptionPanel.svelte";
@@ -23,6 +22,7 @@
   import { fetcher } from "../../../shared/utils/fetcher";
   import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
   import type { SubscriptionRule } from "../../types";
+  import { isFetchInterface } from "../../utils/fetch-interface";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     hostSubscriptionValidationError,
@@ -250,7 +250,7 @@
 
 <AddSubscriptionDialog
   open={adding}
-  {FetchInterfaceSelect}
+  {isFetchInterface}
   validateName={(name) => !!name.trim() && new TextEncoder().encode(name.trim()).length <= 255}
   {intervalOptions}
   validateUrl={validHostsUrl}
