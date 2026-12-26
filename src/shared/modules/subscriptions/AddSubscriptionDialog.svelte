@@ -3,7 +3,7 @@
 
   import Button from "../../components/ui/Button.svelte";
   import GenericDialog from "../../components/ui/GenericDialog.svelte";
-  import { interfaces } from "../../data/interfaces.svelte";
+  import { interfaces, waitForInterfaces } from "../../data/interfaces.svelte";
   import { t } from "../../data/locale.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
@@ -111,6 +111,7 @@
     pending = request;
     try {
       const result = await loadPreview(url, request.signal, fetchInterface);
+      await waitForInterfaces();
       // An input edit or a closed dialog invalidates even an already queued response.
       if (request.signal.aborted) return;
       route = { interface: interfaces.list[0]?.id ?? "" };

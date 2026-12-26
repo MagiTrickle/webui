@@ -1,5 +1,6 @@
 import { tick } from "svelte";
 
+import { waitForInterfaces } from "../../../shared/data/interfaces.svelte";
 import { t } from "../../../shared/data/locale.svelte";
 import { GroupDuplicates } from "../../../shared/modules/groups/group-duplicates.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
@@ -549,6 +550,7 @@ export class GroupsStore {
   async addGroup() {
     const origin = typeof document === "undefined" ? null : document.activeElement;
     const focusGeneration = ++this.#focusGeneration;
+    await waitForInterfaces();
     const group = defaultGroup();
     this.data.unshift(group);
     this.open_state[group.id] = true;
