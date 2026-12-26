@@ -126,9 +126,11 @@ for (const auth of [false, true]) {
     const menu = nav.locator(".mobile-dropdown-btn");
     const tabs = nav.getByRole("tablist");
     const resize = (width: number) => page.setViewportSize({ width, height: 900 });
-    await expect(nav.locator(".version-text")).toBeVisible();
+    const version = nav.getByRole("button", { name: /Software update:/ });
+    await expect(version.locator(".version-text")).toBeVisible();
+    await expect(version).toHaveText(build.split(" (")[0]);
+    if (auth) await expect(version.locator(".version-dot")).toBeVisible();
     await expect(nav.locator(".logout button")).toHaveCount(auth ? 1 : 0);
-    await expect(nav.locator(".version-text")).toHaveText(build.split(" (")[0]);
     await nav.locator(".info button").click();
     await expect(page.getByRole("dialog").locator(".build")).toHaveText(`Build: ${build}`);
     await page.keyboard.press("Escape");

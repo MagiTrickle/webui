@@ -17,7 +17,6 @@ const config: UpdateConfig = {
   packagePrefix: "magitrickle",
   storagePrefix: "magitrickle",
   allowPrereleaseTags: true,
-  devBadge: true,
 };
 
 const web = releaseWeb(config.repo);
