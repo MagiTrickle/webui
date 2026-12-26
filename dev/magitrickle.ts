@@ -7,6 +7,11 @@ import { streamSSE } from "hono/streaming";
 import type { JournalEntry } from "../src/magitrickle/modules/journal/types.ts";
 import type { Group, Interfaces } from "../src/magitrickle/types.ts";
 import {
+  DNS_HISTORY_MEMORY_LIMIT,
+  MAX_DNS_CAPACITY,
+  type CaptureState,
+} from "../src/shared/modules/journal/capture.ts";
+import {
   DEFAULT_GROUP_PRIORITY,
   DEFAULT_SUBSCRIPTION_PRIORITY,
   withPriorityDefault,
@@ -66,8 +71,9 @@ function randomLogLine() {
 
 let sse_id = 0;
 
-const JOURNAL_SIZE = 1000;
-const JOURNAL: JournalEntry[] = [];
+const JOURNAL: { entry: JournalEntry; bytes: number }[] = [];
+let journalBytes = 0;
+let journalDropped = 0;
 let journalEpoch = crypto.randomUUID().slice(0, 8);
 let journalNextId = 1;
 let journalTimer: ReturnType<typeof setInterval> | undefined;
@@ -162,7 +168,7 @@ function randomJournalEntry(): JournalEntry {
       ];
 
   return {
-    id: journalNextId++,
+    id: journalNextId,
     time: Date.now(),
     client,
     network: Math.random() < 0.9 ? "udp" : "tcp",
@@ -175,19 +181,35 @@ function randomJournalEntry(): JournalEntry {
 }
 
 function addJournalEntry() {
-  JOURNAL.push(randomJournalEntry());
-  if (JOURNAL.length > JOURNAL_SIZE) JOURNAL.splice(0, JOURNAL.length - JOURNAL_SIZE);
+  const entry = randomJournalEntry();
+  // The mock estimates retention using the UTF-8 payload size.
+  const bytes = new TextEncoder().encode(JSON.stringify(entry)).length;
+  if (bytes > DNS_HISTORY_MEMORY_LIMIT) journalDropped++;
+  else {
+    while (journalBytes + bytes > DNS_HISTORY_MEMORY_LIMIT || JOURNAL.length >= MAX_DNS_CAPACITY)
+      journalBytes -= JOURNAL.shift()!.bytes;
+    JOURNAL.push({ entry, bytes });
+    journalBytes += bytes;
+    journalNextId++;
+  }
   journalListeners.forEach((notify) => notify());
 }
 
-function captureState() {
-  return { enabled: journalTimer !== undefined, capacity: JOURNAL_SIZE };
+function captureState(): CaptureState {
+  return {
+    enabled: journalTimer !== undefined,
+    capacity: MAX_DNS_CAPACITY,
+    memory_limit: DNS_HISTORY_MEMORY_LIMIT,
+    memory_used: journalTimer !== undefined ? DNS_HISTORY_MEMORY_LIMIT : 0,
+    count: JOURNAL.length,
+    dropped: journalDropped,
+  };
 }
 
 function clearJournal() {
   JOURNAL.length = 0;
+  journalBytes = journalDropped = 0;
   journalEpoch = crypto.randomUUID().slice(0, 8);
-  journalNextId = 1;
   journalListeners.forEach((notify) => notify());
 }
 
@@ -392,12 +414,16 @@ app.delete(`${API_BASE}/keenetic/token`, (c) => {
   return c.json({ configured: false });
 });
 
-app.get(`${API_BASE}/system/dns/capture`, (c) => c.json(captureState()));
+app.get(`${API_BASE}/system/dns/capture`, (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(captureState());
+});
 app.put(`${API_BASE}/system/dns/capture`, async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
   if (
     !body ||
     typeof body !== "object" ||
+    Object.keys(body).length !== 1 ||
     !("enabled" in body) ||
     typeof body.enabled !== "boolean"
   )
@@ -419,27 +445,43 @@ app.get(`${API_BASE}/dns/journal`, (c) => {
   return streamSSE(c, async (stream) => {
     let seenEpoch: string | undefined;
     let last = 0;
+    let dropped = 0;
     let wake = Promise.withResolvers<void>();
     const notify = () => wake.resolve();
     journalListeners.add(notify);
     stream.onAbort(notify);
     try {
       while (!stream.aborted) {
-        if (seenEpoch !== journalEpoch) {
-          const resumed = !seenEpoch && epoch === journalEpoch && Number(idStr) < journalNextId;
+        const retained_from = JOURNAL[0]?.entry.id ?? journalNextId;
+        if (seenEpoch !== journalEpoch || last < retained_from - 1) {
+          const id = Number(idStr);
+          const resumed =
+            !seenEpoch &&
+            epoch === journalEpoch &&
+            Number.isSafeInteger(id) &&
+            id >= retained_from - 1 &&
+            id < journalNextId;
           seenEpoch = journalEpoch;
-          last = resumed ? Number(idStr) : 0;
+          last = resumed ? id : retained_from - 1;
+          dropped = journalDropped;
           await stream.writeSSE({
             event: "hello",
-            data: JSON.stringify({ size: JOURNAL_SIZE, enabled: captureState().enabled, resumed }),
+            data: JSON.stringify({ ...captureState(), size: MAX_DNS_CAPACITY, resumed }),
           });
+        } else if (dropped !== journalDropped) {
+          dropped = journalDropped;
+          await stream.writeSSE({ event: "capture", data: JSON.stringify(captureState()) });
         }
-        for (const entry of JOURNAL.filter((e) => e.id > last)) {
+        for (const { entry } of JOURNAL.filter(({ entry }) => entry.id > last)) {
           if (stream.aborted || seenEpoch !== journalEpoch) break;
           await stream.writeSSE({
             event: "entry",
             id: `${seenEpoch}:${entry.id}`,
-            data: JSON.stringify(entry),
+            data: JSON.stringify({
+              ...entry,
+              retained_from,
+              memory_used: DNS_HISTORY_MEMORY_LIMIT,
+            }),
           });
           last = entry.id;
         }

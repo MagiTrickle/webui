@@ -4,8 +4,8 @@
   import { t } from "../../data/locale.svelte";
   import type { RecordingControls } from "./recording.svelte";
 
-  type Props = { controls: RecordingControls; startMessage: string };
-  let { controls, startMessage }: Props = $props();
+  type Props = { controls: RecordingControls };
+  let { controls }: Props = $props();
   const action = $derived(controls.confirmation);
   const label = $derived(
     action === "clear"
@@ -19,7 +19,9 @@
       ? t("Clear DNS query history?")
       : action === "stop"
         ? t("DNS query history will be deleted for all viewers, and its memory will be freed.")
-        : startMessage,
+        : t(
+            "History storage will use up to 1 MiB of RAM, with additional memory for streaming and the interface. Recording continues after closing this page until stopped or the service restarts.",
+          ),
   );
   const close = () => (controls.confirmation = null);
   const confirm = () => void controls.confirm();

@@ -1,19 +1,22 @@
+import { parse } from "valibot";
+
 import { token } from "../../../shared/data/auth.svelte";
 import { JournalBuffer } from "../../../shared/modules/journal/buffer.svelte";
 
+import { parseCaptureState, type CaptureState } from "../../../shared/modules/journal/capture";
 import type { JournalAddition, JournalQuery } from "../../../shared/modules/journal/data";
+import { JournalHistory } from "../../../shared/modules/journal/history";
 import { dnsTypeCode } from "../../../shared/utils/dns-type";
 import { API_BASE, fetcher, HttpError } from "../../../shared/utils/fetcher";
 import { clientHost } from "./format";
 import { SSEParser } from "./sse";
-import type { JournalEntry, JournalHello } from "./types";
+import { JournalEntrySchema, type JournalEntry } from "./types";
 
 export type JournalStatus =
   | "idle"
   | "connecting"
   | "live"
   | "reconnecting"
-  | "disabled"
   | "busy"
   | "unavailable";
 export type MatchFilter = "all" | "matched" | "unmatched";
@@ -21,23 +24,6 @@ export type MatchFilter = "all" | "matched" | "unmatched";
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
 type JournalRecord = JournalQuery & { entry: JournalEntry };
-
-function readCapture(value: unknown) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !("enabled" in value) ||
-    typeof value.enabled !== "boolean" ||
-    !("capacity" in value) ||
-    typeof value.capacity !== "number" ||
-    !Number.isSafeInteger(value.capacity) ||
-    value.capacity < 0 ||
-    value.capacity > 100000 ||
-    (value.enabled && !value.capacity)
-  )
-    throw new Error("Invalid DNS recording status");
-  return { enabled: value.enabled, capacity: value.capacity };
-}
 
 export function entryMatchesQuery(
   { entry }: JournalRecord,
@@ -71,6 +57,7 @@ export function entryMatchesQuery(
  * tabs would starve the rest of the UI. On reconnect, Last-Event-ID resumes the stream.
  */
 export class JournalStore {
+  #history = new JournalHistory<JournalRecord>();
   #buffer = new JournalBuffer<JournalRecord>();
   /** Newest first. */
   get entries() {
@@ -81,8 +68,13 @@ export class JournalStore {
     return this.#buffer.pending;
   }
   status = $state<JournalStatus>("idle");
-  capacity = $state(0);
-  recording = $state<boolean | null>(null);
+  #capture = $state.raw<CaptureState | null>(null);
+  get recording() {
+    return this.#capture?.enabled ?? null;
+  }
+  get dropped() {
+    return this.#capture?.dropped;
+  }
 
   paused = $state(false);
   /** The user scrolled down the list: new rows must not push what they are reading. */
@@ -95,8 +87,6 @@ export class JournalStore {
   #lastEventId = "";
   #retryDelay = RECONNECT_MIN_MS;
   #retryTimer: number | null = null;
-  #incoming: JournalRecord[] = [];
-  #incomingStart = 0;
   #frame = 0;
 
   /** Connects or disconnects; safe to call repeatedly with the same value. */
@@ -132,19 +122,19 @@ export class JournalStore {
   }
 
   applyChange(result: unknown) {
-    const capture = readCapture(result);
-    this.#reset();
-    this.recording = capture.enabled;
-    this.capacity = capture.capacity;
+    this.#setCapture(parseCaptureState(result), true);
   }
 
-  #reset() {
+  #setCapture(capture: CaptureState, reset = false) {
+    this.#capture = capture;
+    if (!reset && capture.enabled && this.#history.capacity === capture.capacity) return;
     this.#lastEventId = "";
     this.paused = false;
     this.scrolledAway = false;
     this.#buffer.clear();
-    this.#incoming = [];
-    this.#incomingStart = 0;
+    this.#history.replace([], capture.capacity);
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
   }
 
   #disconnect() {
@@ -155,12 +145,12 @@ export class JournalStore {
     this.#abort?.abort();
     this.#abort = null;
     cancelAnimationFrame(this.#frame);
-    this.#flush();
+    if (this.#frame) this.#flush();
   }
 
   #scheduleReconnect() {
     if (!this.#wanted || this.#retryTimer !== null) return;
-    // "disabled" and "busy" stay on screen while retrying: the server's answer is not going to change soon.
+    // "busy" stays on screen while retrying: the server's answer is not going to change soon.
     if (this.status === "live" || (this.status === "connecting" && this.#connectedOnce)) {
       this.status = "reconnecting";
     }
@@ -181,7 +171,7 @@ export class JournalStore {
     // On older daemons opening the stream itself starts recording. Check
     // for explicit recording controls before every new connection.
     try {
-      const capture = readCapture(
+      const capture = parseCaptureState(
         await fetcher.get<unknown>("/system/dns/capture", {
           signal: abort.signal,
           timeoutMs: 8000,
@@ -190,9 +180,7 @@ export class JournalStore {
         }),
       );
       if (abort.signal.aborted) return;
-      if (!capture.enabled) this.#reset();
-      this.recording = capture.enabled;
-      this.capacity = capture.capacity;
+      this.#setCapture(capture);
     } catch (error) {
       if (abort.signal.aborted) return;
       this.status = "unavailable";
@@ -235,6 +223,8 @@ export class JournalStore {
       throw new Error("journal stream closed");
     } catch (error) {
       if (abort.signal.aborted) return;
+      // A rejected event must not leave a live stream behind on retry.
+      abort.abort();
       console.warn("DNS journal:", error);
       this.#scheduleReconnect();
     }
@@ -242,23 +232,23 @@ export class JournalStore {
 
   #handle(event: string, data: string, id: string | undefined) {
     if (event === "hello") {
-      const hello = JSON.parse(data) as JournalHello;
-      const capture = readCapture({ enabled: hello.enabled, capacity: hello.size });
-      if (typeof hello.resumed !== "boolean") throw new Error("Invalid journal cursor status");
+      const hello = JSON.parse(data) as { size?: unknown; resumed?: unknown };
+      const capture = parseCaptureState(hello);
+      if (hello.size !== capture.capacity || typeof hello.resumed !== "boolean")
+        throw new Error("Invalid journal cursor status");
       // Stop and clear invalidate every viewer's cursor, including held rows.
-      if (!hello.resumed || !capture.enabled) this.#reset();
-      this.capacity = capture.capacity;
-      this.recording = capture.enabled;
-      this.#buffer.update(this.#buffer.latest, this.capacity, this.held);
-      if (hello.size > 0) this.#connectedOnce = true;
-      this.status = hello.size > 0 ? "live" : "disabled";
+      this.#setCapture(capture, !hello.resumed);
+      this.#connectedOnce = true;
+      this.status = "live";
       this.#retryDelay = RECONNECT_MIN_MS;
       return;
     }
+    if (event === "capture") {
+      this.#setCapture(parseCaptureState(JSON.parse(data)));
+      return;
+    }
     if (event !== "entry" || !this.recording) return;
-    if (id) this.#lastEventId = id;
-    if (this.capacity < 1) return;
-    const entry = JSON.parse(data) as JournalEntry;
+    const entry = parse(JournalEntrySchema, JSON.parse(data));
     const record: JournalRecord = {
       id: entry.id,
       time_ms: entry.time,
@@ -271,29 +261,14 @@ export class JournalStore {
       responseError: entry.rcode === "NOERROR" ? undefined : entry.rcode,
       entry,
     };
-    // Bound arrivals even if many SSE chunks are handled before the next frame.
-    if (this.#incoming.length < this.capacity) this.#incoming.push(record);
-    else {
-      this.#incoming[this.#incomingStart] = record;
-      this.#incomingStart = (this.#incomingStart + 1) % this.capacity;
-    }
-    this.#scheduleFlush();
-  }
-
-  /** Batches entries per frame: a burst of DNS answers must not re-render the list per message. */
-  #scheduleFlush() {
+    if (!this.#history.ingest(record, entry.retained_from)) return;
+    if (id) this.#lastEventId = id;
     if (!this.#frame) this.#frame = requestAnimationFrame(() => this.#flush());
   }
 
+  /** Publish one immutable snapshot per frame, even for a burst of DNS answers. */
   #flush() {
     this.#frame = 0;
-    if (!this.#incoming.length) return;
-    const batch = [
-      ...this.#incoming.slice(this.#incomingStart),
-      ...this.#incoming.slice(0, this.#incomingStart),
-    ].reverse();
-    this.#incoming = [];
-    this.#incomingStart = 0;
-    this.#buffer.append(batch, this.capacity, this.held);
+    this.#buffer.update(this.#history.rows, this.#history.capacity, this.held);
   }
 }

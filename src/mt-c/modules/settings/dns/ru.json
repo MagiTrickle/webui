@@ -1,6 +1,5 @@
 {
   "Live": "В реальном времени",
   "Paused": "Приостановлено",
-  "DNS history unavailable; DNS forwarding is still running.": "Журнал DNS недоступен. Обработка DNS-запросов продолжает работать.",
-  "Queries not recorded": "Не удалось записать запросы"
+  "DNS history unavailable; DNS forwarding is still running.": "Журнал DNS недоступен. Обработка DNS-запросов продолжает работать."
 }

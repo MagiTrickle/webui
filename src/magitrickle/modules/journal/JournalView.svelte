@@ -44,12 +44,6 @@
   const notice = $derived.by(() => {
     if (store.status === "unavailable")
       return { variant: "error" as const, text: t("Failed to load DNS queries") };
-    if (store.status === "disabled")
-      return {
-        variant: "neutral" as const,
-        text: t("DNS journal is disabled"),
-        subtitle: t("Set app.dnsJournal.size in the config"),
-      };
     if (store.status === "busy")
       return {
         variant: "error" as const,
@@ -78,10 +72,7 @@
   aria-label={t("DNS queries")}
   aria-busy={controls.busy || store.status === "connecting"}
   use:section={() =>
-    controls.section(
-      recording,
-      store.recording === null || store.capacity === 0 || store.status === "unavailable",
-    )}
+    controls.section(recording, store.recording === null || store.status === "unavailable")}
 >
   <JournalPanel
     {active}
@@ -89,12 +80,10 @@
     matches={(row, text, added) => entryMatchesQuery(row, text, filter, added)}
     searchLabel={t("Domain, client, IP or group...")}
     {recording}
+    dropped={store.dropped}
     paused={store.paused}
     onpause={() => store.togglePaused()}
     {controls}
-    startMessage={t(
-      "DNS history will be stored in RAM. Recording continues after closing this page until stopped or the service restarts.",
-    )}
     buffer={{
       count: store.pending.length,
       show: showNew,

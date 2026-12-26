@@ -26,8 +26,6 @@
   "Reconnecting...": "Переподключение...",
   "Connecting...": "Подключение...",
   "Domain, client, IP or group...": "Домен, клиент, IP или группа...",
-  "Set app.dnsJournal.size in the config": "Задайте app.dnsJournal.size в конфиге",
-  "DNS journal is disabled": "Журнал DNS выключен",
   "Close the journal in other tabs": "Закройте журнал в других вкладках",
   "Too many open journals": "Открыто слишком много журналов",
   "Also matched, but overridden": "Тоже совпали, но перекрыты",
@@ -45,6 +43,5 @@
   "Failed to import config": "Ошибка импорта конфига",
   "Failed to load groups": "Ошибка загрузки групп",
   "Up to date": "Актуальная версия",
-  "Release notes": "Описание",
-  "DNS history will be stored in RAM. Recording continues after closing this page until stopped or the service restarts.": "История DNS-запросов будет храниться в оперативной памяти. Запись продолжится после закрытия страницы до её отключения или перезапуска сервиса."
+  "Release notes": "Описание"
 }

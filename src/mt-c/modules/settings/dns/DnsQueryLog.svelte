@@ -11,11 +11,12 @@
   import type { GroupsStore } from "../../groups/groups.svelte";
   import type { SubscriptionsStore } from "../../subscriptions/subscriptions.svelte";
 
+  import { parseCaptureState, type CaptureState } from "../../../../shared/modules/journal/capture";
   import { journalRuleAdder } from "../../../../shared/modules/journal/data";
   import { API_BASE } from "../../../../shared/utils/fetcher";
   import { defaultRule } from "../../../utils/defaults";
   import { groupDnsBursts, type DnsQuery } from "./data";
-  import { createDnsHistory, parseCaptureState, type CaptureState } from "./history";
+  import { createDnsHistory } from "./history";
   import translations from "./ru.json";
   import { subscribeDnsQueries, type StreamState } from "./stream";
 
@@ -163,9 +164,6 @@
     dropped={capture?.dropped}
     {controls}
     onpause={() => (paused = !paused)}
-    startMessage={t(
-      "History storage will use up to 1 MiB of RAM, with additional memory for streaming and the interface. Recording continues after closing this page until stopped or the service restarts.",
-    )}
     buffer={{ count: buffer.pending.length, show: showNew, setScrolledAway }}
     searchLabel={t("Search domain")}
     placeholder={t("Search domains...")}

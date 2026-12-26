@@ -1,37 +1,46 @@
-export type JournalAnswer = {
-  name: string;
-  type: string;
-  value: string;
-  ttl: number;
-};
+import {
+  array,
+  boolean,
+  number,
+  object,
+  optional,
+  picklist,
+  string,
+  type InferOutput,
+} from "valibot";
 
-export type JournalMatch = {
-  kind: "group" | "subscription";
-  id: string;
-  name: string;
-  ruleId: string;
-  ruleType: string;
-  rule: string;
+const AnswerSchema = object({
+  name: string(),
+  type: string(),
+  value: string(),
+  ttl: number(),
+});
+
+const MatchSchema = object({
+  kind: picklist(["group", "subscription"]),
+  id: string(),
+  name: string(),
+  ruleId: string(),
+  ruleType: string(),
+  rule: string(),
   /** Name from the answer that matched the rule (the query itself or a CNAME). */
-  domain: string;
-};
+  domain: string(),
+});
+export type JournalMatch = InferOutput<typeof MatchSchema>;
 
-export type JournalEntry = {
-  id: number;
-  time: number;
-  client: string;
-  network: string;
-  name: string;
-  type: string;
-  rcode: string;
-  answers: JournalAnswer[];
-  droppedAAAA?: boolean;
+export const JournalEntrySchema = object({
+  id: number(),
+  retained_from: number(),
+  time: number(),
+  client: string(),
+  network: string(),
+  name: string(),
+  type: string(),
+  rcode: string(),
+  answers: array(AnswerSchema),
+  droppedAAAA: optional(boolean()),
   /** Matched rule sets in the order they are applied: the last one wins. */
-  matches: JournalMatch[];
-};
+  matches: array(MatchSchema),
+});
 
-export type JournalHello = {
-  size: number;
-  enabled: boolean;
-  resumed: boolean;
-};
+export type JournalEntry = Omit<InferOutput<typeof JournalEntrySchema>, "retained_from">;

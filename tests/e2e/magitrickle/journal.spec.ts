@@ -14,6 +14,7 @@ type Match = {
 
 type Entry = {
   id: number;
+  retained_from?: number;
   time: number;
   client: string;
   network: string;
@@ -129,6 +130,7 @@ async function liveStream(page: Page, snapshot: (cursor: string) => string) {
 type JournalServer = {
   /** Only an explicitly enabled server retains new entries. */
   push(...entries: Entry[]): void;
+  drop(count: number): void;
   enabled: boolean;
   writes: ("start" | "stop" | "clear")[];
   reads: number;
@@ -185,7 +187,7 @@ async function setup(
   page: Page,
   options: {
     initial?: Entry[];
-    size?: number;
+    incompleteCapture?: boolean;
     status?: number;
     legacy?: boolean;
     live?: boolean;
@@ -198,6 +200,7 @@ async function setup(
 ): Promise<JournalServer> {
   const server: JournalServer = {
     push: () => {},
+    drop: () => {},
     enabled: options.initial !== undefined,
     writes: [],
     reads: 0,
@@ -210,14 +213,25 @@ async function setup(
   };
   let subscriptionsData = structuredClone(options.subscriptions ?? subscriptions);
   server.setSubscriptions = (list) => (subscriptionsData = structuredClone(list));
-  const capacity = options.size ?? 1000;
+  const capacity = 50000;
   let queue = [...(options.initial ?? [])];
   let epoch = EPOCH;
-  const frame = (e: Entry) => `id: ${epoch}:${e.id}\nevent: entry\ndata: ${JSON.stringify(e)}\n\n`;
+  let dropped = 0;
+  const capture = () => ({
+    enabled: server.enabled,
+    capacity,
+    count: queue.length,
+    memory_limit: 1048576,
+    memory_used: server.enabled ? 1048576 : 0,
+    dropped,
+  });
+  const frame = (e: Entry) =>
+    `id: ${epoch}:${e.id}\nevent: entry\ndata: ${JSON.stringify({ ...e, retained_from: queue[0].id, memory_used: capture().memory_used })}\n\n`;
   function snapshot(cursor: string) {
-    const resumed = cursor.startsWith(`${epoch}:`);
-    const last = resumed ? Number(cursor.split(":")[1]) : 0;
-    const hello = { size: capacity, enabled: server.enabled, resumed };
+    const id = Number(cursor.split(":")[1]);
+    const resumed = cursor.startsWith(`${epoch}:`) && id >= (queue[0]?.id ?? 1) - 1;
+    const last = resumed ? id : 0;
+    const hello = { ...capture(), size: capacity, resumed };
     return (
       `event: hello\ndata: ${JSON.stringify(hello)}\n\n` +
       queue
@@ -229,12 +243,22 @@ async function setup(
   const broadcast = options.live ? await liveStream(page, snapshot) : undefined;
   server.push = (...entries) => {
     if (!server.enabled) return;
-    queue.push(...entries);
-    broadcast?.(entries.map(frame).join(""));
+    const messages = entries.map((e) => {
+      const retained = e.retained_from;
+      if (retained !== undefined) queue = queue.filter((old) => old.id >= retained);
+      queue.push(e);
+      return frame(e);
+    });
+    broadcast?.(messages.join(""));
+  };
+  server.drop = (count) => {
+    dropped += count;
+    broadcast?.(`event: capture\ndata: ${JSON.stringify(capture())}\n\n`);
   };
   function reset() {
     epoch = crypto.randomUUID().slice(0, 8);
     queue = [];
+    dropped = 0;
     broadcast?.(snapshot(""));
   }
   server.rematch = (name, matches) => {
@@ -272,24 +296,24 @@ async function setup(
     if (request.method() === "GET") {
       server.reads++;
       if (options.legacy) return route.fulfill({ status: 404 });
+      if (options.incompleteCapture) return route.fulfill({ json: { enabled: false, capacity } });
     } else {
       expect(request.method()).toBe("PUT");
       const body = request.postDataJSON();
       expect(body).toEqual({ enabled: expect.any(Boolean) });
       server.writes.push(body.enabled ? "start" : "stop");
-      if (!capacity) return route.fulfill({ status: 409 });
       if (body.enabled !== server.enabled) {
         server.enabled = body.enabled;
         reset();
       }
     }
-    return route.fulfill({ json: { enabled: server.enabled, capacity } });
+    return route.fulfill({ json: capture() });
   });
   await context.route("**/system/dns/queries", (route) => {
     expect(route.request().method()).toBe("DELETE");
     server.writes.push("clear");
     reset();
-    return route.fulfill({ json: { enabled: server.enabled, capacity, cleared: true } });
+    return route.fulfill({ json: { ...capture(), cleared: true } });
   });
   if (!options.live)
     await context.route("**/dns/journal", async (route: Route) => {
@@ -447,6 +471,27 @@ test.describe("DNS journal", () => {
     await expect(details).toHaveCount(1);
     await routed.locator(".row").click();
     await expect(details).toHaveCount(0);
+  });
+
+  test("shows TXT answers and PTR requests without a response", async ({ page }) => {
+    const reverse = "1.0.0.127.in-addr.arpa";
+    await setup(page, {
+      initial: [
+        entry("txt.example", [], {
+          type: "TXT",
+          answers: [{ name: "txt.example", type: "TXT", value: "test record", ttl: 60 }],
+        }),
+        entry(reverse, [], { type: "PTR", rcode: "NO_RESPONSE", answers: [] }),
+      ],
+    });
+    const ptr = row(page, reverse);
+    await expect(ptr.locator(".rcode")).toHaveText("NO_RESPONSE");
+    await ptr.locator(".row").click();
+    await row(page, "txt.example").locator(".row").click();
+    const details = page.locator(".journal-page .details");
+    await expect(details.locator(".query-type")).toHaveText(["PTR", "TXT"]);
+    await expect(details.first()).toContainText("NO_RESPONSE");
+    await expect(details.last().locator(".answer-value")).toHaveText("test record");
   });
 
   test("jumps to the matched rule in a group", async ({ page }) => {
@@ -1015,10 +1060,12 @@ test.describe("DNS journal", () => {
     expect(server.authHeaders[0]).toBe("Bearer test-token");
   });
 
-  test("tells that the journal is disabled", async ({ page }) => {
-    const server = await setup(page, { size: 0 });
-    await expect(page.getByText("DNS journal is disabled")).toBeVisible();
+  test("never opens the stream with an incomplete capture status", async ({ page }) => {
+    const server = await setup(page, { incompleteCapture: true });
+    await expect(page.getByText("Failed to load DNS queries")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start recording" })).toBeDisabled();
+    expect(server.reads).toBeGreaterThan(0);
+    expect(server.requests).toEqual([]);
     expect(server.writes).toEqual([]);
   });
 
@@ -1055,6 +1102,7 @@ test.describe("DNS journal", () => {
     await start.click();
     const dialog = page.getByRole("dialog", { name: "Enable DNS recording?", exact: true });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("up to 1 MiB of RAM");
     await expect(dialog).toContainText("Recording continues after closing this page");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
@@ -1076,6 +1124,52 @@ test.describe("DNS journal", () => {
     await page.reload();
     await expect(rows(page).locator(".name")).toHaveText(["recorded.org"]);
     expect(server.writes).toEqual(["start"]);
+  });
+
+  test("byte eviction trims previous rows and a burst of held arrivals", async ({ page }) => {
+    const server = await setup(page, {
+      live: true,
+      initial: [entry("one.org"), entry("two.org")],
+    });
+    const domains = rows(page).locator(".name");
+    await expect(domains).toHaveText(["two.org", "one.org"]);
+    server.push(entry("three.org", [], { retained_from: 2 }));
+    await expect(domains).toHaveText(["three.org", "two.org"]);
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    server.push(entry("four.org"), entry("five.org", [], { retained_from: 5 }), entry("six.org"));
+    const resume = page.getByRole("button", { name: "Resume: 2", exact: true });
+    await expect(resume).toBeVisible();
+    await expect(domains).toHaveText(["three.org", "two.org"]);
+    await resume.click();
+    await expect(domains).toHaveText(["six.org", "five.org"]);
+    await page.reload();
+    await expect(domains).toHaveText(["six.org", "five.org"]);
+  });
+
+  test("dropped counts update without an entry and reset with the recording", async ({ page }) => {
+    const server = await setup(page, { live: true, initial: [entry("kept.org")] });
+    const count = page.locator(".journal-page .dropped-count");
+    await expect(rows(page)).toHaveCount(1);
+    server.drop(3);
+    await expect(count).toHaveText("Queries not recorded: 3");
+    await expect(rows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(count).toHaveText("Queries not recorded: 3");
+    await confirm(page, "Clear history");
+    await expect(count).toHaveCount(0);
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    server.push(entry("after.org"));
+    await expect(rows(page).locator(".name")).toHaveText(["after.org"]);
+    server.drop(1);
+    await expect(count).toHaveText("Queries not recorded: 1");
+    await confirm(page, "Stop recording");
+    server.push(entry("ignored.org"));
+    await page.reload();
+    await expect(page.getByText("DNS recording is off")).toBeVisible();
+    await confirm(page, "Start recording");
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    await expect(count).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
   });
 
   test("other viewers follow start, clear and stop, including held rows", async ({

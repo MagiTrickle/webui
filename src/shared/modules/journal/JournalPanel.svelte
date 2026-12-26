@@ -60,7 +60,6 @@
     paused: boolean;
     onpause: () => void;
     controls: RecordingControls;
-    startMessage: string;
     dropped?: number;
     status?: string;
     notice?: Notice;
@@ -87,7 +86,6 @@
     paused,
     onpause,
     controls,
-    startMessage,
     dropped,
     status,
     notice,
@@ -361,7 +359,7 @@
   </Tooltip>
 {/snippet}
 
-<RecordingDialog {controls} {startMessage} />
+<RecordingDialog {controls} />
 <div bind:this={top} class="top" aria-hidden="true"></div>
 <PanelSurface class="dns-panel">
   {#snippet header()}
