@@ -1,11 +1,7 @@
 import { test } from "bun:test";
 import { strict as assert } from "node:assert";
 
-import {
-  prepareGroupSave,
-  readGroups,
-  snapshotGroupRules,
-} from "../../../src/mt-c/modules/groups/group-payload";
+import { prepareGroupSave, readGroups } from "../../../src/mt-c/modules/groups/group-payload";
 import type { Group } from "../../../src/mt-c/types";
 
 const buildGroupUpdate = (...args: Parameters<typeof prepareGroupSave>) =>
@@ -28,7 +24,7 @@ const large = (): Group => ({
 });
 test("50k group metadata and one-rule edits do not resend rule arrays", () => {
   const group = large();
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   group.name = "renamed";
   let payload = buildGroupUpdate(group, baseline);
   assert(!("rules" in payload));
@@ -42,7 +38,7 @@ test("50k group metadata and one-rule edits do not resend rule arrays", () => {
 });
 test("new/imported/reordered groups preserve full desired rule order", () => {
   const group = large();
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   assert("rules" in buildGroupUpdate(group, undefined));
   group.rules.reverse();
   const payload = buildGroupUpdate(group, baseline);
@@ -52,7 +48,7 @@ test("new/imported/reordered groups preserve full desired rule order", () => {
 
 test("group priority updates preserve profiles and allow switching to a direct route", () => {
   const group = large();
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   group.priority = 900;
   group.profile = "shared";
   const metadata = buildGroupUpdate(group, baseline);
@@ -72,7 +68,7 @@ test("group priority updates preserve profiles and allow switching to a direct r
 test("blank drafts are omitted before choosing a patch or a full replacement", () => {
   const group = large();
   group.rules = group.rules.slice(0, 2);
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   const blank = { ...group.rules[0], id: "cccccccc", name: " ", rule: "  " };
   group.rules.unshift(blank);
   group.rules[1].enable = false;
@@ -99,7 +95,7 @@ test("legacy rule names survive pattern edits, reordering and replacement", () =
   group.rules = group.rules.slice(0, 2);
   const [legacy, unnamed] = group.rules;
   legacy.name = " Старое имя ";
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   legacy.rule = "new.example.com";
   unnamed.enable = false;
   const patch = buildGroupUpdate(group, baseline);
@@ -125,7 +121,7 @@ test("compact replies use only matching submitted rows and canonical group metad
   const group = large();
   const base = "0000000000000001";
   const next = "0000000000000002";
-  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  const baseline = structuredClone(group.rules);
   group.rules[49999].rule = "edited.example";
   group.rules.push({ ...group.rules[0], id: "99999999", rule: "" });
   const sent = prepareGroupSave(group, baseline, base);
@@ -157,4 +153,28 @@ test("compact replies use only matching submitted rows and canonical group metad
   assert.throws(() => readGroups({ groups: [summary] }, [prepareGroupSave(group)]));
   const full = { ...metadata, rules: [baseline[2]] };
   assert.deepEqual(readGroups({ groups: [full] }, [sent]).groups, [full]);
+});
+
+test("a pending save shares only unchanged baseline rows and stays isolated from the editor", () => {
+  const group = large();
+  group.rules.length = 3;
+  const baseline = structuredClone(group.rules);
+  group.rules[1].rule = "submitted.example";
+  const patch = prepareGroupSave(group, baseline, "1234567812345678");
+  assert.equal(patch.rules[0], baseline[0]);
+  assert.notEqual(patch.rules[1], group.rules[1]);
+  assert.equal(patch.rules[2], baseline[2]);
+  assert("ruleChanges" in patch.payload);
+  group.rules[0].rule = "local.example";
+  group.rules[1].rule = "changed-again.example";
+  group.name = "Another name";
+  assert.equal(patch.rules[0].rule, "item0.example.com");
+  assert.equal(patch.rules[1].rule, "submitted.example");
+  assert.equal(patch.payload.ruleChanges[0].rule, "submitted.example");
+  assert.equal(patch.payload.name, "group");
+  group.rules.reverse();
+  const full = prepareGroupSave(group, baseline);
+  assert("rules" in full.payload && full.payload.rules);
+  group.rules[0].rule = "pending.example";
+  assert.equal(full.payload.rules[0].rule, "item2.example.com");
 });

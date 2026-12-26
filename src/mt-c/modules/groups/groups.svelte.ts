@@ -26,10 +26,10 @@ import type { SaveValidationTarget } from "../rules/save-validation";
 import {
   compactGroups,
   GroupResponseError,
+  indexGroupRules,
   isBlankGroupRule,
   prepareGroupSave,
   readGroups,
-  snapshotGroupRules,
   type GroupsReply,
 } from "./group-payload";
 import {
@@ -233,7 +233,7 @@ export class GroupsStore {
       if (generation !== this.#loadGeneration) return;
       if (options.preserveDrafts) this.tracker.rebase(fetched);
       else this.tracker = new ChangeTracker(fetched);
-      this.#savedRules = snapshotGroupRules(fetched);
+      this.#savedRules = indexGroupRules(fetched);
       this.#ruleRevisions = revisions;
       this.markDataRevision();
       if (typeof window !== "undefined") {
@@ -263,7 +263,7 @@ export class GroupsStore {
       withPriorityDefault(group, DEFAULT_GROUP_PRIORITY),
     );
     this.#loadGeneration++;
-    this.#savedRules = snapshotGroupRules(saved);
+    this.#savedRules = indexGroupRules(saved);
     this.#ruleRevisions.clear();
     this.tracker.reset(saved);
     this.tracker.replaceDraft(next);
@@ -382,15 +382,9 @@ export class GroupsStore {
     overlay.show(t("saving changes..."));
     let removed = 0;
     try {
-      const sent = $state
-        .snapshot(this.data)
-        .map((group) =>
-          prepareGroupSave(
-            group,
-            this.#savedRules.get(group.id),
-            this.#ruleRevisions.get(group.id),
-          ),
-        );
+      const sent = this.tracker.rawData.map((group) =>
+        prepareGroupSave(group, this.#savedRules.get(group.id), this.#ruleRevisions.get(group.id)),
+      );
       const groups = sent.map((item) => item.payload);
       removed = sent.reduce((sum, item) => sum + item.removed, 0);
       const { groups: savedGroups, revisions } = readGroups(
@@ -398,7 +392,7 @@ export class GroupsStore {
         sent,
       );
       // reset() detaches both tracker copies from this response.
-      this.#savedRules = new Map(savedGroups.map((group) => [group.id, group.rules]));
+      this.#savedRules = indexGroupRules(savedGroups);
       this.#ruleRevisions = revisions;
       this.tracker.reset(savedGroups);
       this.persistencePending = false;
@@ -411,7 +405,7 @@ export class GroupsStore {
         // Runtime apply succeeded (including newly assigned IDs), disk write did
         // not. Retry against that exact live baseline while still warning about
         // unsaved data, even when there are no additional editor changes.
-        this.#savedRules = snapshotGroupRules(applied);
+        this.#savedRules = indexGroupRules(applied);
         this.#ruleRevisions.clear();
         this.tracker.reset(applied);
         this.persistencePending = true;

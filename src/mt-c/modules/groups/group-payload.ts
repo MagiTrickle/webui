@@ -22,37 +22,32 @@ export function groupForSave(group: Group): Group {
 }
 
 export function prepareGroupSave(group: Group, baseline?: readonly Rule[], revision?: string) {
-  const filtered = groupForSave(group);
-  return {
-    rules: filtered.rules,
-    removed: group.rules.length - filtered.rules.length,
-    payload: buildGroupUpdate(filtered, baseline, revision),
-  };
-}
-
-function buildGroupUpdate(group: Group, baseline?: readonly Rule[], revision?: string) {
-  const { rules, ...metadata } = group;
-  if (
-    !baseline ||
-    baseline.length !== rules.length ||
-    baseline.some((rule, index) => rule.id !== rules[index].id)
-  ) {
-    return { ...metadata, rules }; // New/imported/moved/removed rules: preserve full ordered replacement.
-  }
+  const { rules: draft, ...metadata } = group;
+  const rules: Rule[] = [];
   const ruleChanges = [];
-  for (let i = 0; i < rules.length; i++) {
-    const before = baseline[i],
-      after = rules[i];
+  let sameOrder = !!baseline;
+  for (const row of draft) {
+    if (isBlankGroupRule(row)) continue;
+    const before = baseline?.[rules.length];
+    if (!before || row.id !== before.id) sameOrder = false;
+    // The baseline is detached from the editor. Keep unchanged rows by reference
+    // and freeze only changed values for the duration of the request.
     if (
-      (before.name ?? "") !== (after.name ?? "") ||
-      before.type !== after.type ||
-      before.rule !== after.rule ||
-      before.enable !== after.enable
+      sameOrder &&
+      before &&
+      (before.name ?? "") === (row.name ?? "") &&
+      before.type === row.type &&
+      before.rule === row.rule &&
+      before.enable === row.enable
     ) {
+      rules.push(before);
+      continue;
+    }
+    rules.push({ ...row });
+    if (sameOrder && before) {
       ruleChanges.push({
-        ...after,
-        // The C API compares both strings, including for unnamed rules.
-        name: after.name ?? "",
+        ...row,
+        name: row.name ?? "",
         previous: {
           name: before.name ?? "",
           type: before.type,
@@ -62,7 +57,12 @@ function buildGroupUpdate(group: Group, baseline?: readonly Rule[], revision?: s
       });
     }
   }
-  return { ...metadata, ruleChanges, ...(revision && { rulesRevision: revision }) };
+  // New, removed and reordered rules still need a full ordered replacement.
+  const payload =
+    sameOrder && baseline?.length === rules.length
+      ? { ...metadata, ruleChanges, ...(revision && { rulesRevision: revision }) }
+      : { ...metadata, rules };
+  return { rules, removed: draft.length - rules.length, payload };
 }
 
 export const compactGroups = { headers: { Prefer: "compact-rules" } };
@@ -117,6 +117,7 @@ export function readGroups(
   return { groups, revisions };
 }
 
-export function snapshotGroupRules(groups: readonly Group[]) {
-  return new Map(groups.map((group) => [group.id, group.rules.map((rule) => ({ ...rule }))]));
+/** Inputs must be private responses or detached import snapshots. */
+export function indexGroupRules(groups: readonly Group[]) {
+  return new Map(groups.map((group) => [group.id, group.rules]));
 }
