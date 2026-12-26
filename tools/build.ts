@@ -38,15 +38,25 @@ function checkBundle(target: Target) {
   }
 }
 
-const selected = Bun.argv[2] ? [buildTarget(Bun.argv[2]).target] : targets;
-await Promise.all(
-  selected.map(async (target) => {
-    const proc = Bun.spawn(["bun", "run", "build"], {
-      env: { ...process.env, WEBUI_TARGET: target },
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    if ((await proc.exited) !== 0) throw Error(`Build failed for ${target}`);
-    checkBundle(target);
-  }),
-);
+async function build(target: Target) {
+  const proc = Bun.spawn(["bun", "run", "build"], {
+    env: { ...process.env, WEBUI_TARGET: target },
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if ((await proc.exited) !== 0) throw Error(`Build failed for ${target}`);
+  checkBundle(target);
+}
+
+if (Bun.argv[2]) {
+  await build(buildTarget(Bun.argv[2]).target);
+} else {
+  const batchSize = 2;
+  for (let i = 0; i < targets.length; i += batchSize) {
+    // Let both builds finish before reporting a failure and skipping later targets.
+    const batch = targets.slice(i, i + batchSize);
+    const results = await Promise.allSettled(batch.map(build));
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
+  }
+}
