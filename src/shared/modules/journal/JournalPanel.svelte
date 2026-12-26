@@ -843,8 +843,12 @@
       text-align: center;
     }
   }
+  /* Keep the scroll target measurable without adding a gap above the panel. */
   .top {
+    position: absolute;
+    width: 1px;
     height: 1px;
+    pointer-events: none;
     scroll-margin-top: var(--sticky-offset, 0px);
   }
   td.result {
