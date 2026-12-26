@@ -70,6 +70,24 @@ test("SSE preserves split UTF-8 and bounds each event, not the full stream", () 
   assert.throws(() => parse("x".repeat(MAX_EVENT_SIZE + 1)));
 });
 
+test("SSE counts partial lines against the event limit and resets at a split CRLF", () => {
+  const events: StreamEvent[] = [];
+  const parse = createEventParser((ev) => events.push(ev));
+  const prefix = "event: query";
+  const data = "data: ";
+  const value = "x".repeat(MAX_EVENT_SIZE - prefix.length - data.length);
+  for (const piece of [prefix + "\r", "\n" + data, value.slice(1), "x\r", "\n\r", "\ndata: ok\n\n"])
+    parse(piece);
+  assert.deepEqual(events, [
+    { event: "query", data: value },
+    { event: "message", data: "ok" },
+  ]);
+  parse(prefix + "\n" + data);
+  parse(value);
+  assert.throws(() => parse("x"), /event too large/);
+  assert.equal(events.length, 2);
+});
+
 // This fixture feeds more than 2 MiB through 101-character network fragments.
 // Its timeout guards a stuck test; elapsed time is not part of the stream contract.
 test("a history exceeding 2 MiB arrives in bounded chunks and commits only at end", () => {
