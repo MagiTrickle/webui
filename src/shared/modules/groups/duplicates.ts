@@ -70,38 +70,47 @@ function* sortConflicts(
   return source;
 }
 
-export const ruleKey = (rule: Rule) => `${rule.type}:${rule.rule}`;
-
 export function* indexDuplicates<R extends Rule>(
   data: readonly Group<R>[],
-  keyFor: Key<R> = ruleKey,
+  keyFor?: Key<R>,
 ): Generator<void, DuplicateIndex, void> {
   const index = new DuplicateIndex();
   type Entry = { rule: R; group: Group<R> };
-  const firstByKey = new Map<string, Entry>();
-  const rulesByKey = new Map<string, Entry[]>();
+  const byType = new Map<string, Map<string, Entry | Entry[]>>();
+  const duplicates: { key: string; rules: Entry[] }[] = [];
 
   let visited = 0;
   for (const group of data) {
     for (const rule of group.rules) {
       if (++visited % 256 === 0) yield;
       if (!rule.rule.trim()) continue;
-      const key = keyFor(rule, group.id);
+      // Reuse the original strings until a second occurrence needs a menu key.
+      let type = keyFor ? "" : rule.type;
+      let pattern = keyFor ? keyFor(rule, group.id) : rule.rule;
+      // Preserve type:pattern identity even for unknown types imported with a colon.
+      const colon = type.indexOf(":");
+      if (colon >= 0) {
+        pattern = `${type.slice(colon + 1)}:${pattern}`;
+        type = type.slice(0, colon);
+      }
+      let seen = byType.get(type);
+      if (!seen) {
+        seen = new Map();
+        byType.set(type, seen);
+      }
+      const previous = seen.get(pattern);
       const entry = { rule, group };
-      const first = firstByKey.get(key);
-      if (!first) firstByKey.set(key, entry);
+      if (!previous) seen.set(pattern, entry);
+      else if (Array.isArray(previous)) previous.push(entry);
       else {
-        let matches = rulesByKey.get(key);
-        if (!matches) {
-          matches = [first];
-          rulesByKey.set(key, matches);
-        }
-        matches.push(entry);
+        const rules = [previous, entry];
+        seen.set(pattern, rules);
+        duplicates.push({ key: keyFor ? pattern : `${type}:${pattern}`, rules });
       }
     }
   }
 
-  for (const [key, rules] of rulesByKey) {
+  for (const { key, rules } of duplicates) {
     yield;
     const conflicts: DuplicateConflict[] = [];
     for (const { group, rule } of rules) {
