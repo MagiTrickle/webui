@@ -104,6 +104,11 @@ records the behavior to retain while replacing pagination and staged rendering.
 
 ## Native rule-list editor
 
+- Both products use the shared group dialog, parser worker and change tracker.
+  Apply resolves the target by group ID so reordering during preview cannot
+  redirect the import. MagiTrickle checks wildcard before regex in Auto mode
+  and omits the rule name. mt-c checks regex first and keeps the name.
+  Hosts supplies its own parser to the same editor.
 - Parsing, type detection, statistics, deduplication and ID generation run in
   a cancellable worker session. The complete rule list stays there until Apply;
   the preview is limited to the first 500 lines and 32 Ki UTF-16 text units,
@@ -125,7 +130,9 @@ records the behavior to retain while replacing pagination and staged rendering.
   atomic store commit; cancellation and errors keep the previous draft intact
   and errors leave the entered text available for retry.
 - Imported rule IDs must be unique against existing groups/rules and within the
-  batch. Bulk insertion and sort preserve tracked array identity without passing
+  batch. Reserve saved IDs even after a draft deletion so replacing a rule
+  cannot silently restore the saved ID order and disable Save.
+  Bulk insertion and sort preserve tracked array identity without passing
   an unbounded argument list to JavaScript array methods.
 - Duplicate indicators share an index. Detailed conflict lists are built only
   for open menus, use bounded caches and virtual DOM, and background rebuilds

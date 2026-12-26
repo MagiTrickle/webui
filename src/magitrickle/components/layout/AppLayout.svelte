@@ -32,8 +32,8 @@
     open: false,
     fileName: "",
   });
-  let importedGroups = $state<Group[]>([]);
-  let importedSubscriptions = $state<Subscription[]>([]);
+  let importedGroups = $state.raw<Group[]>([]);
+  let importedSubscriptions = $state.raw<Subscription[]>([]);
   let isImportingConfig = $state(false);
 
   const tabs = [
@@ -132,32 +132,35 @@
       await tick();
     }
     try {
-      if (payload.groups.length) {
-        const groupsStore = navigation.groups;
-        if (!groupsStore) throw new Error("Groups store is not ready");
-        const cloned = await groupsStore.cloneGroupsWithNewIds(payload.groups);
-        if (payload.replace) {
-          await groupsStore.overwriteGroups(cloned);
-        } else {
-          await groupsStore.addGroups(cloned);
-        }
-      }
+      const groupsStore = navigation.groups;
+      const subscriptionsStore = navigation.subscriptions;
+      if (payload.groups.length && !groupsStore) throw new Error("Groups store is not ready");
+      if (payload.subscriptions.length && !subscriptionsStore)
+        throw new Error("Subscriptions store is not ready");
 
-      if (payload.subscriptions.length) {
-        const subscriptionsStore = navigation.subscriptions;
-        if (!subscriptionsStore) throw new Error("Subscriptions store is not ready");
-        overlay.show(t("fetching subscriptions..."));
-        try {
-          const failed = await subscriptionsStore.importSubscriptions(
-            payload.subscriptions,
-            payload.replace,
-          );
-          if (failed > 0) {
-            toast.warning(`${t("Failed to fetch some subscriptions")}: ${failed}`);
-          }
-        } finally {
-          overlay.hide();
-        }
+      const groups = payload.groups.length
+        ? await groupsStore?.prepareImport(payload.groups, payload.replace)
+        : undefined;
+      if (payload.subscriptions.length) overlay.show(t("fetching subscriptions..."));
+      try {
+        const subscriptions = payload.subscriptions.length
+          ? await subscriptionsStore?.prepareImport(payload.subscriptions, payload.replace)
+          : undefined;
+        // Subscription fetches may take time. Check both drafts before the
+        // first synchronous commit so a stale import cannot replace one tab.
+        if (
+          (groups && groupsStore !== navigation.groups) ||
+          (subscriptions && subscriptionsStore !== navigation.subscriptions)
+        )
+          throw new Error("Editors changed during import");
+        groups?.validate();
+        subscriptions?.validate();
+        groups?.commit();
+        subscriptions?.commit();
+        if (subscriptions?.failed)
+          toast.warning(t("Failed to fetch some subscriptions") + ": " + subscriptions.failed);
+      } finally {
+        if (payload.subscriptions.length) overlay.hide();
       }
 
       toast.success(

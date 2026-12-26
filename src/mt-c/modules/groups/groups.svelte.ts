@@ -5,10 +5,12 @@ import { t } from "../../../shared/data/locale.svelte";
 import { GroupDuplicates } from "../../../shared/modules/groups/group-duplicates.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
 import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
-import { ChangeTracker } from "../../utils/change-tracker.svelte";
+import { ChangeTracker } from "../../../shared/utils/change-tracker.svelte";
 
+import { prepareRuleImport } from "../../../shared/modules/groups/bulk";
 import { indexDuplicates } from "../../../shared/modules/groups/duplicates";
 import { movePanel, moveRule } from "../../../shared/modules/reorder";
+import { CooperativeBudget } from "../../../shared/utils/cooperative-budget";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
 import {
@@ -20,7 +22,6 @@ import { invalidRulePanels, VALIDATOR_MAP } from "../../../shared/utils/rule-val
 import { type Group, type Rule } from "../../types";
 import { isAcceptedRegex } from "../../utils/accepted-regex";
 import { appliedGroups } from "../../utils/applied-save";
-import { CooperativeBudget } from "../../utils/cooperative-data";
 import { defaultGroup, defaultRule } from "../../utils/defaults";
 import { type SortDirection, type SortField } from "../../utils/rule-sorter";
 import type { SaveValidationTarget } from "../rules/save-validation";
@@ -31,7 +32,6 @@ import {
   snapshotGroupRules,
 } from "./group-payload";
 import {
-  prependGroups as prependGroupsData,
   restoreGroupRulesOrder as restoreGroupRulesOrderData,
   sortGroupRules as sortGroupRulesData,
   toConfigPayload as toConfigPayloadData,
@@ -44,8 +44,6 @@ export function notifyGroupSave(removed: number, persisted = true) {
   if (persisted) toast.success(removed ? `${t("Saved")}. ${summary}` : t("Saved"));
   else if (removed) toast.info(summary);
 }
-
-const IMPORT_GROUPS_INSERT_CHUNK_SIZE = 25 as const;
 
 function isGroupRuleValid(rule: Rule, savedRules?: readonly Rule[]) {
   if (!rule.rule.trim()) return isBlankGroupRule(rule);
@@ -606,77 +604,43 @@ export class GroupsStore {
   }
 
   toConfigPayload() {
-    return toConfigPayloadData($state.snapshot(this.data));
+    return toConfigPayloadData(this.tracker.rawData);
   }
 
-  async addGroups(groups: Group[]) {
-    if (!groups.length) return;
-    await prependGroupsData(
-      this.data,
-      this.open_state,
-      groups,
-      () => this.#yieldToMain(),
-      IMPORT_GROUPS_INSERT_CHUNK_SIZE,
-    );
+  async addGroups(groups: Group[], replace = false) {
+    if (!groups.length && !replace) return;
+    const tracker = this.tracker;
+    const prepared = await tracker.prepareArrayImport(tracker.data, groups, { replace });
+    if (this.tracker !== tracker) throw new Error("Configuration changed while importing groups");
+    prepared.commit();
+    if (replace) this.open_state = {};
+    if (replace) this.panelState = {};
+    for (const group of groups) this.open_state[group.id] = true;
     this.markDataRevision();
   }
 
   async overwriteGroups(groups: Group[]) {
-    this.data.splice(0, this.data.length);
-    this.open_state = {};
-    this.panelState = {};
-    await this.addGroups(groups);
-    if (!groups.length) {
-      this.markDataRevision();
-    }
+    await this.addGroups(groups, true);
   }
 
   async addRulesToGroup(groupIndex: number, rules: Rule[], options: { signal?: AbortSignal } = {}) {
-    const group = this.data[groupIndex];
-    if (!group || !rules.length) return;
+    const target = this.data[groupIndex]?.rules;
+    if (!target || !rules.length) return;
     const tracker = this.tracker;
-    const target = group.rules;
-    const generation = this.#loadGeneration;
     const revision = this.dataRevision;
-    const budget = new CooperativeBudget(4, options.signal);
-    try {
-      // Client IDs share the tracker's identity namespace across every group.
-      // Native import creates new rules, so resolve collisions before staging.
-      const reserved = new Set<string>();
-      for (const existing of this.data) {
-        reserved.add(existing.id);
-        for (const rule of existing.rules) {
-          reserved.add(rule.id);
-          const pause = budget.checkpoint();
-          if (pause) await pause;
-        }
-      }
-      const incoming: Rule[] = [];
-      for (const rule of rules) {
-        let id = rule.id;
-        while (!id || reserved.has(id))
-          id = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0");
-        reserved.add(id);
-        incoming.push(id === rule.id ? rule : { ...rule, id });
-        const pause = budget.checkpoint();
-        if (pause) await pause;
-      }
-      const prepared = await tracker.preparePrepend(target, incoming, options);
-      if (options.signal?.aborted) throw new DOMException("Import cancelled", "AbortError");
-      if (
-        tracker !== this.tracker ||
-        generation !== this.#loadGeneration ||
-        revision !== this.dataRevision ||
-        this.data[groupIndex]?.rules !== target
-      )
-        throw new Error("Configuration changed while importing rules");
-      prepared.commit();
-      // A request started before this atomic edit may no longer replace it.
-      this.#loadGeneration++;
-      this.markDataRevision();
-    } finally {
-      budget.close();
-    }
+    const generation = this.#loadGeneration;
+    const prepared = await prepareRuleImport(tracker, target, rules, options);
+    if (
+      tracker !== this.tracker ||
+      generation !== this.#loadGeneration ||
+      revision !== this.dataRevision ||
+      this.data[groupIndex]?.rules !== target
+    )
+      throw new Error("Configuration changed while importing rules");
+    prepared.commit();
+    // A load started before this edit may no longer replace it.
+    this.#loadGeneration++;
+    this.markDataRevision();
   }
 
   async #yieldToMain() {

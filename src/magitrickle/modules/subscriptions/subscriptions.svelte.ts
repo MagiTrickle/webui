@@ -3,14 +3,16 @@ import { untrack } from "svelte";
 import { t } from "../../../shared/data/locale.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
 import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
-import { ChangeTracker } from "../../utils/change-tracker.svelte";
+import { ChangeTracker } from "../../../shared/utils/change-tracker.svelte";
 
+import { reservePanelIds } from "../../../shared/modules/groups/bulk";
 import { movePanel } from "../../../shared/modules/reorder";
 import {
   normalizeSubscriptionUrl,
   subscriptionUrlErrors,
   validateSubscriptionUrl,
 } from "../../../shared/modules/subscriptions/urls";
+import { CooperativeBudget } from "../../../shared/utils/cooperative-budget";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher, HttpError } from "../../../shared/utils/fetcher";
 import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
@@ -51,7 +53,9 @@ export class SubscriptionsStore {
   onRenderComplete?: () => void;
 
   tracker = $state(new ChangeTracker<Subscription[]>([]));
-  data = $derived.by(() => this.tracker.data);
+  get data() {
+    return this.tracker.data;
+  }
   dataRevision = $state(0);
   #rulesValidCache = new WeakMap<SubscriptionRule[], boolean>();
 
@@ -154,7 +158,17 @@ export class SubscriptionsStore {
         subscription.id === subscriptionId && subscription.rules.some((rule) => rule.id === ruleId),
     );
 
+  async #allocateIds() {
+    const budget = new CooperativeBudget();
+    try {
+      return await reservePanelIds(this.tracker, budget);
+    } finally {
+      budget.close();
+    }
+  }
+
   async #fetchSubscriptionRules(
+    allocate: () => string,
     url: string,
     fetchInterface?: string,
     options?: { silent?: boolean },
@@ -165,20 +179,25 @@ export class SubscriptionsStore {
       `/subscriptions/rules?${query}`,
       options,
     );
-    return (res?.rules ?? []).map((rule) => ({ ...rule, id: randomId() }));
+    return (res?.rules ?? []).map((rule) => ({ ...rule, id: allocate() }));
   }
 
   async persistChanges() {
     try {
+      let ids: Promise<() => string> | undefined;
       const rawData = await Promise.all(
-        $state.snapshot(this.data).map(async (subscription) => {
+        structuredClone(this.tracker.rawData).map(async (subscription) => {
           const url = normalizeSubscriptionUrl(subscription.url);
           const originalUrl = this.tracker.getOriginalField(subscription.id, "url");
           if (typeof originalUrl === "string" && normalizeSubscriptionUrl(originalUrl) !== url) {
             return {
               ...subscription,
               url,
-              rules: await this.#fetchSubscriptionRules(url, subscription.fetchInterface),
+              rules: await this.#fetchSubscriptionRules(
+                await (ids ??= this.#allocateIds()),
+                url,
+                subscription.fetchInterface,
+              ),
               lastUpdate: Math.floor(Date.now() / 1000),
             };
           }
@@ -209,17 +228,18 @@ export class SubscriptionsStore {
   }
 
   toConfigPayload() {
-    return $state
-      .snapshot(this.data)
-      .map(({ rules: _rules, lastUpdate: _lastUpdate, ...subscription }) => ({
+    return this.tracker.rawData.map(
+      ({ rules: _rules, lastUpdate: _lastUpdate, ...subscription }) => ({
         ...subscription,
         url: normalizeSubscriptionUrl(subscription.url),
-      }));
+      }),
+    );
   }
 
-  async importSubscriptions(subscriptions: Subscription[], replace: boolean) {
-    if (!subscriptions.length) return 0;
-
+  async prepareImport(subscriptions: Subscription[], replace: boolean) {
+    const tracker = this.tracker;
+    const revision = tracker.revision;
+    const allocate = await this.#allocateIds();
     let failed = 0;
     const imported = await Promise.all(
       subscriptions.map(async (subscription): Promise<Subscription> => {
@@ -231,7 +251,7 @@ export class SubscriptionsStore {
           failed += 1;
         } else {
           try {
-            rules = await this.#fetchSubscriptionRules(url, subscription.fetchInterface, {
+            rules = await this.#fetchSubscriptionRules(allocate, url, subscription.fetchInterface, {
               silent: true,
             });
             lastUpdate = Math.floor(Date.now() / 1000);
@@ -242,20 +262,29 @@ export class SubscriptionsStore {
           }
         }
 
-        return { ...subscription, id: randomId(), url, rules, lastUpdate };
+        return { ...subscription, id: allocate(), url, rules, lastUpdate };
       }),
     );
 
-    if (replace) {
-      this.data.splice(0, this.data.length);
-      this.open_state = {};
-    }
-
-    this.data.unshift(...imported);
-    this.fetchError = false;
-    this.search.pinPanels(imported);
-    this.markDataRevision();
-    return failed;
+    const prepared = await tracker.prepareArrayImport(tracker.data, imported, { replace });
+    const validate = () => {
+      if (this.tracker !== tracker || tracker.revision !== revision)
+        throw new Error("Configuration changed while importing subscriptions");
+      prepared.validate();
+    };
+    return {
+      failed,
+      validate,
+      commit: () => {
+        validate();
+        if (!imported.length) return;
+        prepared.commit();
+        if (replace) this.open_state = {};
+        this.fetchError = false;
+        this.search.pinPanels(imported);
+        this.markDataRevision();
+      },
+    };
   }
 
   normalizeSubscriptionUrl(index: number) {
