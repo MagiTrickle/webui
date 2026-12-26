@@ -10,7 +10,7 @@
     "build:mt:kn": "WEBUI_TARGET=magitrickle-keenetic vite build",
     "build:mtc": "WEBUI_TARGET=mt-c vite build",
     "build:mtc:kn": "WEBUI_TARGET=mt-c-keenetic vite build",
-    "build:all": "bun run --parallel 'build:mt*'",
+    "build:all": "bun run --parallel --no-exit-on-error build:mt build:mt:kn && bun run --parallel --no-exit-on-error build:mtc build:mtc:kn",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.tools.json",
     "format:check": "prettier --check \"src/**/*\" \"tests/**/*\" \"dev/**/*\" --ignore-unknown",
