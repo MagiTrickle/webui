@@ -137,7 +137,6 @@
     min-width: 0;
     width: 100%;
     max-width: 100%;
-    overflow: hidden;
   }
 
   .url-line {
@@ -174,11 +173,10 @@
   .update-line {
     display: flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.3rem 0.25em;
     flex-wrap: wrap;
     width: 100%;
     max-width: 100%;
-    overflow: hidden;
   }
 
   .icon-wrap {
@@ -220,25 +218,42 @@
   .update-fetch::before {
     content: "•";
     opacity: 0.5;
-    margin-right: 0.3rem;
+    margin-right: 0.25em;
+  }
+
+  /* Split one word space between the label and the button's hit area. */
+  .interval-label {
+    margin-right: 0.125em;
   }
 
   .update-line :global([data-select-trigger]) {
-    padding: 0.1rem 0.3rem;
-    font-size: 0.85rem;
-    color: var(--text-2);
+    padding: 0.125em;
+    border-radius: 0.4rem;
+    font: inherit;
+    color: inherit;
   }
 
   .update-line :global([data-select-trigger]:focus-visible) {
-    outline-offset: -2px;
+    outline-offset: -1px;
   }
 
-  .interval-label {
-    margin-right: 0.125rem;
+  .update-line :global(.selected) {
+    gap: 0.125em;
+  }
+
+  .update-line :global(.selected-open),
+  .update-line :global(.selected-open svg) {
+    width: 1em;
+    height: 1em;
+  }
+
+  .update-line :global(.selected-text) {
+    height: auto;
   }
 
   .update-line :global(.selected-value) {
     padding-left: 0;
+    line-height: inherit;
   }
 
   @media (max-width: 700px) {

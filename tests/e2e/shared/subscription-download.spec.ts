@@ -1,6 +1,50 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { product } from "../../../webui.config";
+
+async function expectInlineSelects(line: Locator) {
+  for (const field of [".update-interval", ".update-fetch"]) {
+    const select = line.locator(field).locator("[data-select-trigger]");
+    await select.hover();
+    const metrics = await select.evaluate((button, field) => {
+      const label = button.closest(field)!.querySelector(".interval-label")!;
+      const value = button.querySelector(".selected-value")!;
+      const font = (element: Element) => {
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+        return `${fontWeight} ${fontSize} ${fontFamily}`;
+      };
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.font = font(label);
+      const space = context.measureText(" ").width;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const end = range.getBoundingClientRect().right;
+      range.selectNodeContents(value);
+      const gap = range.getBoundingClientRect().left - end;
+
+      const box = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      const outline = parseFloat(style.outlineWidth);
+      const outset = Math.max(0, outline + parseFloat(style.outlineOffset));
+      const clipped = [".update-line", ".subscription-url"].filter((selector) => {
+        const parent = button.closest(selector)!;
+        const { overflowX, overflowY } = getComputedStyle(parent);
+        const bounds = parent.getBoundingClientRect();
+        return (
+          (overflowX !== "visible" &&
+            (box.left - outset < bounds.left || box.right + outset > bounds.right)) ||
+          (overflowY !== "visible" &&
+            (box.top - outset < bounds.top || box.bottom + outset > bounds.bottom))
+        );
+      });
+      return { label: font(label), value: font(value), gap, space, outline, clipped };
+    }, field);
+    expect(metrics.value, field).toBe(metrics.label);
+    expect(Math.abs(metrics.gap - metrics.space), field).toBeLessThanOrEqual(1);
+    expect(metrics.outline, field).toBeGreaterThan(0);
+    expect(metrics.clipped, field).toEqual([]);
+  }
+}
 
 test("subscription download stays beside the schedule and offers direct access on mobile", async ({
   page,
@@ -78,8 +122,10 @@ test("subscription download stays beside the schedule and offers direct access o
     );
   expect(centers).toHaveLength(3);
   expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+  await expectInlineSelects(line);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await expectInlineSelects(line);
   await expect(button).toBeInViewport({ ratio: 1 });
   await expect(download).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
