@@ -78,6 +78,7 @@ if (processObj) {
   });
 }
 const { GroupsStore } = await import("../../../src/magitrickle/modules/groups/groups.svelte");
+const { fetchInterfaces, interfaces } = await import("../../../src/shared/data/interfaces.svelte");
 const { SubscriptionsStore } =
   await import("../../../src/magitrickle/modules/subscriptions/subscriptions.svelte");
 if (processObj) {
@@ -440,6 +441,60 @@ describe("GroupsStore mutations and validation", () => {
     assert.strictEqual(store.hasChanges, true);
     store.data[0].priority = 300;
     assert.strictEqual(store.hasChanges, false);
+  });
+
+  it("addGroup waits for in-flight mount and fetchInterfaces before assigning default interface", async () => {
+    const store = createStore();
+    interfaces.list = [];
+
+    let resolveGroups!: (res: Response) => void;
+    let resolveIfaces!: (res: Response) => void;
+    const mockFetch = (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/groups?with_rules=true")) {
+        return new Promise<Response>((resolve) => {
+          resolveGroups = resolve;
+        });
+      }
+      if (url.includes("/system/interfaces")) {
+        return new Promise<Response>((resolve) => {
+          resolveIfaces = resolve;
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    try {
+      await withPatchedGlobal("document", { querySelector: () => null }, async () => {
+        await withPatchedGlobal("fetch", mockFetch, async () => {
+          const mountPromise = store.mount();
+          const ifacesPromise = fetchInterfaces();
+          const addPromise = store.addGroup();
+
+          resolveGroups(
+            new Response(JSON.stringify({ groups: [makeGroup("existing")] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+          await mountPromise;
+
+          resolveIfaces(
+            new Response(JSON.stringify({ interfaces: [{ id: "blackhole" }, { id: "nwg0" }] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+          await Promise.all([ifacesPromise, addPromise]);
+
+          assert.strictEqual(store.data.length, 2);
+          assert.strictEqual(store.data[0].interface, "blackhole");
+          assert.strictEqual(store.data[1].id, "existing");
+        });
+      });
+    } finally {
+      interfaces.list = [];
+    }
   });
 });
 

@@ -366,6 +366,28 @@ test("three Russian top tabs contain separate routing and address source mini-ta
   expect(state.unexpected).toEqual([]);
 });
 
+test("Hosts search distinguishes addresses and patterns in groups and subscriptions", async ({
+  page,
+}) => {
+  await backend(page);
+  await page.goto("/");
+  const hosts = await openHosts(page);
+  const search = hosts.getByRole("searchbox");
+  await search.fill("154.167");
+  await expect(hosts.locator(".rule .name mark")).toHaveText("154.167");
+  await expect(hosts.locator(".rule .pattern mark")).toHaveCount(0);
+  await search.fill("MY.");
+  await expect(hosts.locator(".rule .pattern mark")).toHaveText("my.");
+  await expect(hosts.locator(".rule .name mark")).toHaveCount(0);
+
+  await openHosts(page, "subscriptions");
+  await expand(hosts.locator(".subscription-panel").first());
+  await expect(hosts.locator(".subscription-rule")).toHaveCount(2);
+  await search.fill("159.137");
+  await expect(hosts.locator(".subscription-rule")).toHaveCount(1);
+  await expect(hosts.locator(".host-rule-address")).toHaveText("162.159.137.232");
+});
+
 test("one hosts address field detects IPv4 and replaces it with IPv6 only on explicit save", async ({
   page,
 }) => {
@@ -514,6 +536,26 @@ test("manual hosts rule types survive editing, navigation, save and reload", asy
   }
   expect(writesToRouting(state)).toEqual([]);
   expect(state.unexpected).toEqual([]);
+});
+
+test("Hosts duplicates compare normalized pairs only within the same group", async ({ page }) => {
+  const first = hostGroup();
+  first.rules.push({ ...first.rules[0], id: "b1000002", address: "149.154.167.221" });
+  const second = hostGroup();
+  second.id = "b0000002";
+  second.rules[0].id = "b1000003";
+  await backend(page, { groups: [first, second] });
+  await page.goto("/");
+  const hosts = await openHosts(page);
+  const row = hosts.locator('.rule[data-uuid="b1000002"]');
+  await row.locator(".pattern-input").fill("MY.Telegram.org.");
+  const address = row.getByRole("textbox", { name: "IP address", exact: true });
+  await address.fill(first.rules[0].address);
+  await expect(hosts.locator(".duplicate-indicator")).toHaveCount(2);
+  await expect(hosts.locator(".group-duplicate-indicator")).toHaveCount(1);
+  await address.fill(first.rules[1].address);
+  await expect(hosts.locator(".duplicate-indicator")).toHaveCount(0);
+  await expect(hosts.locator(".group-duplicate-indicator")).toHaveCount(0);
 });
 
 test("a PCRE rejection keeps the hosts regex draft available for correction", async ({ page }) => {

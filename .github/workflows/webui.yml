@@ -64,5 +64,13 @@ jobs:
           name: webui-${{ matrix.target }}
           path: ${{ env.PW_PREVIEW_DIR }}
       - run: make set-version OUT_DIR="$PW_PREVIEW_DIR" PKG_VERSION_DISPLAY="$PW_PACKAGE_VERSION"
-      - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
+      - name: Set up Chromium
+        run: |
+          bun x --bun --no-install playwright install --only-shell chromium
+          # Check Latin/Cyrillic fallbacks and locale flags as well as native libraries.
+          if ! fc-list 'Liberation Sans:lang=en,ru' | grep -q . ||
+             ! fc-list 'Noto Color Emoji:charset=1f1f7 1f1fa 1f1f8' | grep -q . ||
+             ! bun -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'; then
+            bun x --bun --no-install playwright install-deps chromium
+          fi
       - run: bun run test:e2e --shard=${{ matrix.shard }} --workers=2

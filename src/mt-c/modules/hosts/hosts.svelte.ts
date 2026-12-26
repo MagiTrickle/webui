@@ -80,8 +80,9 @@ export class HostGroupsStore extends GroupsStore {
   }
 
   override isRuleValid = (_groupId: string, rule: Rule) => !hostRuleValidationError(rule);
-  override getRuleDuplicateKey = (rule: Rule, groupId: string) =>
-    `${groupId}\n${hostRuleKey(rule)}`;
+  protected override getRuleDuplicateKey(rule: Rule, groupId: string) {
+    return `${groupId}\n${hostRuleKey(rule)}`;
+  }
 
   stageHosts(baseline: HostGroup[], draft: HostGroup[]) {
     ++this.generation;

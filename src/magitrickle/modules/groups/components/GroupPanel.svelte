@@ -71,13 +71,14 @@
 </script>
 
 {#if group}
+  {@const indices = store.search.indices(group)}
   <GroupFrame
     {group}
     {group_index}
     {selectionActive}
     {selected}
     {ontoggleSelection}
-    highlight={store.search.highlight(group.id)}
+    highlight={indices === null ? store.search.query : undefined}
     {onimport}
     oncopy={copyRulePatterns}
     onadd={() => {
@@ -102,7 +103,7 @@
       panelId={group.id}
       kind="group"
       rules={group.rules}
-      indices={store.search.indices(group)}
+      {indices}
       sortDirection={sorting.sortDirection}
       onSortPattern={handleSortPattern}
     >
@@ -115,7 +116,7 @@
           rule_index={originalIndex}
           style={i % 2 ? "" : "background-color: var(--bg-light)"}
           invalid={!isValidRule(rule)}
-          highlight={store.search.highlight(rule.id)}
+          highlight={indices ? store.search.query : undefined}
         />
       {/snippet}
     </RuleList>

@@ -398,6 +398,25 @@ describe("GroupsStore mutations and validation", () => {
     assert.strictEqual(store.focus.highlighted, undefined);
   });
 
+  it("keeps the original type:pattern identity when building duplicate keys lazily", () => {
+    const store = createStore([
+      makeGroup("a", [
+        makeRule("first", "", "a:b"),
+        { ...makeRule("different", "", "a:b"), type: "regex" },
+        { ...makeRule("legacy", "", "b"), type: "domain:a" },
+      ]),
+      makeGroup("b", [makeRule("third", "", "a:b")]),
+    ]);
+    store.duplicates.refresh();
+    const index = store.duplicates.index;
+    assert.deepStrictEqual([...index.conflictsByKey.keys()], ["domain:a:b"]);
+    assert.deepStrictEqual(
+      index.forGroup("a").map((conflict) => conflict.ruleId),
+      ["third", "first", "legacy"],
+    );
+    assert.strictEqual(index.ruleIds.has("different"), false);
+  });
+
   it("shares duplicate indexes and bounds detailed per-group conflict caches", () => {
     const groups = Array.from({ length: 50 }, (_, group) =>
       makeGroup(

@@ -1,5 +1,6 @@
 import { tick, untrack } from "svelte";
 
+import { waitForInterfaces } from "../../../shared/data/interfaces.svelte";
 import { t } from "../../../shared/data/locale.svelte";
 import { GroupDuplicates } from "../../../shared/modules/groups/group-duplicates.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
@@ -119,6 +120,8 @@ export class GroupsStore {
       this.data.length === 0,
   );
   readonly duplicates = new GroupDuplicates<Rule>(() => this.tracker.rawData, this.focus);
+  #mountId = 0;
+  #mounting: Promise<void> | null = null;
   #dispose: (() => void) | null = null;
 
   constructor(options: GroupsStoreOptions = {}) {
@@ -147,21 +150,32 @@ export class GroupsStore {
     }
   }
 
-  mount = async () => {
-    this.fetchError = false;
-    try {
-      const fetched =
-        (await fetcher.get<{ groups: Group[] }>("/groups?with_rules=true"))?.groups ?? [];
-      this.#savedGroups = structuredClone(fetched);
-      this.tracker = new ChangeTracker(fetched);
-      this.dataRevision = 0;
-    } catch (error) {
-      this.fetchError = true;
-      console.error("Failed to load groups:", error);
-    } finally {
-      this.duplicates.refresh();
-      this.dataLoaded = true;
-    }
+  mount = () => {
+    const id = ++this.#mountId;
+    const request = (async () => {
+      this.fetchError = false;
+      try {
+        const fetched =
+          (await fetcher.get<{ groups: Group[] }>("/groups?with_rules=true"))?.groups ?? [];
+        if (id !== this.#mountId) return;
+        this.#savedGroups = structuredClone(fetched);
+        this.tracker.reset(fetched);
+        this.dataRevision = 0;
+      } catch (error) {
+        if (id === this.#mountId) {
+          this.fetchError = true;
+          console.error("Failed to load groups:", error);
+        }
+      } finally {
+        if (id === this.#mountId) {
+          this.duplicates.refresh();
+          this.dataLoaded = true;
+          this.#mounting = null;
+        }
+      }
+    })();
+    this.#mounting = request;
+    return request;
   };
 
   async persistChanges() {
@@ -254,6 +268,7 @@ export class GroupsStore {
   };
 
   async addGroup() {
+    await Promise.all([this.#mounting, waitForInterfaces()]);
     const group = defaultGroup();
     this.data.unshift(group);
     this.open_state[group.id] = true;

@@ -17,6 +17,7 @@ import {
 type PendingInstall = { tag: string; version: string; revision: number };
 const UNCONFIRMED = "Update could not be confirmed; check the package manager from CLI";
 const CHECK_FAILED = "Update check failed";
+const RECONNECT_ERROR_DELAY_MS = 20_000;
 
 function storage(): Storage | null {
   try {
@@ -51,6 +52,7 @@ export function createUpdatesStore(config: UpdateConfig) {
   let mounts = 0;
   let client: ReleaseClient | null = null;
   let reconnectAttempts = 0;
+  let reconnectSince = 0;
   let polling: AbortSignal | null = null;
   let operationEpoch = 0;
   let infoRequest: { signal: AbortSignal; promise: Promise<void> } | null = null;
@@ -158,6 +160,8 @@ export function createUpdatesStore(config: UpdateConfig) {
 
   function stopWaiting() {
     rememberPending(null);
+    reconnectAttempts = 0;
+    reconnectSince = 0;
     updates.reconnecting = false;
     updates.status = { stage: "idle" };
     updates.error = UNCONFIRMED;
@@ -190,10 +194,13 @@ export function createUpdatesStore(config: UpdateConfig) {
           });
         }
         reconnectAttempts = 0;
+        reconnectSince = 0;
+        updates.error = "";
       } else if (status.stage === "failed" || status.stage === "interrupted") {
         const finished = wasActive || pending !== null;
         rememberPending(null);
         updates.installedThisSession = false;
+        reconnectSince = 0;
         if (finished) {
           updates.info = null;
           await refreshBuildInfo(signal);
@@ -219,6 +226,7 @@ export function createUpdatesStore(config: UpdateConfig) {
           updates.reconnecting = false;
           updates.error = "";
           reconnectAttempts = 0;
+          reconnectSince = 0;
           if (config.autoReload) {
             // Prime HTTP cache with fresh index.html (new hashed asset filenames) before reloading.
             void fetch(window.location.href, { cache: "reload" })
@@ -241,7 +249,9 @@ export function createUpdatesStore(config: UpdateConfig) {
         if (pending || isActive(updates.status) || updates.submitting || updates.reconnecting) {
           updates.reconnecting = true;
           reconnectAttempts++;
-          if (pending) updates.error = "Installed version could not be confirmed";
+          if (!reconnectSince) reconnectSince = Date.now();
+          if (pending && Date.now() - reconnectSince >= RECONNECT_ERROR_DELAY_MS)
+            updates.error = "Installed version could not be confirmed";
           if (reconnectAttempts >= 30) stopWaiting();
         } else {
           updates.error = CHECK_FAILED;
@@ -280,6 +290,7 @@ export function createUpdatesStore(config: UpdateConfig) {
     const signal = owner.signal;
     const release = updates.release;
     operationEpoch++;
+    reconnectSince = 0;
     updates.submitting = true;
     updates.installedThisSession = false;
     updates.error = "";
@@ -333,6 +344,7 @@ export function createUpdatesStore(config: UpdateConfig) {
       updates.reconnecting = false;
       updates.installedThisSession = false;
       reconnectAttempts = 0;
+      reconnectSince = 0;
       restorePending();
       updates.reconnecting = pending !== null;
       try {
