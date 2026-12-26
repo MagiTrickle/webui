@@ -7,7 +7,7 @@ import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
 import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
 import { ChangeTracker } from "../../utils/change-tracker.svelte";
 
-import { indexDuplicates, ruleKey } from "../../../shared/modules/groups/duplicates";
+import { indexDuplicates } from "../../../shared/modules/groups/duplicates";
 import { movePanel, moveRule } from "../../../shared/modules/reorder";
 import { overlay, toast } from "../../../shared/utils/events";
 import { fetcher } from "../../../shared/utils/fetcher";
@@ -159,7 +159,7 @@ export class GroupsStore {
   readonly duplicates = new GroupDuplicates<Rule>(
     () => this.tracker.rawData,
     this.focus,
-    (rule, id) => this.getRuleDuplicateKey(rule, id),
+    this.getRuleDuplicateKey,
   );
   #validationGeneration = 0;
   #dispose: (() => void) | null = null;
@@ -448,7 +448,7 @@ export class GroupsStore {
     }
   }
 
-  getRuleDuplicateKey = (rule: Rule, _groupId: string) => ruleKey(rule);
+  protected getRuleDuplicateKey?(rule: Rule, groupId: string): string;
 
   markDataRevision = () => {
     this.dataRevision += 1;

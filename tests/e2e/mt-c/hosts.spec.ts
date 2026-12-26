@@ -516,6 +516,26 @@ test("manual hosts rule types survive editing, navigation, save and reload", asy
   expect(state.unexpected).toEqual([]);
 });
 
+test("Hosts duplicates compare normalized pairs only within the same group", async ({ page }) => {
+  const first = hostGroup();
+  first.rules.push({ ...first.rules[0], id: "b1000002", address: "149.154.167.221" });
+  const second = hostGroup();
+  second.id = "b0000002";
+  second.rules[0].id = "b1000003";
+  await backend(page, { groups: [first, second] });
+  await page.goto("/");
+  const hosts = await openHosts(page);
+  const row = hosts.locator('.rule[data-uuid="b1000002"]');
+  await row.locator(".pattern-input").fill("MY.Telegram.org.");
+  const address = row.getByRole("textbox", { name: "IP address", exact: true });
+  await address.fill(first.rules[0].address);
+  await expect(hosts.locator(".duplicate-indicator")).toHaveCount(2);
+  await expect(hosts.locator(".group-duplicate-indicator")).toHaveCount(1);
+  await address.fill(first.rules[1].address);
+  await expect(hosts.locator(".duplicate-indicator")).toHaveCount(0);
+  await expect(hosts.locator(".group-duplicate-indicator")).toHaveCount(0);
+});
+
 test("a PCRE rejection keeps the hosts regex draft available for correction", async ({ page }) => {
   const group = hostGroup();
   group.rules[0].type = "regex";
