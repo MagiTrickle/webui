@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { buildTarget } from "../../../tools/target";
+import { product } from "../../../webui.config";
 
-const { product } = buildTarget();
 const oldUrl = "https://old.example/list.txt";
 const newUrl = "https://new.example/list.txt";
 const rules = [{ id: "11112222", type: "domain", rule: "new.example", enable: true }];

@@ -63,6 +63,6 @@ jobs:
         with:
           name: webui-${{ matrix.target }}
           path: ${{ env.PW_PREVIEW_DIR }}
-      - run: PKG_VERSION_DISPLAY="$PW_PACKAGE_VERSION" sh tools/set-version.sh "$PW_PREVIEW_DIR"
+      - run: make set-version OUT_DIR="$PW_PREVIEW_DIR" PKG_VERSION_DISPLAY="$PW_PACKAGE_VERSION"
       - run: bun x --bun --no-install playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e --shard=${{ matrix.shard }} --workers=2

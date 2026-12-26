@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { ViteMinifyPlugin } from "vite-plugin-minify";
 
-import { buildTarget } from "./tools/target";
+import { keenetic, product, target } from "./webui.config";
 
-const { target, product, keenetic } = buildTarget();
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const isGo = product === "magitrickle";
 const other = isGo ? "mt-c" : "magitrickle";
@@ -42,6 +42,42 @@ function boundaries(): Plugin {
       }
     },
   };
+}
+
+// Check the files on disk so copied public assets and worker bundles are covered too.
+function checkBundle(dir: string) {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((file) =>
+    file.isFile(),
+  );
+  const output = Buffer.concat(files.map((file) => readFileSync(join(file.parentPath, file.name))));
+  const markers = isGo
+    ? [
+        "mt-c",
+        "/profiles",
+        "profile/",
+        "ruleChanges",
+        "/system/dns/",
+        "/system/settings",
+        "/hosts/groups",
+        "/logs/stream",
+        "rule name...",
+      ]
+    : ["MagiTrickle WebUI", "/dns/journal"];
+  if (!keenetic) {
+    if (isGo) markers.push("Keenetic");
+    markers.push("/keenetic/policy", "keenetic-policy-enabled");
+  }
+  for (const marker of markers) {
+    if (output.includes(marker)) throw new Error(`${target} contains ${marker}`);
+  }
+  const images = isGo
+    ? ["static/mt-c/favicon.svg"]
+    : ["static/magitrickle/favicon.png", "src/magitrickle/assets/logo.svg"];
+  for (const image of images) {
+    const bytes = readFileSync(root(image));
+    if (output.includes(bytes) || output.includes(bytes.toString("base64")))
+      throw new Error(`${target} contains ${image}`);
+  }
 }
 
 export default defineConfig(({ command, isPreview }) => ({
@@ -83,6 +119,13 @@ export default defineConfig(({ command, isPreview }) => ({
   worker: { plugins: () => [boundaries()] },
   plugins: [
     boundaries(),
+    {
+      name: "check-bundle",
+      writeBundle({ dir }) {
+        if (!dir) this.error("Missing WebUI output directory");
+        checkBundle(dir);
+      },
+    },
     {
       name: "product-entry",
       transformIndexHtml: {

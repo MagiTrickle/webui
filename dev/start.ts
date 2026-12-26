@@ -1,8 +1,7 @@
 import { createServer } from "vite";
 
-import { buildTarget } from "../tools/target";
+import { product } from "../webui.config";
 
-const { product } = buildTarget();
 if (!process.env.API_URL) {
   // Keep each Vite instance paired with its own mock, even when several targets run together.
   process.env.MOCK_PORT ??= "0";

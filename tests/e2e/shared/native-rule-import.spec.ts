@@ -5,9 +5,8 @@ import type {
   RuleListItem,
   RuleListResponse,
 } from "../../../src/shared/modules/groups/rule-list-parser";
-import { buildTarget } from "../../../tools/target";
+import { product } from "../../../webui.config";
 
-const { product } = buildTarget();
 type ExportedConfig = { groups: { rules: RuleListItem[] }[] };
 
 async function editor(page: Page) {
