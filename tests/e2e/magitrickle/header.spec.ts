@@ -60,7 +60,7 @@ test.describe("Header Settings", () => {
 
   for (const width of [1280, 390]) {
     test(
-      `Journal actions slide together between Settings sections at ${width}px`,
+      `Config actions stay available while recording slides in and out at ${width}px`,
       { tag: "@entware_kn" },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
@@ -84,11 +84,20 @@ test.describe("Header Settings", () => {
         const dns = tabs.getByRole("tab", { name: "DNS queries" });
         await expect(keenetic).toHaveAttribute("aria-selected", "true");
         const save = actions.getByRole("button", { name: "Save Changes" });
+        const importConfig = actions.getByRole("button", { name: "Import Config" });
+        const exportConfig = actions.getByRole("button", { name: "Export Config" });
         await expect(save).toBeVisible();
+        await expect(importConfig).toBeEnabled();
+        await expect(exportConfig).toBeEnabled();
+        await exportConfig.hover();
+        const position = await exportConfig.boundingBox();
         await dns.click();
         const record = actions.getByRole("button", { name: "Start recording" });
         await record.hover();
-        const position = await record.boundingBox();
+        await expect.poll(() => record.boundingBox()).toEqual(position);
+        await expect(save).toBeHidden();
+        await expect(importConfig).toBeVisible();
+        await expect(exportConfig).toBeVisible();
         await page.evaluate(() => {
           document.addEventListener("transitionrun", (event) => {
             const target = event.target;
@@ -103,18 +112,21 @@ test.describe("Header Settings", () => {
         });
         await keenetic.click();
         const sliding = actions.locator('[data-sliding="true"]');
-        await expect(sliding).toHaveCount(3);
-        await expect(actions.getByRole("button")).toHaveCount(1);
-        await expect.poll(() => save.boundingBox()).toEqual(position);
+        await expect(sliding).toHaveCount(1);
+        await expect(actions.getByRole("button")).toHaveCount(3);
+        await expect(record).toBeHidden();
+        await expect(save).toBeVisible();
+        await expect(importConfig).toBeVisible();
+        await expect.poll(() => exportConfig.boundingBox()).toEqual(position);
 
         await sliding.evaluateAll((items) =>
           items.forEach((item) => item.removeAttribute("data-sliding")),
         );
         await dns.click();
-        await expect(sliding).toHaveCount(3);
+        await expect(sliding).toHaveCount(1);
         await expect.poll(() => record.boundingBox()).toEqual(position);
-        await expect(actions.getByRole("button", { name: "Import Config" })).toBeVisible();
-        await expect(actions.getByRole("button", { name: "Export Config" })).toBeVisible();
+        await expect(importConfig).toBeVisible();
+        await expect(exportConfig).toBeVisible();
       },
     );
   }

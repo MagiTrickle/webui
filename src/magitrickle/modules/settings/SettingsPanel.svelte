@@ -52,7 +52,6 @@
       onSave={save}
       saveButtonId="save-policy"
       saveLabel={t("Save Changes")}
-      hideTransfer={selected !== "dns"}
       exportLabel={t("Export Config")}
       importLabel={t("Import Config")}
       {onExport}

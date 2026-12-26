@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const keenetic = process.env.VITE_ENTWARE_KN === "1";
@@ -142,6 +143,74 @@ test("generic Settings opens DNS queries without loading Keenetic policies", asy
 
 test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
   test.skip(!keenetic, "Keenetic-only bundle");
+
+  test("Keenetic imports and exports groups and subscriptions without saving the policy draft", async ({
+    page,
+  }) => {
+    await mockBackend(page);
+    await page.route("**/subscriptions/rules?*", (route) => route.fulfill({ json: { rules: [] } }));
+    const puts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PUT") puts.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("tabpanel", { name: "Settings", exact: true });
+    const policy = settings.getByRole("tab", { name: "Keenetic" });
+    await expect(policy).toHaveAttribute("aria-selected", "true");
+    const enabled = settings.getByRole("switch", { name: "Use policy based filter" });
+    await enabled.click();
+    await expect(settings.getByLabel("Router policy", { exact: true })).toHaveText("VPN");
+
+    const config = {
+      groups: [
+        {
+          id: "12345678",
+          name: "Work",
+          rules: [],
+          color: "#123456",
+          enable: true,
+          interface: "nwg0",
+        },
+      ],
+      subscriptions: [
+        {
+          id: "87654321",
+          name: "Blocklist",
+          interface: "nwg0",
+          enable: true,
+          url: "https://example.org/list.txt",
+          interval: 86400,
+        },
+      ],
+    };
+    const choosing = page.waitForEvent("filechooser");
+    await settings.getByRole("button", { name: "Import Config" }).click();
+    const chooser = await choosing;
+    await chooser.setFiles({
+      name: "transfer.mtrickle",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(config)),
+    });
+    const dialog = page.getByRole("dialog", { name: "Import Config" });
+    await dialog.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByText("Config imported: 2", { exact: true })).toBeVisible();
+
+    const downloading = page.waitForEvent("download");
+    await settings.getByRole("button", { name: "Export Config" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("config.mtrickle");
+    const exported = JSON.parse(await readFile(await download.path(), "utf8"));
+    expect(exported).toMatchObject({
+      groups: [{ name: "Work" }],
+      subscriptions: [{ name: "Blocklist", url: config.subscriptions[0].url }],
+    });
+    await expect(policy).toHaveAttribute("aria-selected", "true");
+    await expect(enabled).toBeChecked();
+    await expect(settings.getByLabel("Router policy", { exact: true })).toHaveText("VPN");
+    await expect(settings.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+    expect(puts).toEqual([]);
+  });
 
   test("restores DNS queries without fetching a hidden policy or starting recording", async ({
     page,

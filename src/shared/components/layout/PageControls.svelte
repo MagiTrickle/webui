@@ -18,8 +18,6 @@
     canSave: boolean;
     hideSave?: boolean;
     hideImport?: boolean;
-    /** When provided, collapse Import and Export together on sections with only Save. */
-    hideTransfer?: boolean;
     hasUnsavedChanges: boolean;
     saveBlockedLabel?: string;
     saveBusy?: boolean;
@@ -49,7 +47,6 @@
     actionsClass = "",
     canSave,
     hideSave = false,
-    hideTransfer,
     hideImport = false,
     hasUnsavedChanges,
     saveBlockedLabel,
@@ -87,8 +84,7 @@
       hasAdd,
       iconMode: contextAction?.icon ?? "add",
       hideSave,
-      hideImport: hideTransfer || hideImport,
-      hideExport: hideTransfer,
+      hideImport,
     }),
   );
 
@@ -125,8 +121,7 @@
 
     {#if onImport && importLabel}
       <ToolbarAction
-        collapse={hideTransfer !== undefined}
-        hidden={hideTransfer || hideImport}
+        hidden={hideImport}
         concealed={!!motion.current.hideImport}
         resetting={motion.resetting}
       >
@@ -146,18 +141,11 @@
     {/if}
 
     {#if onExport && exportLabel}
-      <ToolbarAction
-        collapse={hideTransfer !== undefined}
-        hidden={!!hideTransfer}
-        concealed={!!motion.current.hideExport}
-        resetting={motion.resetting}
-      >
-        <Tooltip value={exportLabel}>
-          <Button onclick={onExport} aria-label={exportLabel} disabled={!canExport}>
-            <Export size={22} />
-          </Button>
-        </Tooltip>
-      </ToolbarAction>
+      <Tooltip value={exportLabel}>
+        <Button onclick={onExport} aria-label={exportLabel} disabled={!canExport}>
+          <Export size={22} />
+        </Button>
+      </Tooltip>
     {/if}
 
     <ToolbarContextAction {motion} {contextAction} {addLabel} {onAdd} {canAdd} />
