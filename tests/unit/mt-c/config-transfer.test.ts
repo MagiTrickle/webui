@@ -938,3 +938,37 @@ test("subscription rule cache size never changes portable export", () => {
   const large = JSON.stringify(exportSnapshot(state, { application: "mt-c" }, date));
   assert.equal(large, small);
 });
+
+test("copy conflicts reserve existing, future and previously allocated IDs and preserve order", () => {
+  const state = snapshot();
+  const group = { ...state.groups[0], rules: [] };
+  state.groups = [group, { ...group, id: "22222222" }];
+  const incoming = {
+    groups: [
+      { ...group, name: "First copy" },
+      { ...group, id: "22222222", name: "Second copy" },
+      { ...group, id: "33333333", name: "New group" },
+    ],
+  };
+  const plan = (second: string) =>
+    planImport(
+      state,
+      incoming,
+      opts({
+        choices: new Map([
+          ["groups:11223344", "copy"],
+          ["groups:22222222", "copy"],
+        ]),
+        newId: (_, id) => (id === "11223344" ? "44444444" : second),
+      }),
+    );
+  for (const id of ["11223344", "33333333", "44444444"]) {
+    assert.ok(plan(id).problems.includes("Allocated groups ID already exists: " + id));
+  }
+  const result = plan("55555555");
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(
+    result.next.groups.map((g) => g.id),
+    ["11223344", "22222222", "44444444", "55555555", "33333333"],
+  );
+});
