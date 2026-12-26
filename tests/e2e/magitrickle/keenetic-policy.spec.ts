@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
+import { mockStoppedJournal } from "./fixtures/stopped-journal";
+
 const keenetic = process.env.VITE_ENTWARE_KN === "1";
 
 type Settings = { enabled: boolean; policy_id: string; mode: "include" | "exclude" };
@@ -123,6 +125,7 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
     await route.fulfill({ json: {} });
   });
   await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+  await mockStoppedJournal(page);
 
   return state;
 }
@@ -234,6 +237,7 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
       "aria-pressed",
       "false",
     );
+    await expect(page.getByText("DNS recording is off")).toBeVisible();
     expect(state.settingsReads).toBe(1);
     await policy.click();
     await expect.poll(() => state.settingsReads).toBe(2);

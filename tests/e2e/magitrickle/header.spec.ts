@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { mockStoppedJournal } from "./fixtures/stopped-journal";
 import { GroupsPage } from "./pages/GroupsPage";
 
 test.describe("Header Settings", () => {
@@ -26,6 +27,7 @@ test.describe("Header Settings", () => {
       route.fulfill({ json: { stage: "idle" } }),
     );
     await page.route("https://api.github.com/**", async (route) => route.fulfill({ json: [] }));
+    await mockStoppedJournal(page);
     await page.goto("/");
   });
 

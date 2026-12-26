@@ -5,6 +5,7 @@
   import Select from "../../../shared/components/ui/Select.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import JournalPanel from "../../../shared/modules/journal/JournalPanel.svelte";
+  import { RecordingControls } from "../../../shared/modules/journal/recording.svelte";
   import { settingsSection } from "../../../shared/modules/settings/section-controls.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import JournalDetails from "./components/JournalDetails.svelte";
@@ -19,8 +20,8 @@
 
   const section = settingsSection();
   const store = new JournalStore();
-  let recording = $state(false);
-  const recordLabel = $derived(recording ? t("Stop recording") : t("Start recording"));
+  const controls = new RecordingControls((_, result) => store.applyChange(result));
+  const recording = $derived(store.recording === true);
   let filter = $state<MatchFilter>("all");
   let pageVisible = $state(!document.hidden);
   const filterOptions = $derived([
@@ -30,7 +31,7 @@
   ]);
 
   $effect(() => {
-    const wanted = recording && active && pageVisible;
+    const wanted = active && pageVisible && !controls.busy;
     untrack(() => store.setWanted(wanted));
   });
   onDestroy(() => store.destroy());
@@ -40,21 +41,9 @@
     store.releasePending();
   }
 
-  function toggleRecording() {
-    recording = !recording;
-    if (!recording) {
-      store.setWanted(false);
-      showNew();
-    }
-  }
-
   const notice = $derived.by(() => {
-    if (!recording && !store.entries.length)
-      return {
-        variant: "neutral" as const,
-        text: t("DNS recording is off"),
-        subtitle: t("Start recording to load recent queries and follow new ones."),
-      };
+    if (store.status === "unavailable")
+      return { variant: "error" as const, text: t("Failed to load DNS queries") };
     if (store.status === "disabled")
       return {
         variant: "neutral" as const,
@@ -67,7 +56,12 @@
         text: t("Too many open journals"),
         subtitle: t("Close the journal in other tabs"),
       };
-    if (recording && !store.entries.length && store.status !== "live" && !store.pending.length)
+    if (
+      (recording || store.recording === null) &&
+      !store.entries.length &&
+      store.status !== "live" &&
+      !store.pending.length
+    )
       return {
         variant: "loading" as const,
         text: store.status === "reconnecting" ? t("Reconnecting...") : t("Connecting..."),
@@ -82,20 +76,12 @@
   id="dns"
   class="journal-page"
   aria-label={t("DNS queries")}
-  use:section={() => ({
-    dirty: false,
-    canSave: false,
-    hideSave: true,
-    onSave: async () => {},
-    contextAction: {
-      label: recordLabel,
-      description: t("Recording and clearing only affect this tab. The server keeps its history."),
-      pressed: recording,
-      icon: recording ? "stop" : "record",
-      disabled: false,
-      onclick: toggleRecording,
-    },
-  })}
+  aria-busy={controls.busy || store.status === "connecting"}
+  use:section={() =>
+    controls.section(
+      recording,
+      store.recording === null || store.capacity === 0 || store.status === "unavailable",
+    )}
 >
   <JournalPanel
     {active}
@@ -105,15 +91,16 @@
     {recording}
     paused={store.paused}
     onpause={() => store.togglePaused()}
-    clearLabel={t("Clear (only in this tab)")}
-    onclear={() => store.clear()}
+    {controls}
+    startMessage={t(
+      "DNS history will be stored in RAM. Recording continues after closing this page until stopped or the service restarts.",
+    )}
     buffer={{
       count: store.pending.length,
       show: showNew,
       setScrolledAway: (away) => store.setScrolledAway(away),
     }}
     {notice}
-    emptyText={t("No DNS queries yet")}
     status={store.status === "reconnecting" ? t("Reconnecting...") : undefined}
     ruleSource={({ entry }) => ({
       name: entry.name,

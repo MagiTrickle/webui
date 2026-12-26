@@ -56,7 +56,7 @@ function checkBundle(dir: string) {
         "/profiles",
         "profile/",
         "ruleChanges",
-        "/system/dns/",
+        "/system/dns/stream",
         "/system/settings",
         "/hosts/groups",
         "/logs/stream",

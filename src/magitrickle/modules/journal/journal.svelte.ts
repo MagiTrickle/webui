@@ -3,17 +3,41 @@ import { JournalBuffer } from "../../../shared/modules/journal/buffer.svelte";
 
 import type { JournalAddition, JournalQuery } from "../../../shared/modules/journal/data";
 import { dnsTypeCode } from "../../../shared/utils/dns-type";
-import { API_BASE } from "../../../shared/utils/fetcher";
+import { API_BASE, fetcher, HttpError } from "../../../shared/utils/fetcher";
 import { clientHost } from "./format";
 import { SSEParser } from "./sse";
 import type { JournalEntry, JournalHello } from "./types";
 
-export type JournalStatus = "idle" | "connecting" | "live" | "reconnecting" | "disabled" | "busy";
+export type JournalStatus =
+  | "idle"
+  | "connecting"
+  | "live"
+  | "reconnecting"
+  | "disabled"
+  | "busy"
+  | "unavailable";
 export type MatchFilter = "all" | "matched" | "unmatched";
 
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
 type JournalRecord = JournalQuery & { entry: JournalEntry };
+
+function readCapture(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("enabled" in value) ||
+    typeof value.enabled !== "boolean" ||
+    !("capacity" in value) ||
+    typeof value.capacity !== "number" ||
+    !Number.isSafeInteger(value.capacity) ||
+    value.capacity < 0 ||
+    value.capacity > 100000 ||
+    (value.enabled && !value.capacity)
+  )
+    throw new Error("Invalid DNS recording status");
+  return { enabled: value.enabled, capacity: value.capacity };
+}
 
 export function entryMatchesQuery(
   { entry }: JournalRecord,
@@ -58,6 +82,7 @@ export class JournalStore {
   }
   status = $state<JournalStatus>("idle");
   capacity = $state(0);
+  recording = $state<boolean | null>(null);
 
   paused = $state(false);
   /** The user scrolled down the list: new rows must not push what they are reading. */
@@ -106,8 +131,17 @@ export class JournalStore {
     this.#buffer.release();
   }
 
-  /** Clears the list in this tab only; the server keeps its buffer. */
-  clear() {
+  applyChange(result: unknown) {
+    const capture = readCapture(result);
+    this.#reset();
+    this.recording = capture.enabled;
+    this.capacity = capture.capacity;
+  }
+
+  #reset() {
+    this.#lastEventId = "";
+    this.paused = false;
+    this.scrolledAway = false;
     this.#buffer.clear();
     this.#incoming = [];
     this.#incomingStart = 0;
@@ -143,6 +177,29 @@ export class JournalStore {
     const abort = new AbortController();
     this.#abort = abort;
     if (this.status !== "reconnecting") this.status = "connecting";
+
+    // On older daemons opening the stream itself starts recording. Check
+    // for explicit recording controls before every new connection.
+    try {
+      const capture = readCapture(
+        await fetcher.get<unknown>("/system/dns/capture", {
+          signal: abort.signal,
+          timeoutMs: 8000,
+          silent: true,
+          cache: "no-store",
+        }),
+      );
+      if (abort.signal.aborted) return;
+      if (!capture.enabled) this.#reset();
+      this.recording = capture.enabled;
+      this.capacity = capture.capacity;
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      this.status = "unavailable";
+      if (!(error instanceof HttpError && [401, 403, 404, 405].includes(error.status)))
+        this.#scheduleReconnect();
+      return;
+    }
 
     const headers: Record<string, string> = { Accept: "text/event-stream" };
     if (token.current) headers.Authorization = `Bearer ${token.current}`;
@@ -186,20 +243,19 @@ export class JournalStore {
   #handle(event: string, data: string, id: string | undefined) {
     if (event === "hello") {
       const hello = JSON.parse(data) as JournalHello;
-      this.capacity = hello.size;
-      if (!hello.resumed) {
-        // A fresh stream replays the whole server buffer: drop what we have to avoid duplicates.
-        this.#incoming = [];
-        this.#incomingStart = 0;
-        this.#buffer.clear();
-      }
+      const capture = readCapture({ enabled: hello.enabled, capacity: hello.size });
+      if (typeof hello.resumed !== "boolean") throw new Error("Invalid journal cursor status");
+      // Stop and clear invalidate every viewer's cursor, including held rows.
+      if (!hello.resumed || !capture.enabled) this.#reset();
+      this.capacity = capture.capacity;
+      this.recording = capture.enabled;
       this.#buffer.update(this.#buffer.latest, this.capacity, this.held);
       if (hello.size > 0) this.#connectedOnce = true;
       this.status = hello.size > 0 ? "live" : "disabled";
       this.#retryDelay = RECONNECT_MIN_MS;
       return;
     }
-    if (event !== "entry") return;
+    if (event !== "entry" || !this.recording) return;
     if (id) this.#lastEventId = id;
     if (this.capacity < 1) return;
     const entry = JSON.parse(data) as JournalEntry;

@@ -142,7 +142,10 @@ async function start(page: Page) {
 
 test("recording is off by default; cancelling consent never sends PUT", async ({ page, dns }) => {
   const region = await setup(page, dns);
-  await expect(region.getByText("DNS recording is off", { exact: true })).toBeVisible();
+  const off = region.getByRole("status");
+  await expect(off.getByText("DNS recording is off", { exact: true })).toBeVisible();
+  await expect(off).toHaveAttribute("data-variant", "empty");
+  await expect(off).toContainText("No DNS history is collected until you start recording.");
   dns.emit(1, 1000);
   expect(dns.state.queries).toHaveLength(0);
   await page.locator(".settings-toolbar").getByRole("button", { name: "Start recording" }).click();

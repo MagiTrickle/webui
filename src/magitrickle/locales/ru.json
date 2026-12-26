@@ -26,12 +26,10 @@
   "Reconnecting...": "Переподключение...",
   "Connecting...": "Подключение...",
   "Domain, client, IP or group...": "Домен, клиент, IP или группа...",
-  "Clear (only in this tab)": "Очистить (только в этой вкладке)",
   "Set app.dnsJournal.size in the config": "Задайте app.dnsJournal.size в конфиге",
   "DNS journal is disabled": "Журнал DNS выключен",
   "Close the journal in other tabs": "Закройте журнал в других вкладках",
   "Too many open journals": "Открыто слишком много журналов",
-  "No DNS queries yet": "DNS-запросов пока нет",
   "Also matched, but overridden": "Тоже совпали, но перекрыты",
   "Response": "Ответ",
   "AAAA records were dropped": "AAAA-записи отброшены",
@@ -48,6 +46,5 @@
   "Failed to load groups": "Ошибка загрузки групп",
   "Up to date": "Актуальная версия",
   "Release notes": "Описание",
-  "Start recording to load recent queries and follow new ones.": "Начните запись, чтобы загрузить последние запросы и видеть новые.",
-  "Recording and clearing only affect this tab. The server keeps its history.": "Запись и очистка действуют только в этой вкладке. История на сервере сохраняется."
+  "DNS history will be stored in RAM. Recording continues after closing this page until stopped or the service restarts.": "История DNS-запросов будет храниться в оперативной памяти. Запись продолжится после закрытия страницы до её отключения или перезапуска сервиса."
 }

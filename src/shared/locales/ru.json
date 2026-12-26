@@ -210,6 +210,8 @@
   "Start recording": "Начать запись",
   "Stop recording": "Остановить запись",
   "DNS recording is off": "Запись DNS-запросов выключена",
+  "No matching DNS queries": "Нет подходящих DNS-запросов",
+  "No DNS queries captured yet": "DNS-запросов пока нет",
   "Viewing is paused; recording continues.": "Просмотр приостановлен; запись продолжается.",
   "Show all clients": "Показать всех клиентов",
   "Save": "Сохранить",
@@ -227,5 +229,13 @@
   "Increase priority": "Увеличить приоритет",
   "The query also matches group": "Запрос также совпадает с группой",
   "The query also matches subscription": "Запрос также совпадает с подпиской",
-  "which is applied later and will still win.": "которая применяется позже и останется в приоритете."
+  "which is applied later and will still win.": "которая применяется позже и останется в приоритете.",
+  "Clear history": "Очистить журнал",
+  "Clear DNS query history?": "Очистить историю DNS-запросов?",
+  "Failed to load DNS queries": "Не удалось загрузить DNS-запросы",
+  "Enable DNS recording?": "Включить запись DNS-запросов?",
+  "Failed to clear DNS queries": "Не удалось очистить DNS-запросы",
+  "No DNS history is collected until you start recording.": "История DNS-запросов не собирается, пока вы не включите запись.",
+  "DNS query history will be deleted for all viewers, and its memory will be freed.": "История DNS-запросов будет удалена у всех пользователей, а занимаемая ею память освобождена.",
+  "Failed to change DNS recording": "Не удалось изменить состояние записи DNS-запросов"
 }

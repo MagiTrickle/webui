@@ -32,5 +32,6 @@ export type JournalEntry = {
 
 export type JournalHello = {
   size: number;
+  enabled: boolean;
   resumed: boolean;
 };

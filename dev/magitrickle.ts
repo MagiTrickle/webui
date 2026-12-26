@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { streamSSE } from "hono/streaming";
 
+import type { JournalEntry } from "../src/magitrickle/modules/journal/types.ts";
 import type { Group, Interfaces } from "../src/magitrickle/types.ts";
 import {
   DEFAULT_GROUP_PRIORITY,
@@ -65,10 +66,11 @@ function randomLogLine() {
 
 let sse_id = 0;
 
-const JOURNAL_EPOCH = Math.random().toString(16).slice(2, 10);
 const JOURNAL_SIZE = 1000;
-const JOURNAL: any[] = [];
+const JOURNAL: JournalEntry[] = [];
+let journalEpoch = crypto.randomUUID().slice(0, 8);
 let journalNextId = 1;
+let journalTimer: ReturnType<typeof setInterval> | undefined;
 const journalListeners = new Set<() => void>();
 
 function domainForRule(rule: { type: string; rule: string }) {
@@ -89,10 +91,10 @@ function randomPick<T>(array: T[]): T {
   return array[Math.floor(Math.random() * array.length)];
 }
 
-function randomJournalEntry() {
+function randomJournalEntry(): JournalEntry {
   const type = Math.random() < 0.75 ? "A" : "AAAA";
   const client = `192.168.1.${10 + Math.floor(Math.random() * 20)}:${40000 + Math.floor(Math.random() * 20000)}`;
-  const matches: any[] = [];
+  const matches: JournalEntry["matches"] = [];
   let name = randomPick([
     "example.org",
     "news.ycombinator.com",
@@ -178,11 +180,16 @@ function addJournalEntry() {
   journalListeners.forEach((notify) => notify());
 }
 
-for (let i = 0; i < 60; i++) addJournalEntry();
-(function tick() {
-  addJournalEntry();
-  setTimeout(tick, Math.round(Math.random() * 1500));
-})();
+function captureState() {
+  return { enabled: journalTimer !== undefined, capacity: JOURNAL_SIZE };
+}
+
+function clearJournal() {
+  JOURNAL.length = 0;
+  journalEpoch = crypto.randomUUID().slice(0, 8);
+  journalNextId = 1;
+  journalListeners.forEach((notify) => notify());
+}
 
 const PORT = Number(Bun.env.MOCK_PORT ?? 6969);
 const STATIC_TOKEN = "magitrickle_mock_token_2026";
@@ -385,36 +392,62 @@ app.delete(`${API_BASE}/keenetic/token`, (c) => {
   return c.json({ configured: false });
 });
 
+app.get(`${API_BASE}/system/dns/capture`, (c) => c.json(captureState()));
+app.put(`${API_BASE}/system/dns/capture`, async (c) => {
+  const body: unknown = await c.req.json().catch(() => null);
+  if (
+    !body ||
+    typeof body !== "object" ||
+    !("enabled" in body) ||
+    typeof body.enabled !== "boolean"
+  )
+    return c.json({ error: "Expected a boolean enabled flag" }, 400);
+  if (body.enabled !== captureState().enabled) {
+    clearInterval(journalTimer);
+    journalTimer = body.enabled ? setInterval(addJournalEntry, 750) : undefined;
+    clearJournal();
+  }
+  return c.json(captureState());
+});
+app.delete(`${API_BASE}/system/dns/queries`, (c) => {
+  clearJournal();
+  return c.json({ ...captureState(), cleared: true });
+});
+
 app.get(`${API_BASE}/dns/journal`, (c) => {
   const [epoch, idStr] = (c.req.header("Last-Event-ID") ?? "").split(":");
-  const resumed = epoch === JOURNAL_EPOCH && Number(idStr) < journalNextId;
-  let last = resumed ? Number(idStr) : 0;
-
   return streamSSE(c, async (stream) => {
-    let wake: (() => void) | null = null;
-    const notify = () => wake?.();
+    let seenEpoch: string | undefined;
+    let last = 0;
+    let wake = Promise.withResolvers<void>();
+    const notify = () => wake.resolve();
     journalListeners.add(notify);
-    stream.onAbort(() => {
-      journalListeners.delete(notify);
-      wake?.();
-    });
-
-    await stream.writeSSE({
-      event: "hello",
-      data: JSON.stringify({ size: JOURNAL_SIZE, resumed }),
-    });
-    while (!stream.aborted) {
-      for (const entry of JOURNAL.filter((e) => e.id > last)) {
-        await stream.writeSSE({
-          event: "entry",
-          id: `${JOURNAL_EPOCH}:${entry.id}`,
-          data: JSON.stringify(entry),
-        });
-        last = entry.id;
+    stream.onAbort(notify);
+    try {
+      while (!stream.aborted) {
+        if (seenEpoch !== journalEpoch) {
+          const resumed = !seenEpoch && epoch === journalEpoch && Number(idStr) < journalNextId;
+          seenEpoch = journalEpoch;
+          last = resumed ? Number(idStr) : 0;
+          await stream.writeSSE({
+            event: "hello",
+            data: JSON.stringify({ size: JOURNAL_SIZE, enabled: captureState().enabled, resumed }),
+          });
+        }
+        for (const entry of JOURNAL.filter((e) => e.id > last)) {
+          if (stream.aborted || seenEpoch !== journalEpoch) break;
+          await stream.writeSSE({
+            event: "entry",
+            id: `${seenEpoch}:${entry.id}`,
+            data: JSON.stringify(entry),
+          });
+          last = entry.id;
+        }
+        await wake.promise;
+        wake = Promise.withResolvers<void>();
       }
-      const next = Promise.withResolvers<void>();
-      wake = next.resolve;
-      await next.promise;
+    } finally {
+      journalListeners.delete(notify);
     }
   });
 });

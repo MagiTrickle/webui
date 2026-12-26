@@ -17,6 +17,8 @@
   import AddRuleDialog from "./AddRuleDialog.svelte";
   import JournalUpdates from "./JournalUpdates.svelte";
   import MatchBadge from "./MatchBadge.svelte";
+  import type { RecordingControls } from "./recording.svelte";
+  import RecordingDialog from "./RecordingDialog.svelte";
 
   import { Add, Clear, List, ListOrdered, MoveDown, Pause, Play } from "../../components/ui/icons";
   import { dnsQueryLabel, dnsTypeColor } from "../../utils/dns-type";
@@ -36,6 +38,11 @@
   import { matchesJournalRule } from "./suggestions";
 
   type Row = Q & { queries?: Q[] };
+  type Notice = {
+    text: string;
+    subtitle?: string;
+    variant: "loading" | "empty" | "neutral" | "error";
+  };
   type Props = {
     queries: Q[];
     timeline?: (queries: Q[]) => Row[];
@@ -52,18 +59,11 @@
     recording: boolean;
     paused: boolean;
     onpause: () => void;
-    clearLabel: string;
-    onclear: () => void;
-    busy?: boolean;
+    controls: RecordingControls;
+    startMessage: string;
     dropped?: number;
     status?: string;
-    notice?: {
-      text: string;
-      subtitle?: string;
-      variant: "loading" | "empty" | "neutral" | "error";
-    };
-    emptyText: string;
-    noMatches?: string;
+    notice?: Notice;
     buffer?: {
       count: number;
       show: () => void;
@@ -86,14 +86,11 @@
     recording,
     paused,
     onpause,
-    clearLabel,
-    onclear,
-    busy,
+    controls,
+    startMessage,
     dropped,
     status,
     notice,
-    emptyText,
-    noMatches,
     buffer,
   }: Props = $props();
 
@@ -189,6 +186,20 @@
 
   const hasRows = $derived(total > 0);
   const showControls = $derived(recording || !!queries.length);
+  const message = $derived.by((): Notice | undefined => {
+    if (controls.error) return { variant: "error", text: controls.error };
+    if (notice) return notice;
+    if (hasRows) return;
+    if (queries.length) return { variant: "empty", text: t("No matching DNS queries") };
+    if (recording) return { variant: "empty", text: t("No DNS queries captured yet") };
+    return {
+      variant: "empty",
+      text: t("DNS recording is off"),
+      subtitle: t("No DNS history is collected until you start recording."),
+    };
+  });
+  const busy = $derived(controls.busy);
+  const clearLabel = $derived(t("Clear history"));
   const cannotClear = $derived(busy || (!queries.length && !buffer?.count));
   const pauseLabel = $derived(paused ? t("Resume") : t("Pause"));
   const groupLabel = $derived(grouped ? t("Individual queries") : t("Group by domain"));
@@ -350,6 +361,7 @@
   </Tooltip>
 {/snippet}
 
+<RecordingDialog {controls} {startMessage} />
 <div bind:this={top} class="top" aria-hidden="true"></div>
 <PanelSurface class="dns-panel">
   {#snippet header()}
@@ -392,12 +404,12 @@
               aria-label={clearLabel}
               disabled={cannotClear}
               inactive={cannotClear}
-              onclick={onclear}><Clear size={22} /></Button
+              onclick={() => (controls.confirmation = "clear")}><Clear size={22} /></Button
             >
           </Tooltip>
         </div>
         {#if dropped}<span class="dropped-count">{t("Queries not recorded")}: {dropped}</span>{/if}
-        {#if paused || (status && !notice)}
+        {#if paused || (status && !notice && !controls.error)}
           <span class="connection-state" role="status">
             {paused ? t("Viewing is paused; recording continues.") : status}
           </span>
@@ -408,21 +420,15 @@
   {#if buffer?.count && !hasRows}
     <JournalUpdates count={buffer.count} {paused} onshow={showUpdates} />
   {/if}
-  {#if notice}
+  {#if message}
     <div class="dns-message">
       <Placeholder
-        variant={notice.variant}
-        subtitle={notice.subtitle}
-        compact={!notice.subtitle}
+        variant={message.variant}
+        subtitle={message.subtitle}
+        compact={!message.subtitle}
         embedded
-        minHeight="auto">{notice.text}</Placeholder
+        minHeight="auto">{message.text}</Placeholder
       >
-    </div>
-  {:else if !total}
-    <div class="dns-message">
-      <Placeholder variant="empty" compact embedded minHeight="auto">
-        {queries.length ? (noMatches ?? t("No matches found")) : emptyText}
-      </Placeholder>
     </div>
   {/if}
   {#if total}
