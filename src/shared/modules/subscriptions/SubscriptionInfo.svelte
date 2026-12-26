@@ -78,7 +78,6 @@
     <span class="update-line">
       <span class="icon-wrap"><CloudSync size={14} /></span>
       <span class="update-text">{formatTime(subscription.lastUpdate)}</span>
-      <span class="update-sep" aria-hidden="true">•</span>
       <span class="update-interval">
         {#if subscription.interval !== 0}
           <span class="interval-label">{t("Update every")}</span>
@@ -90,7 +89,6 @@
         />
       </span>
       <span class="update-fetch">
-        <span class="update-sep" aria-hidden="true">•</span>
         <span class="interval-label">{t("via")}</span>
         <FetchInterfaceSelect
           bind:value={subscription.fetchInterface}
@@ -208,10 +206,6 @@
     }
   }
 
-  .update-sep {
-    opacity: 0.5;
-  }
-
   .update-interval,
   .update-fetch {
     display: inline-flex;
@@ -221,8 +215,11 @@
     white-space: nowrap;
   }
 
-  /* Wrap the separator together with the download selector. */
-  .update-fetch .update-sep {
+  /* Each separator wraps with the control it introduces. */
+  .update-interval::before,
+  .update-fetch::before {
+    content: "•";
+    opacity: 0.5;
     margin-right: 0.3rem;
   }
 

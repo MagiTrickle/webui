@@ -218,6 +218,14 @@
     align-items: center;
   }
 
+  @media (min-width: 701px) {
+    /* Reserve the maximum route width so a shorter choice cannot reflow the schedule. */
+    .subscription-actions .action.interface:not(:empty) {
+      min-width: 12rem;
+      justify-content: flex-end;
+    }
+  }
+
   @media (max-width: 700px) {
     .subscription-header {
       display: flex;
