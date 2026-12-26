@@ -11,7 +11,7 @@
   import { Export, Import, Save } from "../ui/icons";
 
   type Props = {
-    navigation?: Snippet;
+    navigation: Snippet;
     children?: Snippet;
     contextAction?: ContextAction;
     addLabel?: string;
@@ -92,7 +92,9 @@
 </script>
 
 <div class={`page-controls ${controlsClass}`}>
-  {#if navigation}<div class="page-controls-tabs">{@render navigation()}</div>{/if}
+  <div class="page-controls-tabs">
+    {#if active}{@render navigation()}{/if}
+  </div>
   <div class="page-controls-content">{@render children?.()}</div>
 
   <div class={`page-controls-actions ${actionsClass}`}>
@@ -170,9 +172,6 @@
     );
   }
 
-  .page-controls:not(:has(.page-controls-tabs)) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
   .page-controls-content {
     --search-width: min(700px, 50vw);
     min-width: 0;
@@ -206,9 +205,6 @@
     .page-controls {
       grid-template-columns: minmax(0, 1fr) auto;
     }
-    .page-controls:has(.page-controls-tabs) {
-      --actions-row: 2;
-    }
     .page-controls-tabs {
       grid-column: 1 / -1;
       min-height: 3rem;
@@ -222,11 +218,11 @@
     }
 
     .page-controls-content {
-      grid-area: var(--actions-row, 1) / 1 / span 1 / -1;
+      grid-area: 2 / 1 / 3 / -1;
     }
 
     .page-controls-actions {
-      grid-area: var(--actions-row, 1) / 2;
+      grid-area: 2 / 2;
       transform: translateY(var(--actions-offset, 0px));
       transition: transform 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }

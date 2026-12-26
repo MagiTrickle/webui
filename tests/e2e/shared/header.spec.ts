@@ -1,23 +1,112 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function mockHeader(page: Page, auth = false) {
+  const responses: Record<string, unknown> = {
+    "/auth": { enabled: auth },
+    "/groups": { groups: [] },
+    "/subscriptions": { subscriptions: [] },
+    "/profiles": { profiles: [] },
+    "/system/interfaces": { interfaces: [] },
+    "/system/update": { installed_version: "test", can_install: false },
+    "/system/update/status": { stage: "idle" },
+  };
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+    return route.fulfill({ json: responses[path] ?? {} });
+  });
+  await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+}
+
+test("arrow keys stay on the current navigation level when an editor changes", async ({ page }) => {
+  await mockHeader(page);
+  await page.goto("/");
+  const nav = page.getByRole("navigation");
+  const routing = nav.getByRole("tab", { name: "Routing", exact: true });
+  const settings = nav.getByRole("tab", { name: "Settings", exact: true });
+  const sections = page.getByRole("tablist", { name: "Routing" });
+  const groups = sections.getByRole("tab", { name: "Groups" });
+  const subscriptions = sections.getByRole("tab", { name: "Subscriptions" });
+
+  await routing.press("ArrowLeft");
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(routing).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(routing).toBeFocused();
+
+  await groups.press("ArrowRight");
+  await expect(subscriptions).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Subscriptions", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(groups).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Groups", exact: true })).toBeVisible();
+});
+
+test("the compact menu closes on keyboard selection and returns focus to its button", async ({
+  page,
+}) => {
+  await mockHeader(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation");
+  const menu = nav.getByRole("button", { name: "Open menu" });
+  for (const [key, section] of [
+    ["Enter", "Settings"],
+    ["Space", "Routing"],
+  ]) {
+    await menu.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press(section === "Settings" ? "End" : "Home");
+    await expect(nav.getByRole("tab", { name: section, exact: true })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(menu).toBeFocused();
+    await expect(page.getByRole("tablist", { name: section, exact: true })).toBeVisible();
+  }
+});
+
+for (const legacy of ["Groups", "Subscriptions"]) {
+  test(`Routing restores the former ${legacy} tab and remembers later navigation`, async ({
+    page,
+  }) => {
+    await mockHeader(page);
+    const other = legacy === "Groups" ? "Subscriptions" : "Groups";
+    await page.addInitScript(
+      ({ legacy, other }) => {
+        if (localStorage.getItem("active_tab")) return;
+        localStorage.setItem("active_tab", JSON.stringify({ value: legacy.toLowerCase() }));
+        // An explicit top-level choice takes precedence over a stale nested tab.
+        localStorage.setItem("routing_tab", JSON.stringify({ value: other.toLowerCase() }));
+      },
+      { legacy, other },
+    );
+    await page.goto("/");
+    const nav = page.getByRole("navigation");
+    const routing = nav.getByRole("tab", { name: "Routing", exact: true });
+    const settings = nav.getByRole("tab", { name: "Settings", exact: true });
+    const sections = page.getByRole("tablist", { name: "Routing", exact: true });
+    const selected = sections.getByRole("tab", { selected: true });
+    await expect(routing).toHaveAttribute("aria-selected", "true");
+    await expect(selected).toHaveText(legacy);
+    await settings.click();
+    await page.reload();
+    await expect(settings).toHaveAttribute("aria-selected", "true");
+    await routing.click();
+    await expect(selected).toHaveText(legacy);
+    await sections.getByRole("tab", { name: other, exact: true }).click();
+    await expect(selected).toHaveText(other);
+    await page.reload();
+    await expect(routing).toHaveAttribute("aria-selected", "true");
+    await expect(selected).toHaveText(other);
+  });
+}
 
 for (const auth of [false, true]) {
   test(`navigation yields to version and controls before they wrap, logout=${auth}`, async ({
     page,
   }) => {
-    const responses: Record<string, unknown> = {
-      "/auth": { enabled: auth },
-      "/groups": { groups: [] },
-      "/subscriptions": { subscriptions: [] },
-      "/profiles": { profiles: [] },
-      "/system/interfaces": { interfaces: [] },
-      "/system/update": { installed_version: "test", can_install: false },
-      "/system/update/status": { stage: "idle" },
-    };
-    await page.route("**/api/v1/**", (route) => {
-      const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
-      return route.fulfill({ json: responses[path] ?? {} });
-    });
-    await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+    await mockHeader(page, auth);
     const build = auth ? "0.9.4 (abcdef1)" : (process.env.PW_PACKAGE_VERSION ?? "0.0.0");
     if (auth) {
       await page.route("/", async (route) => {
@@ -50,6 +139,12 @@ for (const auth of [false, true]) {
       await expect(tabs).toBeVisible();
       if (lang === "ru") await nav.locator(".locale button").click();
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
+      const routing = lang === "en" ? "Routing" : "Маршрутизация";
+      const sections = page.getByRole("tablist", { name: routing, exact: true });
+      await expect(tabs.getByRole("tab", { selected: true })).toHaveText(routing);
+      await expect(sections.getByRole("tab")).toHaveText(
+        lang === "en" ? ["Groups", "Subscriptions"] : ["Группы", "Подписки"],
+      );
       const search = page.locator("[data-page-search]:visible").first();
       const label = lang === "en" ? "Search groups and rules..." : "Поиск по группам и правилам...";
       await expect(search).toHaveAccessibleName(label);
@@ -97,8 +192,9 @@ for (const auth of [false, true]) {
       await expect(menu).toBeFocused();
       await expect(tabs).toBeHidden();
       await menu.click();
-      await tabs.getByRole("tab").first().click();
+      await tabs.getByRole("tab", { name: routing, exact: true }).click();
       await expect(menu).toHaveAttribute("aria-expanded", "false");
+      await expect(sections).toBeVisible();
       await menu.click();
       await resize(1280);
       await expect(menu).toBeHidden();

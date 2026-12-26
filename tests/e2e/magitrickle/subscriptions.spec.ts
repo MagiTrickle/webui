@@ -398,7 +398,10 @@ test.describe("Subscriptions", () => {
     await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
 
     await page.reload();
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    await expect(page.getByRole("tab", { name: "Subscriptions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.locator(".subscription-panel")).toHaveCount(3);
     await expect(page.locator(".subscription-name").nth(0)).toHaveValue("First");
     await expect(page.locator(".subscription-name").nth(1)).toHaveValue("Second");

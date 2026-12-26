@@ -139,7 +139,7 @@
 
 <div bind:this={root}>
   <PageControls
-    navigation={active ? navigation : undefined}
+    {navigation}
     {active}
     addLabel={t("Add Subscription")}
     canAdd={store.dataLoaded &&

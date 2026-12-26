@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Tabs } from "bits-ui";
   import { getContext, onDestroy } from "svelte";
 
-  import SectionTabs from "../../../shared/components/ui/SectionTabs.svelte";
+  import GroupTabs, {
+    type GroupTabProps,
+  } from "../../../shared/components/layout/GroupTabs.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import HostGroupsView from "./HostGroupsView.svelte";
   import { HostGroupsStore, HostSubscriptionsStore } from "./hosts.svelte";
@@ -100,29 +101,21 @@
   });
 </script>
 
-<Tabs.Root bind:value={selected}>
-  <div>
-    {#snippet navigation()}
-      <SectionTabs
-        label={t("Domain address sources")}
-        items={[
-          { value: "groups", label: t("Groups") },
-          { value: "subscriptions", label: t("Subscriptions") },
-        ]}
-      />
-    {/snippet}
-    <Tabs.Content value="groups" class="hosts-content">
-      <HostGroupsView active={active && selected === "groups"} store={groups} {navigation} />
-    </Tabs.Content>
-    <Tabs.Content value="subscriptions" class="hosts-content">
-      <HostSubscriptionsView
-        active={active && selected === "subscriptions"}
-        store={subscriptions}
-        {navigation}
-      />
-    </Tabs.Content>
-  </div>
-</Tabs.Root>
+{#snippet hostGroups({ active: visible, navigation }: GroupTabProps)}
+  <HostGroupsView active={visible} store={groups} {navigation} />
+{/snippet}
+{#snippet hostSubscriptions({ active: visible, navigation }: GroupTabProps)}
+  <HostSubscriptionsView active={visible} store={subscriptions} {navigation} />
+{/snippet}
+
+<GroupTabs
+  {active}
+  bind:selected
+  label={t("Domain address sources")}
+  contentClass="hosts-content"
+  groups={hostGroups}
+  subscriptions={hostSubscriptions}
+/>
 
 <style>
   :global(.hosts-content) {

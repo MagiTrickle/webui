@@ -62,8 +62,8 @@ async function editor(page: Page) {
 
 async function expectSaveUnavailable(page: Page) {
   const save = page.locator("#save-changes");
-  if (product === "mt-c") await expect(save).toBeDisabled();
-  else await expect(save).toHaveClass(/inactive/);
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveClass(/inactive/);
   // A programmatic click also bypasses the inactive style's pointer-events.
   // Both cancellation and error tests verify that no write escaped.
   await save.evaluate((button: HTMLButtonElement) => button.click());

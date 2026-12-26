@@ -132,7 +132,7 @@ test("generic Settings opens DNS queries without loading Keenetic policies", asy
   const state = await mockBackend(page);
   await page.goto("/");
   const nav = page.getByRole("navigation");
-  await expect(nav.getByRole("tab")).toHaveText(["Groups", "Subscriptions", "Settings"]);
+  await expect(nav.getByRole("tab")).toHaveText(["Routing", "Settings"]);
   await nav.getByRole("tab", { name: "Settings" }).click();
   const tabs = page.getByRole("tablist", { name: "Settings" });
   await expect(tabs.getByRole("tab")).toHaveText(["DNS queries"]);
@@ -225,7 +225,10 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await expect(dns).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => state.settingsReads).toBe(1);
     await page.reload();
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(dns).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("button", { name: "Start recording" })).toHaveAttribute(
       "aria-pressed",
@@ -268,7 +271,8 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save Changes" })).toBeHidden();
     await page.keyboard.press("Control+s");
-    await page.getByRole("tab", { name: "Groups", exact: true }).click();
+    await page.getByRole("tab", { name: "Routing", exact: true }).click();
+    await expect(page.getByRole("tabpanel", { name: "Groups", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
     await expect(page.getByRole("tab", { name: "DNS queries" })).toHaveAttribute(
       "aria-selected",

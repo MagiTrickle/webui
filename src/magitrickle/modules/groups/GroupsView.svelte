@@ -4,6 +4,7 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import type { GroupTabProps } from "../../../shared/components/layout/GroupTabs.svelte";
   import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
@@ -23,14 +24,20 @@
   import { droppable } from "../../../shared/lib/dnd";
   import { unnamedRule } from "../../../shared/modules/groups/rule-list-parser-client";
 
-  type Props = {
+  type Props = GroupTabProps & {
     isImportingConfig?: boolean;
     onExport?: () => void;
     onImport?: (event: Event) => void;
-    onRenderComplete?: () => void;
   };
 
-  let { isImportingConfig = false, onExport, onImport, onRenderComplete }: Props = $props();
+  let {
+    active,
+    navigation: sectionTabs,
+    isImportingConfig = false,
+    onExport,
+    onImport,
+    onRenderComplete,
+  }: Props = $props();
 
   const store = new GroupsStore({ onRenderComplete: () => onRenderComplete?.() });
   setContext(GROUPS_STORE_CONTEXT, store);
@@ -57,7 +64,8 @@
 
 <div class="groups-page">
   <PageControls
-    active={navigation.activeTab === "groups"}
+    {active}
+    navigation={sectionTabs}
     actionsClass="group-controls-actions"
     controlsClass="group-controls"
     addLabel={t("Add Group")}
@@ -107,7 +115,7 @@
     onchange={store.markDataRevision}
   >
     {#if ready}
-      <PanelList {store} kind="group" bind:this={panels}>
+      <PanelList {store} {active} kind="group" bind:this={panels}>
         {#snippet children(group_index, position)}
           {@const group = store.data[group_index]}
           <div class="group-wrapper">

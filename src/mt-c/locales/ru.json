@@ -205,7 +205,6 @@
   "Enter a queue number from 0 to 65535.": "Введите номер очереди от 0 до 65535.",
   "Requires Linux 3.10 or newer and NFQUEUE kernel support.": "Требуется Linux 3.10 или новее с поддержкой NFQUEUE в ядре.",
   "DNS replies are observed on every egress interface except loopback. Routing remains limited by the enabled IP families and configured routing rules.": "Ответы DNS отслеживаются на всех исходящих интерфейсах, кроме loopback. Маршрутизация по-прежнему определяется включёнными семействами IP и настроенными правилами.",
-  "Routing": "Маршрутизация",
   "Domain addresses": "Адреса доменов",
   "Domain address sources": "Источники адресов доменов",
   "IPv4 address": "IPv4-адрес",

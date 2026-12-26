@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { GroupsPage } from "./pages/GroupsPage";
+
 test.describe("Header Settings", () => {
   test.beforeEach(async ({ page }) => {
     // Mock auth disabled to access layout directly
@@ -28,7 +30,7 @@ test.describe("Header Settings", () => {
   });
 
   test("the toolbar stays in place between Groups and Subscriptions", async ({ page }) => {
-    const menu = page.locator(".mobile-dropdown-btn");
+    const tabs = page.getByRole("tablist", { name: "Routing" });
     const toolbar = page.locator(".page-controls:visible");
     const geometry = () =>
       toolbar.evaluate((el) =>
@@ -38,6 +40,7 @@ test.describe("Header Settings", () => {
         }),
       );
 
+    await expect(tabs.getByRole("tab")).toHaveText(["Groups", "Subscriptions"]);
     await expect(toolbar.getByRole("button")).toHaveCount(4);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [1280, 571, 570, 390]) {
@@ -50,12 +53,54 @@ test.describe("Header Settings", () => {
         height: save.height,
       });
       for (const name of ["Subscriptions", "Groups"]) {
-        if (await menu.isVisible()) await menu.click();
-        await page.getByRole("tab", { name, exact: true }).click();
+        await tabs.getByRole("tab", { name, exact: true }).click();
         await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
         expect(await geometry(), `${name} at ${width}px`).toEqual(groups);
       }
     }
+  });
+
+  test("mobile Routing keeps a group draft and the selected editor across Settings", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const writes: unknown[] = [];
+    await page.route("**/groups?save=true", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status: "ok" } });
+    });
+    const groups = new GroupsPage(page);
+    await groups.createGroup();
+    await groups.setGroupName(0, "Mobile");
+    await groups.setRulePattern(0, 0, "mobile.example.org");
+    await expect(groups.saveButton).toBeEnabled();
+
+    const tabs = page.getByRole("tablist", { name: "Routing" });
+    const subscriptions = tabs.getByRole("tab", { name: "Subscriptions" });
+    await subscriptions.click();
+    await expect(subscriptions).toHaveAttribute("aria-selected", "true");
+    const nav = page.getByRole("navigation");
+    const menu = nav.locator(".mobile-dropdown-btn");
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await menu.click();
+    await expect(nav.getByRole("tab")).toHaveText(["Routing", "Settings"]);
+    await nav.getByRole("tab", { name: "Settings" }).click();
+    await expect(page.getByRole("region", { name: "DNS queries" })).toBeVisible();
+    await page.keyboard.press("Control+s");
+
+    await menu.click();
+    await nav.getByRole("tab", { name: "Routing" }).click();
+    await expect(subscriptions).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#save-subscriptions")).toBeEnabled();
+    expect(writes).toHaveLength(0);
+    await page.keyboard.press("Control+s");
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({
+      groups: [{ name: "Mobile", rules: [{ rule: "mobile.example.org" }] }],
+    });
+    await tabs.getByRole("tab", { name: "Groups" }).click();
+    await expect(page.locator("input.group-name")).toHaveValue("Mobile");
+    await expect(groups.saveButton).toBeDisabled();
   });
 
   for (const width of [1280, 390]) {

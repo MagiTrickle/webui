@@ -157,7 +157,7 @@
 
 <div bind:this={root}>
   <PageControls
-    navigation={active ? navigation : undefined}
+    {navigation}
     {active}
     addLabel={t("Add Group")}
     canAdd={store.dataLoaded && !store.fetchError && !store.saving && !transfer.busy()}

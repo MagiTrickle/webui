@@ -38,6 +38,7 @@ test.describe("Groups Search", () => {
       });
     });
 
+    await page.route("**/subscriptions", (route) => route.fulfill({ json: { subscriptions: [] } }));
     await page.route("**/interfaces", async (route) => {
       await route.fulfill({ json: { interfaces: [] } });
     });

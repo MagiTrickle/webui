@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { getContext, onDestroy, onMount, setContext, type Snippet } from "svelte";
+  import { getContext, onDestroy, onMount, setContext } from "svelte";
 
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import type { GroupTabProps } from "../../../shared/components/layout/GroupTabs.svelte";
   import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
@@ -24,13 +25,7 @@
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import { saveValidation } from "../rules/save-validation";
 
-  type Props = {
-    navigation?: Snippet;
-    active?: boolean;
-    onRenderComplete?: () => void;
-  };
-
-  let { active = true, onRenderComplete, navigation }: Props = $props();
+  let { active, onRenderComplete, navigation }: GroupTabProps = $props();
 
   const store = new GroupsStore({
     onRenderComplete: () => onRenderComplete?.(),

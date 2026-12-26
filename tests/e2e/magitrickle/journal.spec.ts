@@ -125,18 +125,22 @@ type JournalServer = {
 const TAB_NAMES = {
   groups: "Groups",
   subscriptions: "Subscriptions",
-  journal: "Settings",
+  journal: "DNS queries",
 };
 
 const journalTab = (page: Page) =>
   page.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "DNS queries" });
 
 async function openTab(page: Page, tab: keyof typeof TAB_NAMES) {
+  const main = tab === "journal" ? "Settings" : "Routing";
+  const section = page.getByRole("tablist", { name: main, exact: true });
   const menuButton = page.locator(".mobile-dropdown-btn");
   await expect(menuButton).toBeAttached();
-  if (await menuButton.isVisible()) await menuButton.click();
-  await page.getByRole("tab", { name: TAB_NAMES[tab], exact: true }).click();
-  if (tab === "journal") await journalTab(page).click();
+  if (!(await section.isVisible())) {
+    if (await menuButton.isVisible()) await menuButton.click();
+    await page.getByRole("tab", { name: main, exact: true }).click();
+  }
+  await section.getByRole("tab", { name: TAB_NAMES[tab], exact: true }).click();
 }
 
 async function saveFromGroups(page: Page, server: JournalServer) {
@@ -364,10 +368,17 @@ test.describe("DNS journal", () => {
 
   test("jumps to the matched rule in a group", async ({ page }) => {
     await setup(page, {
+      tab: "subscriptions",
       initial: [entry("notagoogle.com", [groupMatch(1, "notagoogle.com")])],
     });
+    await openTab(page, "journal");
+    await start(page);
     await row(page, "notagoogle.com").locator(".result .match").click();
 
+    await expect(page.getByRole("tab", { name: "Routing" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tab", { name: "Groups" })).toHaveAttribute("data-state", "active");
     const rule = page.locator('.rule[data-group-uuid="1a2b3c4e"][data-uuid="b1000001"]');
     await expect(rule).toBeVisible();
@@ -380,6 +391,10 @@ test.describe("DNS journal", () => {
     });
     await row(page, "www.cdn.example.net").locator(".result .match").click();
 
+    await expect(page.getByRole("tab", { name: "Routing" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tab", { name: "Subscriptions" })).toHaveAttribute(
       "data-state",
       "active",
@@ -414,6 +429,34 @@ test.describe("DNS journal", () => {
     expect(server.subscriptionFetches).toBe(2);
   });
 
+  test("a late journal lookup keeps the user's newer selection in Routing", async ({ page }) => {
+    const domain = "www.cdn.example.net";
+    await setup(page, {
+      subscriptions: [],
+      initial: [entry(domain, [subscriptionMatch(domain)])],
+    });
+    const empty = page.getByText("No subscriptions yet");
+    await expect(empty).toHaveCount(1);
+    let pending: Route | undefined;
+    await page.route(
+      "**/subscriptions",
+      (route) => {
+        pending = route;
+      },
+      { times: 1 },
+    );
+    await row(page, domain).locator(".result .match").click();
+    await expect.poll(() => Boolean(pending)).toBe(true);
+    await openTab(page, "groups");
+    await pending!.fulfill({ json: { subscriptions } });
+    // The editor received the rule, but the pending jump is no longer relevant.
+    await expect(empty).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Groups", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   test("does not reload subscriptions over unsaved edits", async ({ page }) => {
     const server = await setup(page, {
       tab: "subscriptions",
@@ -430,7 +473,7 @@ test.describe("DNS journal", () => {
     await expect(page.getByText("save their changes or reload the page")).toBeVisible();
     await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     expect(server.subscriptionFetches).toBe(1);
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    await openTab(page, "subscriptions");
     await expect(page.locator(".subscription-url-input").first()).toHaveValue(
       "https://edited.example/list.txt",
     );
@@ -610,7 +653,7 @@ test.describe("DNS journal", () => {
       { ...groupMatch(0, "p2p-fra1.discovery.steamserver.net"), rule: "steamserver.net" },
     ]);
     await page.reload();
-    await openTab(page, "journal");
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     await start(page);
     await expect(steam().locator(".result .match")).toHaveText("Broad");
     await expect(steam().locator("button.add")).toHaveCount(0);
@@ -618,7 +661,7 @@ test.describe("DNS journal", () => {
     // And back: the rule is deleted, the history follows after the next reload.
     server.rematch("p2p-fra1.discovery.steamserver.net", []);
     await page.reload();
-    await openTab(page, "journal");
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     await start(page);
     await expect(steam().locator("button.add")).toBeVisible();
     await expect(steam().locator(".result .match")).toHaveCount(0);
