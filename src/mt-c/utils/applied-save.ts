@@ -35,15 +35,17 @@ function collection<T extends { id: string }>(
   });
 }
 
-const isGroup = (value: unknown): value is Group =>
+export const isGroupMetadata = (value: unknown): value is Omit<Group, "rules"> =>
   isObject(value) &&
   isId(value.id) &&
   typeof value.name === "string" &&
   typeof value.color === "string" &&
   typeof value.interface === "string" &&
+  (value.profile === undefined || typeof value.profile === "string") &&
   typeof value.enable === "boolean" &&
-  (value.priority === undefined || isValidPriority(value.priority)) &&
-  collection(value.rules, isRule);
+  (value.priority === undefined || isValidPriority(value.priority));
+const isGroup = (value: unknown): value is Group =>
+  isGroupMetadata(value) && "rules" in value && collection(value.rules, isRule);
 const isSubscription = (value: unknown): value is Subscription =>
   isObject(value) &&
   isId(value.id) &&

@@ -68,3 +68,69 @@ test("50k group: compact metadata/rule saves and server IDs survive a second edi
     previous: { name: "Legacy name", rule: "item0.example.com" },
   });
 });
+
+test("compact saves advance the revision and use a full fallback after another editor changes a rule", async ({
+  page,
+}) => {
+  await mockBackgroundApi(page);
+  await page.route("**/auth", (r) => r.fulfill({ json: { enabled: false } }));
+  await page.route("**/interfaces", (r) => r.fulfill({ json: { interfaces: [{ id: "eth0" }] } }));
+  await page.route("**/subscriptions", (r) => r.fulfill({ json: { subscriptions: [] } }));
+  const metadata = {
+    id: "aabbccdd",
+    name: "Domains",
+    color: "#ffffff",
+    interface: "eth0",
+    enable: true,
+    priority: 300,
+  };
+  const rule = {
+    id: "ffeeddcc",
+    name: "Legacy",
+    type: "domain",
+    rule: "one.example",
+    enable: true,
+  };
+  const rev = (n: number) => n.toString(16).padStart(16, "0");
+  await page.route("**/groups?with_rules=true", async (route) => {
+    expect(route.request().headers().prefer).toBe("compact-rules");
+    await route.fulfill({
+      json: { groups: [{ ...metadata, rules: [rule], rulesRevision: rev(1) }] },
+    });
+  });
+  let saves = 0;
+  const before = ["one.example", "two.example", "external.example"];
+  await page.route("**/groups?save=true", async (route) => {
+    expect(route.request().headers().prefer).toBe("compact-rules");
+    const patch = route.request().postDataJSON().groups[0];
+    expect(patch).not.toHaveProperty("rules");
+    expect(patch.rulesRevision).toBe(rev(saves + 1));
+    expect(patch.ruleChanges).toHaveLength(1);
+    expect(patch.ruleChanges[0]).toMatchObject({
+      id: saves === 2 ? "11223344" : rule.id,
+      previous: { name: rule.name, rule: before[saves] },
+    });
+    saves++;
+    const reply =
+      saves === 2
+        ? { rules: [{ ...rule, id: "11223344", rule: "external.example" }] }
+        : { rulesBase: rev(saves) };
+    await route.fulfill({
+      json: { groups: [{ ...metadata, ...reply, rulesRevision: rev(saves + 1) }] },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".group-wrapper")).toHaveCount(1);
+  const input = page.locator(".rule .pattern input").first();
+  if (!(await input.isVisible()))
+    await page.locator(".group-header [data-collapsible-trigger]").first().click();
+  const save = page.locator("#save-changes");
+  for (const [i, value] of ["two.example", "three.example", "four.example"].entries()) {
+    await expect(input).toHaveValue(before[i]);
+    await input.fill(value);
+    await save.click();
+    await expect.poll(() => saves).toBe(i + 1);
+    await expect(save).toBeDisabled();
+  }
+  await expect(input).toHaveValue("four.example");
+});

@@ -2,10 +2,14 @@ import { test } from "bun:test";
 import { strict as assert } from "node:assert";
 
 import {
-  buildGroupUpdate,
+  prepareGroupSave,
+  readGroups,
   snapshotGroupRules,
 } from "../../../src/mt-c/modules/groups/group-payload";
 import type { Group } from "../../../src/mt-c/types";
+
+const buildGroupUpdate = (...args: Parameters<typeof prepareGroupSave>) =>
+  prepareGroupSave(...args).payload;
 
 const large = (): Group => ({
   id: "aabbccdd",
@@ -115,4 +119,42 @@ test("legacy rule names survive pattern edits, reordering and replacement", () =
   const imported = buildGroupUpdate(group, undefined);
   assert("rules" in imported);
   assert.deepEqual(imported.rules, [unnamed, legacy]);
+});
+
+test("compact replies use only matching submitted rows and canonical group metadata", () => {
+  const group = large();
+  const base = "0000000000000001";
+  const next = "0000000000000002";
+  const baseline = snapshotGroupRules([group]).get(group.id)!;
+  group.rules[49999].rule = "edited.example";
+  group.rules.push({ ...group.rules[0], id: "99999999", rule: "" });
+  const sent = prepareGroupSave(group, baseline, base);
+  assert.equal(sent.removed, 1);
+  assert.equal(sent.payload.rulesRevision, base);
+  assert(!("rules" in sent.payload));
+  const { rules: _, ...metadata } = group;
+  const summary = { ...metadata, color: "#112233", rulesBase: base, rulesRevision: next };
+  const { groups, revisions } = readGroups({ groups: [summary] }, [sent]);
+  assert.equal(groups[0].color, "#112233");
+  assert.equal(groups[0].rules.length, 50000);
+  assert.equal(groups[0].rules[49999].rule, "edited.example");
+  assert.equal(revisions.get(group.id), next);
+  assert(!("rulesBase" in groups[0] || "rulesRevision" in groups[0]));
+  assert.equal(baseline[49999].rule, "item49999.example.com");
+  assert.throws(() => readGroups({ groups: [summary] }));
+  assert.throws(() => readGroups({ groups: [] }, [sent]));
+  for (const invalid of [
+    { rulesBase: next },
+    { rules: [] },
+    { rulesBase: undefined },
+    { rulesRevision: undefined },
+    { id: "ffffffff" },
+    { priority: 0 },
+    { rulesRevision: "invalid" },
+  ]) {
+    assert.throws(() => readGroups({ groups: [{ ...summary, ...invalid }] }, [sent]));
+  }
+  assert.throws(() => readGroups({ groups: [summary] }, [prepareGroupSave(group)]));
+  const full = { ...metadata, rules: [baseline[2]] };
+  assert.deepEqual(readGroups({ groups: [full] }, [sent]).groups, [full]);
 });

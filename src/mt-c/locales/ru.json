@@ -217,6 +217,7 @@
   "Not set": "Не задан",
   "Duplicate hosts identifiers": "В записях адресов доменов повторяются идентификаторы",
   "Invalid domain addresses data": "Некорректные данные адресов доменов",
+  "Invalid groups response": "Сервер вернул некорректный список групп",
   "Invalid domain addresses response": "Сервер вернул некорректные данные адресов доменов",
   "Enter a group name of up to 255 bytes": "Введите название группы длиной до 255 байт",
   "Enter a subscription name of up to 255 bytes": "Введите название подписки длиной до 255 байт",
