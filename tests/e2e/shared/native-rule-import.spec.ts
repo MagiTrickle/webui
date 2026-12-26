@@ -1,11 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { RuleListResponse } from "../../../src/mt-c/modules/groups/rule-list-parser";
-import type { Group } from "../../../src/mt-c/types";
+import type {
+  RuleListItem,
+  RuleListResponse,
+} from "../../../src/shared/modules/groups/rule-list-parser";
+import { buildTarget } from "../../../tools/target";
+
+const { product } = buildTarget();
+type ExportedConfig = { groups: { rules: RuleListItem[] }[] };
 
 async function editor(page: Page) {
-  const group: Group = {
+  const group = {
     id: "11223344",
     name: "Rule import",
     color: "#42bdf9",
@@ -53,6 +59,15 @@ async function editor(page: Page) {
     return dialog;
   };
   return { open, writes };
+}
+
+async function expectSaveUnavailable(page: Page) {
+  const save = page.locator("#save-changes");
+  if (product === "mt-c") await expect(save).toBeDisabled();
+  else await expect(save).toHaveClass(/inactive/);
+  // A programmatic click also bypasses the inactive style's pointer-events.
+  // Both cancellation and error tests verify that no write escaped.
+  await save.evaluate((button: HTMLButtonElement) => button.click());
 }
 
 // Playwright.fill uses native insertText for the complete value; on a plain
@@ -261,6 +276,7 @@ test("100k native rule import keeps the editor buffer, limits preview DOM and im
       !document.querySelector("[data-dialog-content]") &&
       save &&
       !save.disabled &&
+      !save.classList.contains("inactive") &&
       document.querySelector(".group .rule"),
     );
   });
@@ -273,6 +289,7 @@ test("100k native rule import keeps the editor buffer, limits preview DOM and im
   await expect(dialog).toBeHidden();
   expect(await originalEditor!.evaluate((node) => node.dataset.connectedClears)).toBe("0");
   await expect(page.locator("#save-changes")).toBeEnabled();
+  await expect(page.locator("#save-changes")).not.toHaveClass(/inactive/);
   await expect(page.locator(".rule").first()).toBeVisible();
   await testInfo.attach("native-100k-apply-metrics.json", {
     body: JSON.stringify(metrics, null, 2),
@@ -284,12 +301,41 @@ test("100k native rule import keeps the editor buffer, limits preview DOM and im
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Config", exact: true }).click();
   const path = await (await downloading).path();
-  const exported = JSON.parse(await readFile(path!, "utf8")) as { groups: Group[] };
+  const exported = JSON.parse(await readFile(path!, "utf8")) as ExportedConfig;
   const rules = exported.groups[0].rules;
   expect(rules).toHaveLength(100000);
   expect(rules[0].rule).toBe("edited.item0.example.test");
   expect(rules.at(-1)!.rule).toBe("item99999.example.test");
   expect(new Set(rules.map((rule) => rule.id)).size).toBe(100000);
+  expect(rules.every((rule) => Object.hasOwn(rule, "name") === (product === "mt-c"))).toBe(true);
+  expect(writes).toEqual([]);
+});
+
+test("auto preserves the product's wildcard and regex precedence from preview to export", async ({
+  page,
+}) => {
+  const { open, writes } = await editor(page);
+  const dialog = await open();
+  const textarea = dialog.getByRole("textbox", { name: "Rule list", exact: true });
+  await textarea.fill("api?.test\napi?.test");
+  await textarea.blur();
+  const expected = product === "mt-c" ? "regex" : "wildcard";
+  await expect(dialog.locator(".count-badge", { hasText: expected })).toContainText("2");
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export Config", exact: true }).click();
+  const path = await (await downloading).path();
+  const exported = JSON.parse(await readFile(path!, "utf8")) as ExportedConfig;
+  expect(exported.groups[0].rules).toEqual([
+    {
+      id: expect.stringMatching(/^[0-9a-f]{8}$/),
+      type: expected,
+      rule: "api?.test",
+      enable: true,
+      ...(product === "mt-c" ? { name: "" } : {}),
+    },
+  ]);
   expect(writes).toEqual([]);
 });
 
@@ -441,7 +487,7 @@ test("a failed worker transfer can retry unchanged native rule text", async ({ p
     ),
   ).toBe(true);
   await expect(page.locator(".group .rule")).toHaveCount(0);
-  await expect(page.locator("#save-changes")).toBeDisabled();
+  await expectSaveUnavailable(page);
 
   await submit.click();
   await expect(dialog).toBeHidden();
@@ -473,12 +519,12 @@ test("100k native import yields to cancellation during client staging without pu
   expect(probe.actionTaken).toBe(true);
   expect(probe.rowsBeforeAction).toBe(0);
   await expect(dialog).toBeHidden();
-  await expect(page.locator("#save-changes")).toBeDisabled();
+  await expectSaveUnavailable(page);
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Config", exact: true }).click();
   const path = await (await downloading).path();
-  const exported = JSON.parse(await readFile(path!, "utf8")) as { groups: Group[] };
+  const exported = JSON.parse(await readFile(path!, "utf8")) as ExportedConfig;
   expect(exported.groups[0].rules).toEqual([]);
 
   dialog = await open();

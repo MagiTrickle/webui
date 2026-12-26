@@ -4,8 +4,9 @@ import { t } from "../../../shared/data/locale.svelte";
 import { GroupDuplicates } from "../../../shared/modules/groups/group-duplicates.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
 import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
-import { ChangeTracker } from "../../utils/change-tracker.svelte";
+import { ChangeTracker } from "../../../shared/utils/change-tracker.svelte";
 
+import { cloneGroupsWithNewIds, prepareRuleImport } from "../../../shared/modules/groups/bulk";
 import { movePanel, moveRule } from "../../../shared/modules/reorder";
 import { fetcher } from "../../../shared/utils/fetcher";
 import { isValidRule } from "../../../shared/utils/rule-validators";
@@ -13,11 +14,7 @@ import { type Group, type Rule } from "../../types";
 import { defaultGroup, defaultRule } from "../../utils/defaults";
 import { type SortDirection } from "../../utils/rule-sorter";
 import {
-  cloneGroupsWithNewIds as cloneGroupsWithNewIdsData,
-  cloneGroupWithNewIds as cloneGroupWithNewIdsData,
   hasEffectiveGroupChanges,
-  prependGroups as prependGroupsData,
-  prependRules as prependRulesData,
   restoreGroupRulesOrder as restoreGroupRulesOrderData,
   sortGroupRules as sortGroupRulesData,
   stripEmptyRules,
@@ -25,10 +22,6 @@ import {
 } from "./groups-data";
 
 export const GROUPS_STORE_CONTEXT = Symbol("groups-store");
-
-const IMPORT_RULES_CHUNK_SIZE = 300 as const;
-const IMPORT_GROUPS_CLONE_CHUNK_SIZE = 20 as const;
-const IMPORT_GROUPS_INSERT_CHUNK_SIZE = 25 as const;
 
 export type GroupDragData = {
   group_id: string;
@@ -60,7 +53,9 @@ export class GroupsStore {
   onRenderComplete?: () => void;
 
   tracker = $state(new ChangeTracker<Group[]>([]));
-  data = $derived.by(() => this.tracker.data);
+  get data() {
+    return this.tracker.data;
+  }
   dataRevision = $state(0);
   #savedGroups: Group[] = [];
   get hasChanges() {
@@ -69,7 +64,7 @@ export class GroupsStore {
     if (!this.tracker.hasArrayChanges) return true;
     return untrack(() => hasEffectiveGroupChanges(this.tracker.rawData, this.#savedGroups));
   }
-  #validation?: { groups: Group[]; revision: number; invalid: Map<string, number> };
+  #validation?: { groups: readonly Group[]; revision: number; invalid: Map<string, number> };
   get invalidRulePanels() {
     const { rawData: groups, revision } = this.tracker;
     if (groups !== this.#validation?.groups || revision !== this.#validation.revision) {
@@ -170,7 +165,7 @@ export class GroupsStore {
   };
 
   async persistChanges() {
-    const rawData = stripEmptyRules($state.snapshot(this.data));
+    const rawData = stripEmptyRules(structuredClone(this.tracker.rawData));
     try {
       await fetcher.put("/groups?save=true", { groups: rawData });
       this.#savedGroups = structuredClone(rawData);
@@ -286,14 +281,12 @@ export class GroupsStore {
     this.markDataRevision();
   };
 
-  cloneGroupWithNewIds(group: Group): Group {
-    return cloneGroupWithNewIdsData(group);
-  }
-
   sortGroupRules(groupIndex: number, direction: SortDirection) {
     const group = this.data[groupIndex];
     if (!group) return false;
-    sortGroupRulesData(group, direction);
+    sortGroupRulesData(group, direction, (target, items) =>
+      this.tracker.replaceArray(target, items),
+    );
     this.markDataRevision();
     return true;
   }
@@ -302,62 +295,53 @@ export class GroupsStore {
     const group = this.data[groupIndex];
     if (!group) return false;
 
-    const restored = restoreGroupRulesOrderData(group, ruleIds);
+    const restored = restoreGroupRulesOrderData(group, ruleIds, (target, items) =>
+      this.tracker.replaceArray(target, items),
+    );
     if (!restored) return false;
     this.markDataRevision();
     return true;
   }
 
   toConfigPayload() {
-    return toConfigPayloadData($state.snapshot(this.data));
+    return toConfigPayloadData(this.tracker.rawData);
   }
 
-  async cloneGroupsWithNewIds(groups: Group[]) {
-    return cloneGroupsWithNewIdsData(
-      groups,
-      () => this.#yieldToMain(),
-      IMPORT_GROUPS_CLONE_CHUNK_SIZE,
-    );
+  async prepareImport(groups: Group[], replace: boolean) {
+    const tracker = this.tracker;
+    const revision = tracker.revision;
+    const cloned = await cloneGroupsWithNewIds(groups, tracker);
+    const prepared = await tracker.prepareArrayImport(tracker.data, cloned, { replace });
+    const validate = () => {
+      if (this.tracker !== tracker || tracker.revision !== revision)
+        throw new Error("Configuration changed while importing groups");
+      prepared.validate();
+    };
+    return {
+      validate,
+      commit: () => {
+        validate();
+        if (!groups.length && !replace) return;
+        prepared.commit();
+        if (replace) this.open_state = {};
+        this.markDataRevision();
+      },
+    };
   }
 
-  async addGroups(groups: Group[]) {
-    if (!groups.length) return;
-    await prependGroupsData(
-      this.data,
-      groups,
-      () => this.#yieldToMain(),
-      IMPORT_GROUPS_INSERT_CHUNK_SIZE,
-    );
+  async addRulesToGroup(groupIndex: number, rules: Rule[], options: { signal?: AbortSignal } = {}) {
+    const target = this.data[groupIndex]?.rules;
+    if (!target || !rules.length) return;
+    const tracker = this.tracker;
+    const revision = this.dataRevision;
+    const prepared = await prepareRuleImport(tracker, target, rules, options);
+    if (
+      tracker !== this.tracker ||
+      revision !== this.dataRevision ||
+      this.data[groupIndex]?.rules !== target
+    )
+      throw new Error("Configuration changed while importing rules");
+    prepared.commit();
     this.markDataRevision();
-  }
-
-  async overwriteGroups(groups: Group[]) {
-    this.data.splice(0, this.data.length);
-    this.open_state = {};
-    await this.addGroups(groups);
-    if (!groups.length) {
-      this.markDataRevision();
-    }
-  }
-
-  async addRulesToGroup(groupIndex: number, rules: Rule[]) {
-    const group = this.data[groupIndex];
-    if (!group || !rules.length) return;
-
-    await prependRulesData(group, rules, () => this.#yieldToMain(), IMPORT_RULES_CHUNK_SIZE);
-    this.markDataRevision();
-  }
-
-  async #yieldToMain() {
-    if (typeof window === "undefined") return;
-    const scheduler = (window as Window & { scheduler?: { yield?: () => Promise<void> } })
-      .scheduler;
-    if (typeof scheduler?.yield === "function") {
-      await scheduler.yield();
-      return;
-    }
-    await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 0);
-    });
   }
 }

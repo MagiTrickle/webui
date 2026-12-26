@@ -1,3 +1,7 @@
+import type { InferOutput } from "valibot";
+
+import type { RuleSchema } from "../../schemas";
+import { createIdAllocator } from "../../utils/id";
 import {
   isValidDomain,
   isValidNamespace,
@@ -6,8 +10,10 @@ import {
   isValidSubnet6,
   isValidWildcard,
   VALIDATOR_MAP,
-} from "../../../shared/utils/rule-validators";
-import type { Rule } from "../../types";
+} from "../../utils/rule-validators";
+
+export type RuleListItem = InferOutput<typeof RuleSchema>;
+type Rule = RuleListItem & { name: string };
 
 export type RuleListType = Rule["type"] | "auto";
 export type ParsedRuleLine = {
@@ -25,13 +31,19 @@ export type ParsedRuleList = RuleListPreview & {
   entries: (Pick<Rule, "rule" | "type"> & Partial<Pick<Rule, "name" | "enable">>)[];
 };
 export type RuleListJob =
-  | { type: "parse"; version: number; text: string; ruleType: RuleListType }
+  | {
+      type: "parse";
+      version: number;
+      text: string;
+      ruleType: RuleListType;
+      wildcardFirst?: boolean;
+    }
   | { type: "apply"; version: number };
 export type RuleListRequest = { id: number } & (
   | RuleListJob
   | { type: "next"; version: number; sequence: number }
 );
-export type RuleListPart = Pick<Rule, "id" | "type" | "rule" | "name" | "enable"> & {
+export type RuleListPart = Rule & {
   complete: boolean;
 };
 export type RuleListChunk = {
@@ -44,23 +56,27 @@ export type RuleListResponse = { id: number; version: number } & (
   | ({ type: "chunk"; sequence: number } & RuleListChunk)
   | { type: "error"; message: string }
 );
-export type RuleListResult = { id: number; version: number } & (
+export type RuleListResult<Item> = { id: number; version: number } & (
   | { type: "preview"; preview: RuleListPreview }
-  | { type: "rules"; rules: Rule[] }
+  | { type: "rules"; rules: Item[] }
 );
 
 // Bound both object count and string storage per message. UTF-16 code units
 // cost at most two bytes each; even one unusually long pattern is split.
+export const RULE_LIST_PREVIEW_LIMIT = 500;
 export const RULE_LIST_CHUNK_PARTS = 256;
 export const RULE_LIST_TEXT_LIMIT = 32 * 1024;
 
-export function detectRuleListType(pattern: string): Rule["type"] | null {
+export function detectRuleListType(pattern: string, wildcardFirst = false): Rule["type"] | null {
   if (isValidSubnet6(pattern)) return "subnet6";
   if (isValidSubnet(pattern)) return "subnet";
   if (isValidNamespace(pattern)) return "namespace";
   if (isValidDomain(pattern)) return "domain";
+  // Patterns such as "api?.test" are valid in both syntaxes. Preserve
+  // the caller's detection order for those ambiguous inputs.
+  if (wildcardFirst && isValidWildcard(pattern)) return "wildcard";
   if (isValidRegex(pattern)) return "regex";
-  if (isValidWildcard(pattern)) return "wildcard";
+  if (!wildcardFirst && isValidWildcard(pattern)) return "wildcard";
   return null;
 }
 
@@ -69,7 +85,7 @@ export function detectRuleListType(pattern: string): Rule["type"] | null {
 export function parseRuleList(
   text: string,
   ruleType: RuleListType,
-  previewLimit = 500,
+  wildcardFirst = false,
 ): ParsedRuleList {
   const lines: ParsedRuleLine[] = [];
   const entries: ParsedRuleList["entries"] = [];
@@ -83,7 +99,7 @@ export function parseRuleList(
     if (trimmed && !trimmed.startsWith("#")) {
       type =
         ruleType === "auto"
-          ? detectRuleListType(trimmed)
+          ? detectRuleListType(trimmed, wildcardFirst)
           : VALIDATOR_MAP[ruleType]?.(trimmed)
             ? ruleType
             : null;
@@ -96,7 +112,7 @@ export function parseRuleList(
         }
       } else type = "INVALID";
     }
-    if (lines.length < previewLimit && previewLength < RULE_LIST_TEXT_LIMIT) {
+    if (lines.length < RULE_LIST_PREVIEW_LIMIT && previewLength < RULE_LIST_TEXT_LIMIT) {
       const remaining = RULE_LIST_TEXT_LIMIT - previewLength;
       const text = line.length <= remaining ? line : `${line.slice(0, remaining - 1)}…`;
       lines.push({ text, type, isValid: Boolean(type && type !== "INVALID") });
@@ -117,26 +133,9 @@ export function ruleListPreview(parsed: ParsedRuleList): RuleListPreview {
 }
 
 function* importedRules(parsed: ParsedRuleList, newId?: () => string): Generator<Rule> {
-  const reserved = new Set<string>();
-  // Keep collision-safe random IDs without 100k separate crypto calls and
-  // short-lived typed arrays when applying a large native rule list.
-  const random = new Uint32Array(4096);
-  let offset = random.length;
-  const nextId =
-    newId ??
-    (() => {
-      if (offset === random.length) {
-        crypto.getRandomValues(random);
-        offset = 0;
-      }
-      return random[offset++].toString(16).padStart(8, "0");
-    });
+  const allocate = createIdAllocator({ generate: newId });
   for (const { rule, type, name = "", enable = true } of parsed.entries) {
-    let id: string;
-    do id = nextId();
-    while (reserved.has(id));
-    reserved.add(id);
-    yield { id, name, rule, type, enable };
+    yield { id: allocate(), name, rule, type, enable };
   }
 }
 
@@ -191,7 +190,11 @@ export class RuleListParserSession {
   };
 
   constructor(
-    private readonly parse: (text: string, ruleType: RuleListType) => ParsedRuleList,
+    private readonly parse: (
+      text: string,
+      ruleType: RuleListType,
+      wildcardFirst?: boolean,
+    ) => ParsedRuleList,
     private readonly newId?: () => string,
   ) {}
 
@@ -201,7 +204,7 @@ export class RuleListParserSession {
       if (request.type === "parse") {
         this.transfer = undefined;
         this.prepared = undefined;
-        const parsed = this.parse(request.text, request.ruleType);
+        const parsed = this.parse(request.text, request.ruleType, request.wildcardFirst);
         this.prepared = { version, parsed };
         return { id, version, type: "preview", preview: ruleListPreview(parsed) };
       }

@@ -1,65 +1,19 @@
-import type { YieldToMain } from "../../../shared/modules/groups/bulk";
+import { replacePlainRules, type ReplaceRules } from "../../../shared/modules/groups/rule-order";
 import { isEmptyRule } from "../../../shared/utils/rule-validators";
 import { type Group, type Rule } from "../../types";
-import { randomId } from "../../utils/defaults";
 import { sortRules, type SortDirection } from "../../utils/rule-sorter";
 
-export {
-  cloneGroupsWithNewIds,
-  prependRules,
-  type YieldToMain,
-} from "../../../shared/modules/groups/bulk";
+export { restoreGroupRulesOrder } from "../../../shared/modules/groups/rule-order";
 
-export function cloneGroupWithNewIds(group: Group): Group {
-  return {
-    ...group,
-    id: randomId(),
-    rules: group.rules.map((rule) => ({
-      ...rule,
-      id: randomId(),
-    })),
-  };
-}
-
-export async function prependGroups(
-  target: Group[],
-  groups: Group[],
-  yieldToMain?: YieldToMain,
-  chunkSize = 25,
+export function sortGroupRules(
+  group: Group,
+  direction: SortDirection,
+  replace: ReplaceRules<Rule> = replacePlainRules,
 ) {
-  for (let end = groups.length; end > 0; end -= chunkSize) {
-    const start = Math.max(0, end - chunkSize);
-    const chunk = groups.slice(start, end);
-
-    target.unshift(...chunk);
-
-    if (yieldToMain && start > 0) {
-      await yieldToMain();
-    }
-  }
+  replace(group.rules, sortRules(group.rules, direction));
 }
 
-export function sortGroupRules(group: Group, direction: SortDirection) {
-  const sorted = sortRules(group.rules, direction);
-  group.rules.splice(0, group.rules.length, ...sorted);
-}
-
-export function restoreGroupRulesOrder(group: Group, ruleIds: string[]) {
-  const ruleMap = new Map(group.rules.map((rule) => [rule.id, rule]));
-  const orderedRules = ruleIds
-    .map((id) => ruleMap.get(id))
-    .filter((rule): rule is Rule => Boolean(rule));
-
-  if (!orderedRules.length) return false;
-
-  const orderedRuleIds = new Set(orderedRules.map((rule) => rule.id));
-  const remainingRules = group.rules.filter((rule) => !orderedRuleIds.has(rule.id));
-
-  group.rules.splice(0, group.rules.length, ...orderedRules, ...remainingRules);
-  return true;
-}
-
-export function stripEmptyRules(groups: Group[]): Group[] {
+export function stripEmptyRules(groups: readonly Group[]): Group[] {
   return groups.map((group) => ({
     ...group,
     rules: group.rules.filter((rule) => !isEmptyRule(rule)),
@@ -71,7 +25,10 @@ function sameRule(a: Rule, b: Rule): boolean {
 }
 
 /** True when saving (which strips empty rules) would change the last loaded/saved groups. */
-export function hasEffectiveGroupChanges(current: Group[], saved: Group[]): boolean {
+export function hasEffectiveGroupChanges(
+  current: readonly Group[],
+  saved: readonly Group[],
+): boolean {
   if (current.length !== saved.length) return true;
 
   for (let i = 0; i < current.length; i++) {
@@ -101,6 +58,6 @@ export function hasEffectiveGroupChanges(current: Group[], saved: Group[]): bool
   return false;
 }
 
-export function toConfigPayload(groups: Group[]) {
+export function toConfigPayload(groups: readonly Group[]) {
   return { groups: stripEmptyRules(structuredClone(groups)) };
 }

@@ -14,7 +14,7 @@ Object.defineProperty(globalThis, "localStorage", {
 const { GroupsStore } = await import("../../../src/mt-c/modules/groups/groups.svelte");
 const { SubscriptionsStore } =
   await import("../../../src/mt-c/modules/subscriptions/subscriptions.svelte");
-const { ChangeTracker } = await import("../../../src/mt-c/utils/change-tracker.svelte");
+const { ChangeTracker } = await import("../../../src/shared/utils/change-tracker.svelte");
 const { profilesWithUsage, snapshotFromServer } =
   await import("../../../src/mt-c/modules/config-transfer/adapter");
 const {

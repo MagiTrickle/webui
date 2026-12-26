@@ -155,7 +155,7 @@ describe("GroupsStore mutations and validation", () => {
     store.tracker.reset([makeGroup("g1", rules)]);
     assert.equal(store.invalidRulePanels.get("g1"), 99);
     let reads = 0;
-    Object.defineProperty(rules[0], "rule", {
+    Object.defineProperty(store.tracker.rawData[0].rules[0], "rule", {
       get() {
         reads++;
         return "0.example.com";
@@ -314,23 +314,49 @@ describe("GroupsStore mutations and validation", () => {
     assert.strictEqual(failed, false);
   });
 
-  it("addGroups prepends in source order and overwriteGroups resets state", async () => {
+  it("config import prepends in source order and replace resets open panels", async () => {
     const store = createStore([makeGroup("base")]);
-
-    await store.addGroups([]);
+    (await store.prepareImport([], false)).commit();
     assert.deepStrictEqual(groupIds(store), ["base"]);
-    assert.strictEqual(store.dataRevision, 0);
+    assert.equal(store.dataRevision, 0);
 
-    await store.addGroups([makeGroup("g1"), makeGroup("g2")]);
-    assert.deepStrictEqual(groupIds(store), ["g1", "g2", "base"]);
-    assert.strictEqual(store.open_state.g1, undefined);
-    assert.strictEqual(store.open_state.g2, undefined);
+    (await store.prepareImport([makeGroup("g1"), makeGroup("g2")], false)).commit();
+    assert.deepStrictEqual(
+      store.data.map((g) => g.name),
+      ["group-g1", "group-g2", "group-base"],
+    );
+    const firstId = store.data[0].id;
+    assert.equal(store.open_state[firstId], undefined);
+    assert.equal(store.open_state[store.data[1].id], undefined);
+    store.open_state[firstId] = true;
+    (await store.prepareImport([makeGroup("new1")], true)).commit();
+    assert.deepStrictEqual(
+      store.data.map((g) => g.name),
+      ["group-new1"],
+    );
+    assert.equal(firstId in store.open_state, false);
+    assert.equal(store.open_state[store.data[0].id], undefined);
+  });
 
-    store.open_state.g1 = true;
-    await store.overwriteGroups([makeGroup("new1")]);
-    assert.deepStrictEqual(groupIds(store), ["new1"]);
-    assert.strictEqual("g1" in store.open_state, false);
-    assert.strictEqual(store.open_state.new1, undefined);
+  it("imports many config groups in one reversible edit and rejects concurrent edits", async () => {
+    const store = createStore();
+    store.tracker.reset([makeGroup("base", [makeRule("keep")])]);
+    const revision = store.tracker.revision;
+    const groups = Array.from({ length: 80 }, () => makeGroup("base", [makeRule("keep")]));
+    const pending = store.prepareImport(groups, false);
+    assert.deepEqual(groupIds(store), ["base"]);
+    (await pending).commit();
+    assert.equal(store.tracker.revision, revision + 1);
+    const ids = store.data.flatMap((group) => [group.id, group.rules[0].id]);
+    assert.equal(new Set(ids).size, 162);
+    assert.equal(store.data.at(-1)?.id, "base");
+    store.data.splice(0, 80);
+    assert.equal(store.tracker.isDirty, false);
+    const stale = store.prepareImport(groups, true);
+    store.data[0].name = "my change";
+    assert.throws((await stale).commit, /Configuration changed/);
+    assert.equal(store.data[0].name, "my change");
+    assert.equal(store.data.length, 1);
   });
 
   it("addRulesToGroup prepends rules and no-ops for empty or invalid target", async () => {
@@ -438,6 +464,12 @@ describe("SubscriptionsStore config import/export", () => {
       makeSubscription("a1b2c3d4", " https://a.example/list "),
     );
 
+    // Config export only needs subscription metadata, even for large lists.
+    Object.defineProperty(store.tracker.rawData[0].rules[0], "rule", {
+      get() {
+        throw new Error("export read a subscription rule");
+      },
+    });
     const exported = store.toConfigPayload();
     assert.strictEqual(exported.length, 1);
     assert.strictEqual(exported[0].url, "https://a.example/list");
@@ -472,7 +504,9 @@ describe("SubscriptionsStore config import/export", () => {
     };
 
     await withPatchedGlobal("fetch", mockFetch, async () => {
-      const failed = await store.importSubscriptions([okSub, failingSub], false);
+      const first = await store.prepareImport([okSub, failingSub], false);
+      first.commit();
+      const failed = first.failed;
       assert.strictEqual(failed, 1);
       assert.strictEqual(calls.length, 2);
       assert.ok(calls[0].includes("url=https%3A%2F%2Fnew.example%2Flist.txt"));
@@ -487,7 +521,9 @@ describe("SubscriptionsStore config import/export", () => {
       assert.strictEqual(store.data[1].lastUpdate, 0);
       assert.strictEqual(store.tracker.isDirty, true);
 
-      const replaceFailed = await store.importSubscriptions([okSub], true);
+      const replacement = await store.prepareImport([okSub], true);
+      replacement.commit();
+      const replaceFailed = replacement.failed;
       assert.strictEqual(replaceFailed, 0);
       assert.strictEqual(store.data.length, 1);
       assert.strictEqual(store.data[0].rules[0].rule, "replaced.example.com");
