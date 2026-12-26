@@ -23,7 +23,7 @@ const SNAPSHOT_BATCH = 32;
 
 /** Incremental SSE parser: TCP/UTF-8 chunks are not event boundaries. */
 export function createEventParser(emit: (event: StreamEvent) => void) {
-  let buffer = "";
+  let partial = "";
   let event = "message";
   let data: string[] = [];
   let size = 0;
@@ -33,12 +33,13 @@ export function createEventParser(emit: (event: StreamEvent) => void) {
       if (text.startsWith("\n")) text = text.slice(1);
       skipLF = false;
     }
-    buffer += text;
+    // The preceding fragment has already been scanned for line endings.
     let start = 0;
-    for (let i = 0; i < buffer.length; i++) {
-      const char = buffer[i];
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
       if (char !== "\n" && char !== "\r") continue;
-      const line = buffer.slice(start, i);
+      const line = partial + text.slice(start, i);
+      partial = "";
       size += line.length;
       if (size > MAX_EVENT_SIZE) throw new Error("DNS stream event too large");
       if (line === "") {
@@ -55,13 +56,13 @@ export function createEventParser(emit: (event: StreamEvent) => void) {
         if (field === "data") data.push(value);
       }
       if (char === "\r") {
-        if (buffer[i + 1] === "\n") i++;
-        else if (i === buffer.length - 1) skipLF = true;
+        if (text[i + 1] === "\n") i++;
+        else if (i === text.length - 1) skipLF = true;
       }
       start = i + 1;
     }
-    buffer = buffer.slice(start);
-    if (size + buffer.length > MAX_EVENT_SIZE) throw new Error("DNS stream event too large");
+    partial += text.slice(start);
+    if (size + partial.length > MAX_EVENT_SIZE) throw new Error("DNS stream event too large");
   };
 }
 
