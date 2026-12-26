@@ -335,9 +335,9 @@ test.describe("Groups Management", () => {
     await expect(page.locator(".group-rules")).toBeVisible();
   });
 
-  test("should copy non-empty rule patterns to clipboard", async ({ page, context }) => {
+  test("should copy non-empty rule patterns to clipboard", async ({ page, context, baseURL }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
-      origin: "http://localhost:5173",
+      origin: baseURL,
     });
 
     await page.route("**/groups?with_rules=true", async (route) => {
@@ -393,11 +393,12 @@ test.describe("Groups Management", () => {
   });
 
   test("should show an error when there are no rule patterns to copy", async ({
+    baseURL,
     page,
     context,
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
-      origin: "http://localhost:5173",
+      origin: baseURL,
     });
 
     await page.route("**/groups?with_rules=true", async (route) => {
