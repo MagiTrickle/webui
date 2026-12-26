@@ -5,12 +5,12 @@
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SectionDescription from "../../../shared/components/ui/SectionDescription.svelte";
   import { t } from "../../../shared/data/locale.svelte";
+  import { settingsSection } from "../../../shared/modules/settings/section-controls.svelte";
   import { fetchProfiles, profiles, profilesDirty, saveProfiles } from "../../data/profiles.svelte";
   import ProfilePanel from "./ProfilePanel.svelte";
 
   import { toast } from "../../../shared/utils/events";
   import { newProfileId, profileError } from "./profiles-data";
-  import { settingsSection } from "./section-controls";
 
   const section = settingsSection();
   let sectionElement: HTMLElement;

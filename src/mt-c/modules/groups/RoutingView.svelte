@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Tabs } from "bits-ui";
 
+  import SectionTabs from "../../../shared/components/ui/SectionTabs.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import SectionTabs from "../../components/ui/SectionTabs.svelte";
   import SubscriptionsView from "../subscriptions/SubscriptionsView.svelte";
   import GroupsView from "./GroupsView.svelte";
 

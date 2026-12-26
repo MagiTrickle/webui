@@ -1,4 +1,6 @@
 {
+  "Settings": "Настройки",
+  "Can’t save changes yet": "Пока нельзя сохранить изменения",
   "Save Changes": "Сохранить изменения",
   "Export Config": "Экспортировать конфиг",
   "Import Config": "Импортировать конфиг",

@@ -8,13 +8,13 @@
   import { JournalBuffer } from "../../../../shared/modules/journal/buffer.svelte";
   import JournalPanel from "../../../../shared/modules/journal/JournalPanel.svelte";
   import MatchBadge from "../../../../shared/modules/journal/MatchBadge.svelte";
+  import { settingsSection } from "../../../../shared/modules/settings/section-controls.svelte";
   import type { GroupsStore } from "../../groups/groups.svelte";
   import type { SubscriptionsStore } from "../../subscriptions/subscriptions.svelte";
 
   import { journalRuleAdder } from "../../../../shared/modules/journal/data";
   import { API_BASE, fetcher } from "../../../../shared/utils/fetcher";
   import { defaultRule } from "../../../utils/defaults";
-  import { settingsSection } from "../section-controls";
   import { groupDnsBursts, type DnsQuery } from "./data";
   import { createDnsHistory, parseCaptureState, type CaptureState } from "./history";
   import translations from "./ru.json";

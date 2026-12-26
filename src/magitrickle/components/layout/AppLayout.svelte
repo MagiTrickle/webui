@@ -1,5 +1,4 @@
 <script lang="ts">
-  import KeeneticPolicyView from "#magitrickle/keenetic";
   import { Tabs } from "bits-ui";
   import { tick } from "svelte";
 
@@ -14,10 +13,14 @@
   import { updatesStore } from "../../data/updates.svelte";
   import ImportItems from "../../modules/groups/dialogs/ImportItems.svelte";
   import GroupsView from "../../modules/groups/GroupsView.svelte";
-  import JournalView from "../../modules/journal/JournalView.svelte";
+  import SettingsPanel from "../../modules/settings/SettingsPanel.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
 
-  import { Journal, LayoutList, RSS, Settings } from "../../../shared/components/ui/icons";
+  import {
+    groupsTab,
+    settingsTab,
+    subscriptionsTab,
+  } from "../../../shared/components/layout/app-tabs";
   import { overlay, toast } from "../../../shared/utils/events";
   import { parseConfig, type Group, type Subscription } from "../../types";
 
@@ -36,14 +39,7 @@
   let importedSubscriptions = $state.raw<Subscription[]>([]);
   let isImportingConfig = $state(false);
 
-  const tabs = [
-    { value: "groups", label: "Groups", icon: LayoutList },
-    { value: "subscriptions", label: "Subscriptions", icon: RSS, strokeWidth: 3 },
-    { value: "journal", label: "Journal", icon: Journal },
-    ...(import.meta.env.VITE_KEENETIC
-      ? [{ value: "settings", label: "Settings", icon: Settings }]
-      : []),
-  ];
+  const tabs = [groupsTab, subscriptionsTab, settingsTab];
 
   $effect(() => {
     const label = tabs.find((tab) => tab.value === navigation.activeTab)?.label;
@@ -204,11 +200,11 @@
 {/if}
 
 <main>
-  <Tabs.Root bind:value={navigation.activeTab}>
+  <Tabs.Root bind:value={navigation.activeTab} class="app-tabs">
     <AppHeader {tabs}><UpdateControl store={updatesStore} /></AppHeader>
 
     <article>
-      <Tabs.Content value="groups">
+      <Tabs.Content value="groups" class="app-tab-content">
         <GroupsView
           {isImportingConfig}
           onExport={exportConfig}
@@ -216,23 +212,20 @@
           onRenderComplete={() => (isRenderCompleteGroups = true)}
         />
       </Tabs.Content>
-      <Tabs.Content value="subscriptions">
+      <Tabs.Content value="subscriptions" class="app-tab-content">
         <SubscriptionsView
           onExport={exportConfig}
           onImport={importConfig}
           onRenderComplete={() => (isRenderCompleteSubscriptions = true)}
         />
       </Tabs.Content>
-      <Tabs.Content value="journal">
-        <JournalView onExport={exportConfig} onImport={importConfig} />
+      <Tabs.Content value="settings" class="app-tab-content">
+        <SettingsPanel
+          active={navigation.activeTab === "settings"}
+          onExport={exportConfig}
+          onImport={importConfig}
+        />
       </Tabs.Content>
-      {#if import.meta.env.VITE_KEENETIC}
-        <Tabs.Content value="settings">
-          {#if navigation.activeTab === "settings"}
-            <KeeneticPolicyView />
-          {/if}
-        </Tabs.Content>
-      {/if}
     </article>
   </Tabs.Root>
 </main>
@@ -255,7 +248,7 @@
     padding: 0.3rem;
   }
 
-  :global([data-tabs-root]) {
+  :global(.app-tabs) {
     width: 100%;
     max-width: 1000px;
     display: flex;
@@ -266,7 +259,7 @@
     width: 100%;
   }
 
-  :global([data-tabs-content]) {
+  :global(.app-tab-content) {
     padding-top: 1rem;
     outline: none;
   }

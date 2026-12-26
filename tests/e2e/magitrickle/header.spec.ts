@@ -27,7 +27,7 @@ test.describe("Header Settings", () => {
     await page.goto("/");
   });
 
-  test("the toolbar and its buttons stay in place when switching tabs", async ({ page }) => {
+  test("the toolbar stays in place between Groups and Subscriptions", async ({ page }) => {
     const menu = page.locator(".mobile-dropdown-btn");
     const toolbar = page.locator(".page-controls:visible");
     const geometry = () =>
@@ -49,7 +49,7 @@ test.describe("Header Settings", () => {
         y: save.y,
         height: save.height,
       });
-      for (const name of ["Subscriptions", "Journal", "Groups"]) {
+      for (const name of ["Subscriptions", "Groups"]) {
         if (await menu.isVisible()) await menu.click();
         await page.getByRole("tab", { name, exact: true }).click();
         await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
@@ -60,7 +60,7 @@ test.describe("Header Settings", () => {
 
   for (const width of [1280, 390]) {
     test(
-      `Journal actions slide out and back together across Settings at ${width}px`,
+      `Journal actions slide together between Settings sections at ${width}px`,
       { tag: "@entware_kn" },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
@@ -76,14 +76,18 @@ test.describe("Header Settings", () => {
         );
         const menu = page.locator(".mobile-dropdown-btn");
         const actions = page.locator(".page-controls-actions:visible");
-        const open = async (name: string) => {
-          if (await menu.isVisible()) await menu.click();
-          await page.getByRole("tab", { name, exact: true }).click();
-        };
         await expect(menu).toBeAttached();
-        await open("Journal");
+        if (await menu.isVisible()) await menu.click();
+        await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        const tabs = page.getByRole("tablist", { name: "Settings" });
+        const keenetic = tabs.getByRole("tab", { name: "Keenetic" });
+        const dns = tabs.getByRole("tab", { name: "DNS queries" });
+        await expect(keenetic).toHaveAttribute("aria-selected", "true");
+        const save = actions.getByRole("button", { name: "Save Changes" });
+        await expect(save).toBeVisible();
+        await dns.click();
         const record = actions.getByRole("button", { name: "Start recording" });
-        await expect(record).toBeVisible();
+        await record.hover();
         const position = await record.boundingBox();
         await page.evaluate(() => {
           document.addEventListener("transitionrun", (event) => {
@@ -97,14 +101,16 @@ test.describe("Header Settings", () => {
             }
           });
         });
-        await open("Settings");
+        await keenetic.click();
         const sliding = actions.locator('[data-sliding="true"]');
         await expect(sliding).toHaveCount(3);
         await expect(actions.getByRole("button")).toHaveCount(1);
-        const save = actions.getByRole("button", { name: "Save Changes" });
         await expect.poll(() => save.boundingBox()).toEqual(position);
 
-        await open("Journal");
+        await sliding.evaluateAll((items) =>
+          items.forEach((item) => item.removeAttribute("data-sliding")),
+        );
+        await dns.click();
         await expect(sliding).toHaveCount(3);
         await expect.poll(() => record.boundingBox()).toEqual(position);
         await expect(actions.getByRole("button", { name: "Import Config" })).toBeVisible();

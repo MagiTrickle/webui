@@ -465,8 +465,7 @@ test.describe("Subscriptions", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
     const toolbarPaddingBottom = await page
-      .locator(".page-toolbar")
-      .first()
+      .locator(".subscription-controls:visible")
       .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
     expect(toolbarPaddingBottom).toBeGreaterThan(0);
   });

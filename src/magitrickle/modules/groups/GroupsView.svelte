@@ -4,12 +4,12 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import ImportRulesDialog from "../../../shared/modules/groups/ImportRulesDialog.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
@@ -62,6 +62,8 @@
     controlsClass="group-controls"
     addLabel={t("Add Group")}
     canSave={navigation.canSave}
+    hasUnsavedChanges={navigation.hasUnsavedChanges}
+    saveBusy={navigation.isSaving}
     exportLabel={t("Export Config")}
     importLabel={t("Import Config")}
     onAdd={() => store.addGroup()}
@@ -69,16 +71,15 @@
     {onImport}
     onSave={() => navigation.saveAll()}
     saveButtonId="save-changes"
-    saveLabel={navigation.saveLabel}
+    saveLabel={t("Save Changes")}
+    saveBlockedLabel={navigation.saveLabel}
   >
-    {#snippet search()}
-      <SearchField
-        expandable
-        class="group-controls-search"
-        label={t("Search groups and rules...")}
-        bind:value={store.search.value}
-      />
-    {/snippet}
+    <SearchField
+      expandable
+      class="group-controls-search"
+      label={t("Search groups and rules...")}
+      bind:value={store.search.value}
+    />
   </PageControls>
 
   {#if store.fetchError}

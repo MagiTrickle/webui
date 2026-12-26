@@ -126,18 +126,46 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
   return state;
 }
 
-test("generic MagiTrickle UI has no Settings tab or Keenetic policy requests", async ({ page }) => {
+test("generic Settings opens DNS queries without loading Keenetic policies", async ({ page }) => {
   test.skip(keenetic, "generic build only");
   const state = await mockBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveCount(0);
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("tab")).toHaveText(["Groups", "Subscriptions", "Settings"]);
+  await nav.getByRole("tab", { name: "Settings" }).click();
+  const tabs = page.getByRole("tablist", { name: "Settings" });
+  await expect(tabs.getByRole("tab")).toHaveText(["DNS queries"]);
+  await expect(page.getByRole("region", { name: "DNS queries" })).toBeVisible();
   expect(state.settingsReads).toBe(0);
   expect(state.listReads).toBe(0);
 });
 
 test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
   test.skip(!keenetic, "Keenetic-only bundle");
+
+  test("restores DNS queries without fetching a hidden policy or starting recording", async ({
+    page,
+  }) => {
+    const state = await mockBackend(page);
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const policy = page.getByRole("tab", { name: "Keenetic", exact: true });
+    await policy.focus();
+    await page.keyboard.press("ArrowRight");
+    const dns = page.getByRole("tab", { name: "DNS queries", exact: true });
+    await expect(dns).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => state.settingsReads).toBe(1);
+    await page.reload();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(dns).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "Start recording" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(state.settingsReads).toBe(1);
+    await policy.click();
+    await expect.poll(() => state.settingsReads).toBe(2);
+  });
 
   test("enables, configures include/exclude policy, saves, and disables when RCI is down", async ({
     page,
@@ -166,6 +194,22 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await expect(policyTrigger).toBeVisible();
     await expect(policyTrigger).toHaveText("VPN");
     await expect(modeSwitch).toHaveAccessibleName("Processing mode");
+
+    await page.getByRole("tab", { name: "DNS queries", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeHidden();
+    await page.keyboard.press("Control+s");
+    await page.getByRole("tab", { name: "Groups", exact: true }).click();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "DNS queries" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("tab", { name: "Keenetic", exact: true }).click();
+    expect(state.settingsReads).toBe(1);
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(policyTrigger).toHaveText("VPN");
+    expect(state.writes).toBe(0);
 
     const saveButton = page.locator(".page-controls #save-policy");
     await expect(saveButton).toHaveAccessibleName("Save Changes");

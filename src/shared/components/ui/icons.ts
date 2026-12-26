@@ -72,4 +72,3 @@ export { default as Settings } from "@lucide/svelte/icons/settings";
 export { default as Lock } from "@lucide/svelte/icons/lock";
 export { default as Eye } from "@lucide/svelte/icons/eye";
 export { default as EyeOff } from "@lucide/svelte/icons/eye-off";
-export { default as Journal } from "@lucide/svelte/icons/scroll-text";

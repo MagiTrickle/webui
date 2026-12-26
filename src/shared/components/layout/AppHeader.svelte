@@ -8,7 +8,7 @@
 
   import { Menu } from "../ui/icons";
 
-  type Tab = { value: string; label: string; icon: typeof Menu; strokeWidth?: number };
+  type Tab = { value: string; label: string; icon: typeof Menu };
 
   let { tabs, children }: { tabs: Tab[]; children: Snippet } = $props();
   let button: HTMLButtonElement;
@@ -57,7 +57,7 @@
       <Tabs.List>
         {#each tabs as tab (tab.value)}
           <Tabs.Trigger value={tab.value} onclick={closeMenu}>
-            <tab.icon size={24} strokeWidth={tab.strokeWidth ?? 2} />
+            <tab.icon size={24} aria-hidden="true" />
             {t(tab.label)}
           </Tabs.Trigger>
         {/each}

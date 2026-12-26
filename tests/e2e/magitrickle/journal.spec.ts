@@ -122,17 +122,21 @@ type JournalServer = {
   subscriptionFetches: number;
 };
 
-const TAB_NAMES: Record<string, string> = {
+const TAB_NAMES = {
   groups: "Groups",
   subscriptions: "Subscriptions",
-  journal: "Journal",
+  journal: "Settings",
 };
 
-async function openTab(page: Page, tab: string) {
+const journalTab = (page: Page) =>
+  page.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "DNS queries" });
+
+async function openTab(page: Page, tab: keyof typeof TAB_NAMES) {
   const menuButton = page.locator(".mobile-dropdown-btn");
   await expect(menuButton).toBeAttached();
   if (await menuButton.isVisible()) await menuButton.click();
-  await page.getByRole("tab", { name: TAB_NAMES[tab] ?? tab }).click();
+  await page.getByRole("tab", { name: TAB_NAMES[tab], exact: true }).click();
+  if (tab === "journal") await journalTab(page).click();
 }
 
 async function saveFromGroups(page: Page, server: JournalServer) {
@@ -160,7 +164,7 @@ async function setup(
     status?: number;
     auth?: boolean;
     locale?: string;
-    tab?: string;
+    tab?: keyof typeof TAB_NAMES;
     groups?: typeof groups;
     subscriptions?: typeof subscriptions;
   } = {},
@@ -419,15 +423,12 @@ test.describe("DNS journal", () => {
     await page.locator(".subscription-url-input").first().fill("https://edited.example/list.txt");
     server.setSubscriptions(subscriptions);
 
-    await page.getByRole("tab", { name: "Journal" }).click();
+    await openTab(page, "journal");
     await start(page);
     await row(page, "www.cdn.example.net").locator(".result .match").click();
 
     await expect(page.getByText("save their changes or reload the page")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     expect(server.subscriptionFetches).toBe(1);
     await page.getByRole("tab", { name: "Subscriptions" }).click();
     await expect(page.locator(".subscription-url-input").first()).toHaveValue(
@@ -442,10 +443,7 @@ test.describe("DNS journal", () => {
     });
     await row(page, "www.cdn.example.net").locator(".result .match").click();
     await expect(page.getByText("The rule is no longer there")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
   });
 
   test("warns when the matched rule is gone", async ({ page }) => {
@@ -454,10 +452,7 @@ test.describe("DNS journal", () => {
     await row(page, "old.google.com").locator(".result .match").click();
 
     await expect(page.getByText("The rule is no longer there")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
   });
 
   test("an empty group list disables adding without opening a dialog", async ({ page }) => {
@@ -841,16 +836,16 @@ test.describe("DNS journal", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page, { initial: [entry("example.org")] });
     await expect(rows(page)).toHaveCount(1);
-    const journal = page.getByRole("region", { name: "DNS queries" });
+    const settings = page.getByRole("tabpanel", { name: "Settings", exact: true });
     const downloading = page.waitForEvent("download");
-    await journal.getByRole("button", { name: "Export Config" }).click();
+    await settings.getByRole("button", { name: "Export Config" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("config.mtrickle");
     const path = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(path);
 
     const choosing = page.waitForEvent("filechooser");
-    await journal.getByRole("button", { name: "Import Config" }).click();
+    await settings.getByRole("button", { name: "Import Config" }).click();
     const chooser = await choosing;
     await chooser.setFiles(path);
     const dialog = page.getByRole("dialog", { name: "Import Config" });
@@ -858,17 +853,31 @@ test.describe("DNS journal", () => {
     await expect(dialog.getByText("Blocklist", { exact: true })).toBeVisible();
   });
 
-  test("connects only while the journal tab is open", async ({ page }) => {
-    const server = await setup(page, { tab: "groups" });
+  test("recording pauses outside Settings and resumes with the previous entries", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const server = await setup(page, { tab: "groups", initial: [entry("first.org")] });
     await expect(page.getByRole("tab", { name: "Groups" })).toHaveAttribute("data-state", "active");
-    await page.waitForTimeout(1500);
+    await page.clock.fastForward(1500);
     expect(server.requests).toHaveLength(0);
 
-    await page.getByRole("tab", { name: "Journal" }).click();
+    await openTab(page, "journal");
     await expect(page.getByText("DNS recording is off")).toBeVisible();
     expect(server.requests).toHaveLength(0);
     await start(page);
-    await expect.poll(() => server.requests.length).toBeGreaterThan(0);
+    await expect(rows(page).locator(".name")).toHaveText(["first.org"]);
+
+    await openTab(page, "groups");
+    await expect(journalTab(page)).toBeHidden();
+    const count = server.requests.length;
+    server.push(entry("second.org"));
+    await page.clock.fastForward(3000);
+    expect(server.requests).toHaveLength(count);
+
+    await openTab(page, "journal");
+    await expect(rows(page).locator(".name")).toHaveText(["second.org", "first.org"]);
+    expect(server.requests[count]).toBe(`${EPOCH}:1`);
   });
 
   test("sends the auth token", async ({ page }) => {

@@ -5,12 +5,12 @@
   import Button from "../../../shared/components/ui/Button.svelte";
   import Checkbox from "../../../shared/components/ui/Checkbox.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
+  import SectionTabs from "../../../shared/components/ui/SectionTabs.svelte";
   import Select from "../../../shared/components/ui/Select.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import ImportConfigDialog from "../../../shared/modules/groups/ImportConfigDialog.svelte";
   import ImportSelection from "../../../shared/modules/groups/ImportSelection.svelte";
-  import SectionTabs from "../../components/ui/SectionTabs.svelte";
 
   import { unsupportedSettings } from "./adapter";
   import type { ImportPreview, PlannerRequest, PlannerResponse } from "./import-planner";

@@ -1,26 +1,27 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import { pageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
-  import ToolbarAction from "../../../shared/components/layout/ToolbarAction.svelte";
-  import ToolbarContextAction, {
-    type ContextAction,
-  } from "../../../shared/components/layout/ToolbarContextAction.svelte";
-  import Button from "../../../shared/components/ui/Button.svelte";
-  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
-  import { t } from "../../../shared/data/locale.svelte";
+  import { t } from "../../data/locale.svelte";
+  import Button from "../ui/Button.svelte";
+  import Tooltip from "../ui/Tooltip.svelte";
+  import { pageControlsMotion } from "./page-controls-motion.svelte";
+  import ToolbarAction from "./ToolbarAction.svelte";
+  import ToolbarContextAction, { type ContextAction } from "./ToolbarContextAction.svelte";
 
-  import { Export, Import, Save } from "../../../shared/components/ui/icons";
+  import { Export, Import, Save } from "../ui/icons";
 
   type Props = {
     navigation?: Snippet;
-    children: Snippet;
+    children?: Snippet;
     contextAction?: ContextAction;
     addLabel?: string;
     canSave: boolean;
     hideSave?: boolean;
     hideImport?: boolean;
+    /** When provided, collapse Import and Export together on sections with only Save. */
+    hideTransfer?: boolean;
     hasUnsavedChanges: boolean;
+    saveBlockedLabel?: string;
     saveBusy?: boolean;
     canAdd?: boolean;
     controlsClass?: string;
@@ -48,8 +49,10 @@
     actionsClass = "",
     canSave,
     hideSave = false,
+    hideTransfer,
     hideImport = false,
     hasUnsavedChanges,
+    saveBlockedLabel,
     saveBusy = false,
     canAdd = true,
     controlsClass = "",
@@ -70,7 +73,7 @@
 
   const saveBlocked = $derived(hasUnsavedChanges && !canSave && !saveBusy);
   const canShowSaveError = $derived(saveBlocked && Boolean(onSaveBlocked));
-  const blockedLabel = $derived(t("Can’t save changes yet"));
+  const blockedLabel = $derived(saveBlockedLabel ?? t("Can’t save changes yet"));
 
   function handleSave() {
     if (hideSave || saveBusy) return;
@@ -80,15 +83,21 @@
   const hasAdd = $derived(Boolean(contextAction || (onAdd && addLabel)));
   const motion = pageControlsMotion(
     () => active,
-    () => ({ hasAdd, iconMode: contextAction?.icon ?? "add", hideSave, hideImport }),
+    () => ({
+      hasAdd,
+      iconMode: contextAction?.icon ?? "add",
+      hideSave,
+      hideImport: hideTransfer || hideImport,
+      hideExport: hideTransfer,
+    }),
   );
 
   let importInputRef = $state<HTMLInputElement>();
 </script>
 
 <div class={`page-controls ${controlsClass}`}>
-  <div class="page-controls-tabs">{@render navigation?.()}</div>
-  <div class="page-controls-content">{@render children()}</div>
+  {#if navigation}<div class="page-controls-tabs">{@render navigation()}</div>{/if}
+  <div class="page-controls-content">{@render children?.()}</div>
 
   <div class={`page-controls-actions ${actionsClass}`}>
     <ToolbarAction
@@ -116,7 +125,8 @@
 
     {#if onImport && importLabel}
       <ToolbarAction
-        hidden={hideImport}
+        collapse={hideTransfer !== undefined}
+        hidden={hideTransfer || hideImport}
         concealed={!!motion.current.hideImport}
         resetting={motion.resetting}
       >
@@ -136,11 +146,18 @@
     {/if}
 
     {#if onExport && exportLabel}
-      <Tooltip value={exportLabel}>
-        <Button onclick={onExport} aria-label={exportLabel} disabled={!canExport}>
-          <Export size={22} />
-        </Button>
-      </Tooltip>
+      <ToolbarAction
+        collapse={hideTransfer !== undefined}
+        hidden={!!hideTransfer}
+        concealed={!!motion.current.hideExport}
+        resetting={motion.resetting}
+      >
+        <Tooltip value={exportLabel}>
+          <Button onclick={onExport} aria-label={exportLabel} disabled={!canExport}>
+            <Export size={22} />
+          </Button>
+        </Tooltip>
+      </ToolbarAction>
     {/if}
 
     <ToolbarContextAction {motion} {contextAction} {addLabel} {onAdd} {canAdd} />
@@ -165,6 +182,9 @@
     );
   }
 
+  .page-controls:not(:has(.page-controls-tabs)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .page-controls-content {
     --search-width: min(700px, 50vw);
     min-width: 0;
@@ -198,6 +218,9 @@
     .page-controls {
       grid-template-columns: minmax(0, 1fr) auto;
     }
+    .page-controls:has(.page-controls-tabs) {
+      --actions-row: 2;
+    }
     .page-controls-tabs {
       grid-column: 1 / -1;
       min-height: 3rem;
@@ -211,11 +234,11 @@
     }
 
     .page-controls-content {
-      grid-area: 2 / 1 / 3 / -1;
+      grid-area: var(--actions-row, 1) / 1 / span 1 / -1;
     }
 
     .page-controls-actions {
-      grid-area: 2 / 2;
+      grid-area: var(--actions-row, 1) / 2;
       transform: translateY(var(--actions-offset, 0px));
       transition: transform 220ms cubic-bezier(0.2, 0, 0.2, 1);
     }

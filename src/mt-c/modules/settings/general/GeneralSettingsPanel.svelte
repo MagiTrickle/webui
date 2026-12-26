@@ -10,6 +10,7 @@
   import SwitchField from "../../../../shared/components/ui/SwitchField.svelte";
   import { fetchInterfaces, interfaces } from "../../../../shared/data/interfaces.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import type { SectionControls } from "../../../../shared/modules/settings/section-controls.svelte";
   import FormSection from "../../../components/ui/FormSection.svelte";
   import SettingsSection from "../SettingsSection.svelte";
   import DnsInterceptionFields from "./DnsInterceptionFields.svelte";
@@ -20,7 +21,6 @@
     CONFIG_TRANSFER_CONTEXT,
     type ConfigTransferControls,
   } from "../../config-transfer/context";
-  import type { SectionControls } from "../section-controls";
   import {
     changesWebAccess,
     fieldForPath,

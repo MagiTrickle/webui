@@ -30,7 +30,7 @@
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
 
-  import { Globe, Route, Settings } from "../../../shared/components/ui/icons";
+  import { hostsTab, routingTab, settingsTab } from "../../../shared/components/layout/app-tabs";
   import { overlay, toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
   import { HttpError } from "../../../shared/utils/http-error";
@@ -96,11 +96,7 @@
       ? lastActiveTab.current
       : "routing",
   );
-  const tabs = [
-    { value: "routing", label: "Routing", icon: Route },
-    { value: "hosts", label: "Domain addresses", icon: Globe },
-    { value: "settings", label: "Settings", icon: Settings },
-  ];
+  const tabs = [routingTab, hostsTab, settingsTab];
 
   let isRenderCompleteGroups = $state(false);
   let isRenderCompleteSubscriptions = $state(false);

@@ -3,6 +3,7 @@
 
   import { t } from "../../../../shared/data/locale.svelte";
   import PolicyForm from "../../../../shared/modules/keenetic/PolicyForm.svelte";
+  import { settingsSection } from "../../../../shared/modules/settings/section-controls.svelte";
   import {
     acceptPolicyImport,
     fetchPolicySettings,
@@ -18,7 +19,6 @@
     CONFIG_TRANSFER_CONTEXT,
     type ConfigTransferControls,
   } from "../../config-transfer/context";
-  import { settingsSection } from "../section-controls";
 
   const section = settingsSection();
   const transfer = getContext<ConfigTransferControls | undefined>(CONFIG_TRANSFER_CONTEXT);

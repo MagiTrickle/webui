@@ -2,8 +2,8 @@
   import { Tabs } from "bits-ui";
   import { getContext, onDestroy } from "svelte";
 
+  import SectionTabs from "../../../shared/components/ui/SectionTabs.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import SectionTabs from "../../components/ui/SectionTabs.svelte";
   import HostGroupsView from "./HostGroupsView.svelte";
   import { HostGroupsStore, HostSubscriptionsStore } from "./hosts.svelte";
   import HostSubscriptionsView from "./HostSubscriptionsView.svelte";
