@@ -294,6 +294,32 @@ test("a long invalid menu scrolls independently and can reveal its last item twi
   }
 });
 
+test("search highlights a matching heading or filtered rows, including after a reveal", async ({
+  page,
+}) => {
+  const panel = await openPanel(page, "groups", [
+    rule(1, "media.example.org"),
+    rule(2, "bad..test"),
+  ]);
+  const search = page.locator(".search-input:visible").first();
+  await panel.locator("[data-collapsible-trigger]").click();
+  await search.fill("media");
+  await expect(panel.locator(".group-name-field mark")).toHaveText("Media");
+  await expect(panel.locator(".rule")).toHaveCount(2);
+  await expect(panel.locator(".rule mark")).toHaveCount(0);
+
+  await search.fill("EXAMPLE");
+  await expect(panel.locator(".rule")).toHaveCount(1);
+  await expect(panel.locator(".pattern mark")).toHaveText("example");
+  await panel.locator(".group-invalid-indicator").click();
+  await page.getByRole("menuitem").click();
+  const pinned = panel.locator('.rule[data-index="1"]');
+  await expect(pinned.locator(".pattern-input")).toBeFocused();
+  await expect(panel.locator(".rule")).toHaveCount(2);
+  await expect(pinned.locator("mark")).toHaveCount(0);
+  await expect(panel.locator(".pattern mark")).toHaveText("example");
+});
+
 test("deleting an expanded search result keeps the next group's own rule indices", async ({
   page,
 }) => {

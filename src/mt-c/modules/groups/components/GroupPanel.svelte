@@ -106,6 +106,8 @@
 </script>
 
 {#if group}
+  {@const indices = store.search.indices(group)}
+  {@const highlight = indices ? store.search.query : undefined}
   {#snippet routePicker()}
     {#if destination}
       {@render destination()}
@@ -119,7 +121,7 @@
     {selectionActive}
     {selected}
     {ontoggleSelection}
-    highlight={store.search.highlight(group.id)}
+    highlight={indices === null ? store.search.query : undefined}
     {onimport}
     oncopy={copyRulePatterns}
     onadd={() => {
@@ -146,7 +148,7 @@
         {active}
         kind="group"
         rules={group.rules}
-        indices={store.search.indices(group)}
+        {indices}
         bind:this={ruleList}
         leading={addressWidth
           ? {
@@ -159,7 +161,6 @@
         onSortPattern={() => handleSort("pattern")}
       >
         {#snippet children(rule, originalIndex, index)}
-          {@const highlight = store.search.highlight(rule.id)}
           {#snippet address()}
             {@const invalid = isAddressValid && !isAddressValid(rule)}
             <div class="name">

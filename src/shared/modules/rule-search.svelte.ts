@@ -2,8 +2,7 @@ import { CooperativeBudget } from "../utils/cooperative-budget";
 
 type Rule = { id: string; rule: string };
 type Panel<R> = { id: string; name: string; url?: string; rules: readonly R[] };
-type IndexedRule = { id: string; text: string };
-type Index = { id: string; text: string; rules: IndexedRule[] }[];
+type Index<R> = { panel: Panel<R>; text: string; rules: string[] }[];
 
 export type RuleFilter = {
   active: boolean;
@@ -18,10 +17,9 @@ export class RuleSearch<R extends Rule> {
   pending = $state(false);
   rows = $state.raw(new Map<string, number[] | null>());
   empty = $derived(this.active && !this.pending && !this.rows.size);
-  #matches = $state.raw(new Set<string>());
   #pinned = new Map<string, Set<string> | null>();
   #query = "";
-  #index?: Index;
+  #index?: Index<R>;
   #revision = -1;
   #source?: readonly Panel<R>[];
 
@@ -40,10 +38,6 @@ export class RuleSearch<R extends Rule> {
     return rows;
   }
 
-  highlight(id: string) {
-    return this.#matches.has(id) ? this.query : undefined;
-  }
-
   // Called by the store's effect. Cancel stale work on edits, query changes and unmount.
   update(revision: number) {
     const query = this.query;
@@ -55,7 +49,6 @@ export class RuleSearch<R extends Rule> {
     if (!query) {
       this.#index = this.#source = undefined;
       this.rows = new Map();
-      this.#matches = new Set();
       this.pending = false;
       return;
     }
@@ -66,13 +59,13 @@ export class RuleSearch<R extends Rule> {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       if (revision !== this.#revision || panels !== this.#source || this.#index?.length !== count) {
-        const index: Index = [];
+        const index: Index<R> = [];
         const budget = new CooperativeBudget();
         try {
           for (const panel of panels) {
-            const rules: IndexedRule[] = [];
+            const rules: string[] = [];
             for (const rule of panel.rules) {
-              rules.push({ id: rule.id, text: this.pattern(rule).toLowerCase() });
+              rules.push(this.pattern(rule).toLowerCase());
               const pause = budget.checkpoint();
               if (pause) {
                 await pause;
@@ -80,7 +73,7 @@ export class RuleSearch<R extends Rule> {
               }
             }
             index.push({
-              id: panel.id,
+              panel,
               text: `${panel.name}\n${panel.url ?? ""}`.toLowerCase(),
               rules,
             });
@@ -100,26 +93,21 @@ export class RuleSearch<R extends Rule> {
     };
   }
 
-  #filter(index: Index, query: string) {
+  #filter(index: Index<R>, query: string) {
     const rows = new Map<string, number[] | null>();
-    const hits = new Set<string>();
-    index.forEach((panel) => {
+    for (const { panel, text, rules } of index) {
       const pinned = this.#pinned.get(panel.id);
-      const match = panel.text.includes(query);
-      if (match) hits.add(panel.id);
-      if (match || pinned === null) {
+      if (text.includes(query) || pinned === null) {
         rows.set(panel.id, null);
-        return;
+        continue;
       }
       const selected: number[] = [];
-      panel.rules.forEach((rule, r) => {
-        const match = rule.text.includes(query);
-        if (match) hits.add(rule.id);
-        if (match || pinned?.has(rule.id)) selected.push(r);
-      });
+      const count = Math.min(rules.length, panel.rules.length);
+      for (let r = 0; r < count; r++) {
+        if (rules[r].includes(query) || pinned?.has(panel.rules[r].id)) selected.push(r);
+      }
       if (selected.length) rows.set(panel.id, selected);
-    });
-    this.#matches = hits;
+    }
     this.rows = rows;
     this.pending = false;
   }
