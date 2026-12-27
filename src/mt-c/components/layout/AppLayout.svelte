@@ -1,15 +1,9 @@
 <script lang="ts">
-  import { Tabs } from "bits-ui";
   import { onMount, setContext, untrack } from "svelte";
 
-  import Overlay from "../../../shared/components/feedback/Overlay.svelte";
-  import ScrollToTop from "../../../shared/components/feedback/ScrollToTop.svelte";
-  import SnowField from "../../../shared/components/feedback/SnowField.svelte";
   import Toast from "../../../shared/components/feedback/Toast.svelte";
-  import AppHeader from "../../../shared/components/layout/AppHeader.svelte";
-  import { initPageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
+  import AppShell from "../../../shared/components/layout/AppShell.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import UpdateControl from "../../../shared/modules/updates/UpdateControl.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
   import {
     acceptProfileImport,
@@ -21,16 +15,16 @@
   import { updatesStore } from "../../data/updates.svelte";
   import ConfigTransferDialog from "../../modules/config-transfer/ConfigTransferDialog.svelte";
   import { notifyGroupSave, type GroupsStore } from "../../modules/groups/groups.svelte";
-  import RoutingView from "../../modules/groups/RoutingView.svelte";
+  import GroupsView from "../../modules/groups/GroupsView.svelte";
   import HostsView from "../../modules/hosts/HostsView.svelte";
-  // import LogsPanel from "../../modules/logs/LogsPanel.svelte";
   import SettingsPanel from "../../modules/settings/SettingsPanel.svelte";
   import {
     validateSubscriptionUrl,
     type SubscriptionsStore,
   } from "../../modules/subscriptions/subscriptions.svelte";
+  import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
 
-  import { Globe, Route, Settings } from "../../../shared/components/ui/icons";
+  import { createAppTabs } from "../../../shared/components/layout/app-tabs";
   import { overlay, toast } from "../../../shared/utils/events";
   import { fetcher } from "../../../shared/utils/fetcher";
   import { HttpError } from "../../../shared/utils/http-error";
@@ -78,41 +72,15 @@
   onMount(initDocumentScrollShortcuts);
 
   let { active = true }: { active?: boolean } = $props();
-  initPageControlsMotion();
 
-  const lastActiveTab = persistedState("active_tab", "routing");
-  const lastRoutingTab = persistedState("routing_tab", "groups");
-  const lastHostsTab = persistedState("hosts_tab", "groups");
-  let hosts_tab = $state(lastHostsTab.current === "subscriptions" ? "subscriptions" : "groups");
-  // Preserve the page selected before Groups/Subscriptions became nested tabs.
-  let routing_tab = $state(
-    lastActiveTab.current === "subscriptions" ||
-      (lastActiveTab.current !== "groups" && lastRoutingTab.current === "subscriptions")
-      ? "subscriptions"
-      : "groups",
-  );
-  let active_tab = $state(
-    ["routing", "hosts", "settings"].includes(lastActiveTab.current)
-      ? lastActiveTab.current
-      : "routing",
-  );
-  const tabs = [
-    { value: "routing", label: "Routing", icon: Route },
-    { value: "hosts", label: "Domain addresses", icon: Globe },
-    { value: "settings", label: "Settings", icon: Settings },
-  ];
-
-  let isRenderCompleteGroups = $state(false);
-  let isRenderCompleteSubscriptions = $state(false);
-  let isRenderComplete = $derived(isRenderCompleteGroups && isRenderCompleteSubscriptions);
+  const tabs = createAppTabs({ hosts: true });
+  const hostsTab = persistedState("hosts_tab", "groups");
+  if (hostsTab.current !== "subscriptions") hostsTab.current = "groups";
 
   $effect(() => {
-    lastActiveTab.current = active_tab;
-    lastRoutingTab.current = routing_tab;
-    lastHostsTab.current = hosts_tab;
     // Tab content stays mounted. onMount alone cannot refresh usage after
     // Groups/Subscriptions have saved a different profile assignment.
-    if (active && active_tab === "settings") {
+    if (active && tabs.active.current === "settings") {
       untrack(() => void fetchProfiles({ fresh: true }));
     }
   });
@@ -134,10 +102,9 @@
       // A scheduled subscription update can predate the journal entry and postdate the editor.
       if (group || store.hasUnsavedChanges || store.saving) return;
       await store.mount({ preserveDrafts: true });
-      if (active_tab !== "settings" || !containsRule()) return;
+      if (tabs.active.current !== "settings" || !containsRule()) return;
     }
-    routing_tab = group ? "groups" : "subscriptions";
-    active_tab = "routing";
+    tabs.openRouting(group ? "groups" : "subscriptions");
     store.focus.openHighlighted(panelId, ruleId);
   }
 
@@ -630,14 +597,14 @@
 {#each importPreview ? [importPreview] : [] as preview (preview)}
   <ConfigTransferDialog
     open={true}
-    initialSection={active_tab === "hosts"
+    initialSection={tabs.active.current === "hosts"
       ? "hosts"
-      : active_tab === "routing" && routing_tab === "subscriptions"
+      : tabs.active.current === "routing" && tabs.routing.current === "subscriptions"
         ? "subscriptions"
-        : active_tab === "settings"
+        : tabs.active.current === "settings"
           ? "settings"
           : "groups"}
-    initialSubsection={hosts_tab === "subscriptions" ? "subscriptions" : "groups"}
+    initialSubsection={hostsTab.current === "subscriptions" ? "subscriptions" : "groups"}
     imported={preview.file}
     current={preview.current}
     policies={targetPolicies}
@@ -651,62 +618,28 @@
 {/each}
 
 <Toast />
-<Overlay />
-<ScrollToTop label={t("Back to top")} onclick={() => scrollToDocumentBoundary("start")} />
-{#if [11, 0, 1].includes(new Date().getMonth())}
-  <SnowField visible={isRenderComplete} />
-{/if}
-
-<main>
-  <Tabs.Root bind:value={active_tab} class="app-tabs">
-    <AppHeader {tabs}><UpdateControl store={updatesStore} /></AppHeader>
-
-    <article>
-      <Tabs.Content value="routing" class="app-tab-content">
-        <RoutingView
-          bind:selected={routing_tab}
-          active={active && active_tab === "routing"}
-          onGroupsReady={() => (isRenderCompleteGroups = true)}
-          onSubscriptionsReady={() => (isRenderCompleteSubscriptions = true)}
-        />
-      </Tabs.Content>
-      <Tabs.Content value="hosts" class="app-tab-content">
-        <HostsView bind:selected={hosts_tab} active={active && active_tab === "hosts"} />
-      </Tabs.Content>
-      <Tabs.Content value="settings" class="app-tab-content"
-        ><SettingsPanel
-          {groupsStore}
-          {subscriptionsStore}
-          onOpenRule={openJournalRule}
-          active={active && active_tab === "settings"}
-        /></Tabs.Content
-      >
-    </article>
-  </Tabs.Root>
-</main>
-
-<style>
-  main {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-bottom: 2rem;
-    padding: 0.3rem;
-  }
-
-  :global(.app-tabs) {
-    width: 100%;
-    max-width: 1000px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  article {
-    width: 100%;
-  }
-
-  :global(.app-tab-content) {
-    padding-top: 1rem;
-    outline: none;
-  }
-</style>
+<AppShell
+  {tabs}
+  {updatesStore}
+  {active}
+  scrollLabel={t("Back to top")}
+  onScrollToTop={() => scrollToDocumentBoundary("start")}
+>
+  {#snippet groups(props)}
+    <GroupsView {...props} />
+  {/snippet}
+  {#snippet subscriptions(props)}
+    <SubscriptionsView {...props} />
+  {/snippet}
+  {#snippet hosts(visible)}
+    <HostsView bind:selected={hostsTab.current} active={visible} />
+  {/snippet}
+  {#snippet settings(visible)}
+    <SettingsPanel
+      {groupsStore}
+      {subscriptionsStore}
+      onOpenRule={openJournalRule}
+      active={visible}
+    />
+  {/snippet}
+</AppShell>

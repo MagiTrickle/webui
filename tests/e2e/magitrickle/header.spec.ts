@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+import { mockStoppedJournal } from "./fixtures/stopped-journal";
+import { GroupsPage } from "./pages/GroupsPage";
+
 test.describe("Header Settings", () => {
   test.beforeEach(async ({ page }) => {
     // Mock auth disabled to access layout directly
@@ -24,11 +27,12 @@ test.describe("Header Settings", () => {
       route.fulfill({ json: { stage: "idle" } }),
     );
     await page.route("https://api.github.com/**", async (route) => route.fulfill({ json: [] }));
+    await mockStoppedJournal(page);
     await page.goto("/");
   });
 
-  test("the toolbar and its buttons stay in place when switching tabs", async ({ page }) => {
-    const menu = page.locator(".mobile-dropdown-btn");
+  test("the toolbar stays in place between Groups and Subscriptions", async ({ page }) => {
+    const tabs = page.getByRole("tablist", { name: "Routing" });
     const toolbar = page.locator(".page-controls:visible");
     const geometry = () =>
       toolbar.evaluate((el) =>
@@ -38,6 +42,7 @@ test.describe("Header Settings", () => {
         }),
       );
 
+    await expect(tabs.getByRole("tab")).toHaveText(["Groups", "Subscriptions"]);
     await expect(toolbar.getByRole("button")).toHaveCount(4);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [1280, 571, 570, 390]) {
@@ -49,18 +54,60 @@ test.describe("Header Settings", () => {
         y: save.y,
         height: save.height,
       });
-      for (const name of ["Subscriptions", "Journal", "Groups"]) {
-        if (await menu.isVisible()) await menu.click();
-        await page.getByRole("tab", { name, exact: true }).click();
+      for (const name of ["Subscriptions", "Groups"]) {
+        await tabs.getByRole("tab", { name, exact: true }).click();
         await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
         expect(await geometry(), `${name} at ${width}px`).toEqual(groups);
       }
     }
   });
 
+  test("mobile Routing keeps a group draft and the selected editor across Settings", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const writes: unknown[] = [];
+    await page.route("**/groups?save=true", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status: "ok" } });
+    });
+    const groups = new GroupsPage(page);
+    await groups.createGroup();
+    await groups.setGroupName(0, "Mobile");
+    await groups.setRulePattern(0, 0, "mobile.example.org");
+    await expect(groups.saveButton).toBeEnabled();
+
+    const tabs = page.getByRole("tablist", { name: "Routing" });
+    const subscriptions = tabs.getByRole("tab", { name: "Subscriptions" });
+    await subscriptions.click();
+    await expect(subscriptions).toHaveAttribute("aria-selected", "true");
+    const nav = page.getByRole("navigation");
+    const menu = nav.locator(".mobile-dropdown-btn");
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await menu.click();
+    await expect(nav.getByRole("tab")).toHaveText(["Routing", "Settings"]);
+    await nav.getByRole("tab", { name: "Settings" }).click();
+    await expect(page.getByRole("region", { name: "DNS queries" })).toBeVisible();
+    await page.keyboard.press("Control+s");
+
+    await menu.click();
+    await nav.getByRole("tab", { name: "Routing" }).click();
+    await expect(subscriptions).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#save-subscriptions")).toBeEnabled();
+    expect(writes).toHaveLength(0);
+    await page.keyboard.press("Control+s");
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({
+      groups: [{ name: "Mobile", rules: [{ rule: "mobile.example.org" }] }],
+    });
+    await tabs.getByRole("tab", { name: "Groups" }).click();
+    await expect(page.locator("input.group-name")).toHaveValue("Mobile");
+    await expect(groups.saveButton).toBeDisabled();
+  });
+
   for (const width of [1280, 390]) {
     test(
-      `Journal actions slide out and back together across Settings at ${width}px`,
+      `Config actions stay available while recording slides in and out at ${width}px`,
       { tag: "@entware_kn" },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
@@ -76,15 +123,28 @@ test.describe("Header Settings", () => {
         );
         const menu = page.locator(".mobile-dropdown-btn");
         const actions = page.locator(".page-controls-actions:visible");
-        const open = async (name: string) => {
-          if (await menu.isVisible()) await menu.click();
-          await page.getByRole("tab", { name, exact: true }).click();
-        };
         await expect(menu).toBeAttached();
-        await open("Journal");
+        if (await menu.isVisible()) await menu.click();
+        await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        const tabs = page.getByRole("tablist", { name: "Settings" });
+        const keenetic = tabs.getByRole("tab", { name: "Keenetic" });
+        const dns = tabs.getByRole("tab", { name: "DNS queries" });
+        await expect(keenetic).toHaveAttribute("aria-selected", "true");
+        const save = actions.getByRole("button", { name: "Save Changes" });
+        const importConfig = actions.getByRole("button", { name: "Import Config" });
+        const exportConfig = actions.getByRole("button", { name: "Export Config" });
+        await expect(save).toBeVisible();
+        await expect(importConfig).toBeEnabled();
+        await expect(exportConfig).toBeEnabled();
+        await exportConfig.hover();
+        const position = await exportConfig.boundingBox();
+        await dns.click();
         const record = actions.getByRole("button", { name: "Start recording" });
-        await expect(record).toBeVisible();
-        const position = await record.boundingBox();
+        await record.hover();
+        await expect.poll(() => record.boundingBox()).toEqual(position);
+        await expect(save).toBeHidden();
+        await expect(importConfig).toBeVisible();
+        await expect(exportConfig).toBeVisible();
         await page.evaluate(() => {
           document.addEventListener("transitionrun", (event) => {
             const target = event.target;
@@ -97,18 +157,23 @@ test.describe("Header Settings", () => {
             }
           });
         });
-        await open("Settings");
+        await keenetic.click();
         const sliding = actions.locator('[data-sliding="true"]');
-        await expect(sliding).toHaveCount(3);
-        await expect(actions.getByRole("button")).toHaveCount(1);
-        const save = actions.getByRole("button", { name: "Save Changes" });
-        await expect.poll(() => save.boundingBox()).toEqual(position);
+        await expect(sliding).toHaveCount(1);
+        await expect(actions.getByRole("button")).toHaveCount(3);
+        await expect(record).toBeHidden();
+        await expect(save).toBeVisible();
+        await expect(importConfig).toBeVisible();
+        await expect.poll(() => exportConfig.boundingBox()).toEqual(position);
 
-        await open("Journal");
-        await expect(sliding).toHaveCount(3);
+        await sliding.evaluateAll((items) =>
+          items.forEach((item) => item.removeAttribute("data-sliding")),
+        );
+        await dns.click();
+        await expect(sliding).toHaveCount(1);
         await expect.poll(() => record.boundingBox()).toEqual(position);
-        await expect(actions.getByRole("button", { name: "Import Config" })).toBeVisible();
-        await expect(actions.getByRole("button", { name: "Export Config" })).toBeVisible();
+        await expect(importConfig).toBeVisible();
+        await expect(exportConfig).toBeVisible();
       },
     );
   }

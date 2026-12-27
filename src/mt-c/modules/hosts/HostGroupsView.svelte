@@ -3,12 +3,12 @@
 
   import "./host-rules.css";
 
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
   import GroupPanel from "../groups/components/GroupPanel.svelte";
   import { GROUPS_STORE_CONTEXT, type GroupDropSlotData } from "../groups/groups.svelte";
   import type { HostGroupsStore } from "./hosts.svelte";
@@ -157,7 +157,7 @@
 
 <div bind:this={root}>
   <PageControls
-    navigation={active ? navigation : undefined}
+    {navigation}
     {active}
     addLabel={t("Add Group")}
     canAdd={store.dataLoaded && !store.fetchError && !store.saving && !transfer.busy()}

@@ -1,34 +1,49 @@
-import type { Rule } from "../../types";
 import {
   RULE_LIST_CHUNK_PARTS,
   RULE_LIST_TEXT_LIMIT,
+  type RuleListItem,
   type RuleListJob,
+  type RuleListPart,
   type RuleListResponse,
   type RuleListResult,
 } from "./rule-list-parser";
 
+// Construct the product-specific shape once, while consuming the bounded chunk.
+export type CreateRule<Rule> = (part: RuleListPart, pattern: string) => Rule;
+
+export function namedRule({ id, name, type, enable }: RuleListPart, rule: string) {
+  return { id, name, rule, type, enable };
+}
+
+export function unnamedRule({ id, type, enable }: RuleListPart, rule: string) {
+  return { id, rule, type, enable };
+}
+
 type ParserWorker = Pick<Worker, "onmessage" | "onerror" | "postMessage" | "terminate">;
-type Pending = {
+type Pending<Rule> = {
   id: number;
   job: RuleListJob;
-  resolve: (result: RuleListResult) => void;
+  resolve: (result: RuleListResult<Rule>) => void;
   reject: (error: Error) => void;
   sequence: number;
   rules?: Rule[];
   count: number;
-  partial?: Pick<Rule, "id" | "type" | "name" | "enable"> & { fragments: string[] };
+  partial?: Pick<RuleListPart, "id" | "type" | "name" | "enable"> & { fragments: string[] };
 };
 
 /** Owns one cancellable parser session. Only a complete result escapes this
  * client; bounded messages arrive on demand, without flattening the full batch. */
-export class RuleListParserClient {
+export class RuleListParserClient<Rule extends RuleListItem> {
   private worker?: ParserWorker;
-  private pending?: Pending;
+  private pending?: Pending<Rule>;
   private nextRequest = 0;
 
-  constructor(private readonly createWorker: () => ParserWorker) {}
+  constructor(
+    private readonly createWorker: () => ParserWorker,
+    private readonly createRule: CreateRule<Rule>,
+  ) {}
 
-  request(job: RuleListJob): Promise<RuleListResult> {
+  request(job: RuleListJob): Promise<RuleListResult<Rule>> {
     return new Promise((resolve, reject) => {
       if (this.pending) {
         reject(new Error("Rule list parser is already busy"));
@@ -118,14 +133,7 @@ export class RuleListParserClient {
             fragments: [pattern],
           };
         }
-        if (part.complete)
-          pending.rules[pending.count++] = {
-            id: part.id,
-            name: part.name,
-            rule: pattern,
-            type: part.type,
-            enable: part.enable,
-          };
+        if (part.complete) pending.rules[pending.count++] = this.createRule(part, pattern);
       }
       if (response.done) {
         if (pending.partial || pending.count !== response.total)

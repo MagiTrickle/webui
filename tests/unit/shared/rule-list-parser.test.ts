@@ -10,7 +10,7 @@ import {
   RULE_LIST_TEXT_LIMIT,
   RuleListParserSession,
   ruleListPreview,
-} from "../../../src/mt-c/modules/groups/rule-list-parser";
+} from "../../../src/shared/modules/groups/rule-list-parser";
 
 test("rule list parsing retains separators, detection order, comments and invalid preview lines", () => {
   const parsed = parseRuleList(
@@ -28,6 +28,14 @@ test("rule list parsing retains separators, detection order, comments and invali
   assert.equal(parsed.lines[5].type, "INVALID");
   assert.equal(parsed.lines[6].type, null);
   assert.equal(parsed.totalLines, 7);
+});
+
+test("auto keeps each product's priority for patterns matching both wildcard and regex", () => {
+  const pattern = "api?.test";
+  assert.equal(parseRuleList(pattern, "auto").entries[0].type, "regex");
+  assert.equal(parseRuleList(pattern, "auto", true).entries[0].type, "wildcard");
+  assert.equal(parseRuleList(pattern, "regex", true).entries[0].type, "regex");
+  assert.equal(parseRuleList(pattern, "wildcard").entries[0].type, "wildcard");
 });
 
 test("explicit types validate separately and deduplicate by trimmed type and pattern in source order", () => {

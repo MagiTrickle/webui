@@ -183,6 +183,7 @@ for (const width of [320, 390, 1280]) {
             parseFloat(getComputedStyle(node.parentElement!).gap),
         );
       const initialHeight = (await toolbar.boundingBox())!.height;
+      const panelGaps: number[] = [];
       for (const label of labels) {
         await page.getByRole("tab", { name: label, exact: true }).click();
         await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute(
@@ -223,8 +224,12 @@ for (const width of [320, 390, 1280]) {
         );
         if (hiddenCount) {
           await expect(description).toHaveCount(0);
-          if (label === dns)
-            await expect(page.locator(".dns-query-log .dns-panel")).toBeInViewport();
+          const panel = page.locator(
+            label === dns ? ".dns-query-log .dns-panel" : ".application-logs .logs-panel",
+          );
+          await expect(panel).toBeInViewport();
+          const header = (await toolbar.boundingBox())!;
+          panelGaps.push((await panel.boundingBox())!.y - header.y - header.height);
         } else {
           await expect(description).toBeVisible();
           expect((await description.innerText()).length).toBeGreaterThan(30);
@@ -233,6 +238,10 @@ for (const width of [320, 390, 1280]) {
           width,
         );
       }
+      expect(
+        panelGaps[1],
+        "Logs and DNS queries start at the same distance below the toolbar",
+      ).toBeCloseTo(panelGaps[0], 1);
       await expect(name).toHaveValue("Unsaved header regression");
       expect(
         await saveNode!.evaluate((node) => node === document.querySelector("#save-settings")),

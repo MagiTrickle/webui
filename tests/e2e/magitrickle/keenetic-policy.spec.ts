@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+
+import { mockStoppedJournal } from "./fixtures/stopped-journal";
 
 const keenetic = process.env.VITE_ENTWARE_KN === "1";
 
@@ -122,22 +125,123 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
     await route.fulfill({ json: {} });
   });
   await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
+  await mockStoppedJournal(page);
 
   return state;
 }
 
-test("generic MagiTrickle UI has no Settings tab or Keenetic policy requests", async ({ page }) => {
+test("generic Settings opens DNS queries without loading Keenetic policies", async ({ page }) => {
   test.skip(keenetic, "generic build only");
   const state = await mockBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("tab", { name: "Groups", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveCount(0);
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("tab")).toHaveText(["Routing", "Settings"]);
+  await nav.getByRole("tab", { name: "Settings" }).click();
+  const tabs = page.getByRole("tablist", { name: "Settings" });
+  await expect(tabs.getByRole("tab")).toHaveText(["DNS queries"]);
+  await expect(page.getByRole("region", { name: "DNS queries" })).toBeVisible();
   expect(state.settingsReads).toBe(0);
   expect(state.listReads).toBe(0);
 });
 
 test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
   test.skip(!keenetic, "Keenetic-only bundle");
+
+  test("Keenetic imports and exports groups and subscriptions without saving the policy draft", async ({
+    page,
+  }) => {
+    await mockBackend(page);
+    await page.route("**/subscriptions/rules?*", (route) => route.fulfill({ json: { rules: [] } }));
+    const puts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PUT") puts.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("tabpanel", { name: "Settings", exact: true });
+    const policy = settings.getByRole("tab", { name: "Keenetic" });
+    await expect(policy).toHaveAttribute("aria-selected", "true");
+    const enabled = settings.getByRole("switch", { name: "Use policy based filter" });
+    await enabled.click();
+    await expect(settings.getByLabel("Router policy", { exact: true })).toHaveText("VPN");
+
+    const config = {
+      groups: [
+        {
+          id: "12345678",
+          name: "Work",
+          rules: [],
+          color: "#123456",
+          enable: true,
+          interface: "nwg0",
+        },
+      ],
+      subscriptions: [
+        {
+          id: "87654321",
+          name: "Blocklist",
+          interface: "nwg0",
+          enable: true,
+          url: "https://example.org/list.txt",
+          interval: 86400,
+        },
+      ],
+    };
+    const choosing = page.waitForEvent("filechooser");
+    await settings.getByRole("button", { name: "Import Config" }).click();
+    const chooser = await choosing;
+    await chooser.setFiles({
+      name: "transfer.mtrickle",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(config)),
+    });
+    const dialog = page.getByRole("dialog", { name: "Import Config" });
+    await dialog.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByText("Config imported: 2", { exact: true })).toBeVisible();
+
+    const downloading = page.waitForEvent("download");
+    await settings.getByRole("button", { name: "Export Config" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("config.mtrickle");
+    const exported = JSON.parse(await readFile(await download.path(), "utf8"));
+    expect(exported).toMatchObject({
+      groups: [{ name: "Work" }],
+      subscriptions: [{ name: "Blocklist", url: config.subscriptions[0].url }],
+    });
+    await expect(policy).toHaveAttribute("aria-selected", "true");
+    await expect(enabled).toBeChecked();
+    await expect(settings.getByLabel("Router policy", { exact: true })).toHaveText("VPN");
+    await expect(settings.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+    expect(puts).toEqual([]);
+  });
+
+  test("restores DNS queries without fetching a hidden policy or starting recording", async ({
+    page,
+  }) => {
+    const state = await mockBackend(page);
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const policy = page.getByRole("tab", { name: "Keenetic", exact: true });
+    await policy.focus();
+    await page.keyboard.press("ArrowRight");
+    const dns = page.getByRole("tab", { name: "DNS queries", exact: true });
+    await expect(dns).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => state.settingsReads).toBe(1);
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Settings", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(dns).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: "Start recording" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(page.getByText("DNS recording is off")).toBeVisible();
+    expect(state.settingsReads).toBe(1);
+    await policy.click();
+    await expect.poll(() => state.settingsReads).toBe(2);
+  });
 
   test("enables, configures include/exclude policy, saves, and disables when RCI is down", async ({
     page,
@@ -166,6 +270,23 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await expect(policyTrigger).toBeVisible();
     await expect(policyTrigger).toHaveText("VPN");
     await expect(modeSwitch).toHaveAccessibleName("Processing mode");
+
+    await page.getByRole("tab", { name: "DNS queries", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeHidden();
+    await page.keyboard.press("Control+s");
+    await page.getByRole("tab", { name: "Routing", exact: true }).click();
+    await expect(page.getByRole("tabpanel", { name: "Groups", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "DNS queries" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("tab", { name: "Keenetic", exact: true }).click();
+    expect(state.settingsReads).toBe(1);
+    await expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(policyTrigger).toHaveText("VPN");
+    expect(state.writes).toBe(0);
 
     const saveButton = page.locator(".page-controls #save-policy");
     await expect(saveButton).toHaveAccessibleName("Save Changes");

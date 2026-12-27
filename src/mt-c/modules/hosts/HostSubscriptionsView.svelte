@@ -1,14 +1,13 @@
 <script lang="ts">
   import { getContext, setContext, tick, untrack, type Snippet } from "svelte";
 
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Button from "../../../shared/components/ui/Button.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
-  import FetchInterfaceSelect from "../subscriptions/components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel, {
     intervalOptions,
   } from "../subscriptions/components/SubscriptionPanel.svelte";
@@ -23,6 +22,7 @@
   import { fetcher } from "../../../shared/utils/fetcher";
   import { DEFAULT_SUBSCRIPTION_PRIORITY } from "../../../shared/utils/priority";
   import type { SubscriptionRule } from "../../types";
+  import { isFetchInterface } from "../../utils/fetch-interface";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
     hostSubscriptionValidationError,
@@ -139,7 +139,7 @@
 
 <div bind:this={root}>
   <PageControls
-    navigation={active ? navigation : undefined}
+    {navigation}
     {active}
     addLabel={t("Add Subscription")}
     canAdd={store.dataLoaded &&
@@ -250,7 +250,7 @@
 
 <AddSubscriptionDialog
   open={adding}
-  {FetchInterfaceSelect}
+  {isFetchInterface}
   validateName={(name) => !!name.trim() && new TextEncoder().encode(name.trim()).length <= 255}
   {intervalOptions}
   validateUrl={validHostsUrl}

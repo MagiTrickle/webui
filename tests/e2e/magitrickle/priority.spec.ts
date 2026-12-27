@@ -36,14 +36,11 @@ async function editor(page: Page, kind: Kind, priority: number, name = "Priority
     return route.fulfill({ json: {} });
   });
   await page.goto("/");
-  const showTab = async () => {
-    if (kind === "groups") return;
-    const menuButton = page.locator(".mobile-dropdown-btn");
-    await expect(menuButton).toBeAttached();
-    if (await menuButton.isVisible()) await menuButton.click();
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
-  };
-  await showTab();
+  const tab = page.getByRole("tablist", { name: "Routing" }).getByRole("tab", {
+    name: kind === "groups" ? "Groups" : "Subscriptions",
+  });
+  if (kind === "subscriptions") await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
   const trigger = page.locator(".priority-trigger");
   await expect(trigger).toHaveCount(1);
   return {
@@ -53,7 +50,7 @@ async function editor(page: Page, kind: Kind, priority: number, name = "Priority
     requests,
     async reload() {
       await page.reload();
-      await showTab();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
     },
   };
 }

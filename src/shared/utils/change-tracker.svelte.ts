@@ -69,7 +69,7 @@ export class ChangeTracker<T extends object> {
   private dirtyArrays = new Set<object>();
 
   private version = $state(0);
-  private revision = 0;
+  private mutationRevision = 0;
   private publication = $state(0);
   private publicationRevision = 0;
   private propertySources = new WeakMap<object, Map<PropertyKey, PropertySource>>();
@@ -147,16 +147,16 @@ export class ChangeTracker<T extends object> {
    * Inputs stay immutable until this promise resolves; any concurrent tracker
    * mutation invalidates the prepared commit. Existing array identity and its
    * saved membership baseline are retained for normal editing and reversions. */
-  async preparePrepend<Item extends object>(
+  async prepareArrayImport<Item extends object>(
     array: Item[],
     items: readonly Item[],
-    options: { signal?: AbortSignal; budgetMs?: number } = {},
+    options: { signal?: AbortSignal; budgetMs?: number; replace?: boolean } = {},
   ): Promise<{ validate(): void; commit(): void }> {
     const target = this.reverseProxyCache.get(array) ?? array;
     if (!Array.isArray(target) || !this.ownedNodes.has(target))
       throw new Error("Bulk insertion requires an array owned by this tracker");
-    const revision = this.revision;
-    const length = target.length;
+    const revision = this.mutationRevision;
+    const length = options.replace ? 0 : target.length;
     const budget = new CooperativeBudget(options.budgetMs ?? 4, options.signal);
     let committed = false;
     try {
@@ -166,7 +166,7 @@ export class ChangeTracker<T extends object> {
       await this.markOwnedAsync(incoming, budget);
       const validate = () => {
         if (options.signal?.aborted) throw new DOMException("Preparation cancelled", "AbortError");
-        if (committed || this.revision !== revision)
+        if (committed || this.mutationRevision !== revision)
           throw new Error("Draft changed during bulk insertion");
       };
       validate();
@@ -175,7 +175,7 @@ export class ChangeTracker<T extends object> {
         commit: () => {
           validate();
           committed = true;
-          if (!incoming.length) return;
+          if (!incoming.length && !options.replace) return;
           // Move existing raw entries in place instead of allocating another
           // complete array. Publication stays synchronous: yielding mid-shift
           // would expose an incomplete list through its retained proxy.
@@ -506,6 +506,9 @@ export class ChangeTracker<T extends object> {
     if (typeof target !== "object" || target === null) return target;
     if (this.proxyCache.has(target)) return this.proxyCache.get(target);
 
+    // Draft replay can introduce new groups with no saved membership to
+    // index. Their rule arrays still belong to this editor when accessed.
+    this.ownedNodes.add(target);
     const proxy = new Proxy(target, this.proxyHandler);
     this.proxyCache.set(target, proxy);
     this.reverseProxyCache.set(proxy, target);
@@ -563,7 +566,7 @@ export class ChangeTracker<T extends object> {
   private notify() {
     // A mutation can be invoked by a binding inside an effect. Publishing its
     // revision must not subscribe that effect to every later tracker mutation.
-    this.version = ++this.revision;
+    this.version = ++this.mutationRevision;
   }
 
   private publish() {
@@ -665,6 +668,23 @@ export class ChangeTracker<T extends object> {
   get rawData(): Readonly<T> {
     this.publication;
     return this.state;
+  }
+
+  get revision() {
+    return this.version;
+  }
+
+  get hasArrayChanges() {
+    this.version;
+    return this.dirtyArrays.size > 0;
+  }
+
+  hasOriginalId(id: string) {
+    return this.originalObjects.has(id);
+  }
+
+  getOriginalField(id: string, field: string): unknown {
+    return this.originalObjects.get(id)?.[field];
   }
 
   get isDirty() {

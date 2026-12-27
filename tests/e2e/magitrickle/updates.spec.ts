@@ -86,7 +86,8 @@ test("switches to dev prerelease channel and starts update", async ({ page }) =>
   const state = await setup(page);
   await page.goto("/");
 
-  await page.getByRole("button", { name: /Software update:/ }).click();
+  const version = page.getByRole("button", { name: /Software update:/ });
+  await version.click();
   const popup = page.getByRole("dialog", { name: "Software update", exact: true });
   await expect(popup).toBeVisible();
   await expect(popup.getByRole("button", { name: "Up to date", exact: true })).toBeDisabled();
@@ -94,6 +95,8 @@ test("switches to dev prerelease channel and starts update", async ({ page }) =>
 
   await popup.getByRole("switch", { name: "beta" }).click();
   await expect(popup.getByRole("link", { name: "Prerelease · Release notes" })).toBeVisible();
+  await expect(version).toHaveAccessibleName(/New version available/);
+  await expect(version.locator(".version-dot")).toHaveClass(/\bavailable\b/);
   await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
   expect(state.releaseReads).toBe(1);
 

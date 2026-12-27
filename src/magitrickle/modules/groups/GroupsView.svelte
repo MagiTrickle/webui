@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { onDestroy, onMount, setContext, tick } from "svelte";
+  import { onDestroy, onMount, setContext } from "svelte";
 
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import type { GroupTabProps } from "../../../shared/components/layout/GroupTabs.svelte";
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
+  import ImportRulesDialog from "../../../shared/modules/groups/ImportRulesDialog.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
-  import ImportRulesDialog from "./dialogs/ImportRulesDialog.svelte";
   import {
     GROUPS_STORE_CONTEXT,
     GroupsStore,
@@ -21,17 +22,22 @@
   } from "./groups.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
-  import { toast } from "../../../shared/utils/events";
-  import type { Rule } from "../../types";
+  import { unnamedRule } from "../../../shared/modules/groups/rule-list-parser-client";
 
-  type Props = {
+  type Props = GroupTabProps & {
     isImportingConfig?: boolean;
     onExport?: () => void;
     onImport?: (event: Event) => void;
-    onRenderComplete?: () => void;
   };
 
-  let { isImportingConfig = false, onExport, onImport, onRenderComplete }: Props = $props();
+  let {
+    active,
+    navigation: sectionTabs,
+    isImportingConfig = false,
+    onExport,
+    onImport,
+    onRenderComplete,
+  }: Props = $props();
 
   const store = new GroupsStore({ onRenderComplete: () => onRenderComplete?.() });
   setContext(GROUPS_STORE_CONTEXT, store);
@@ -42,63 +48,8 @@
 
   const selection = new BulkSelection(store, (index) => store.deleteGroup(index, true));
 
-  let importRulesModal = $state<{ open: boolean; groupIndex: number | null }>({
-    open: false,
-    groupIndex: null,
-  });
-
-  let isImportingRules = $state(false);
-  const ready = $derived(store.dataLoaded && !isImportingConfig && !isImportingRules);
-  let pendingToast = $state<string | null>(null);
-
-  function openImportRulesModal(groupIndex: number) {
-    importRulesModal = { open: true, groupIndex };
-  }
-
-  function closeImportRulesModal() {
-    importRulesModal = { open: false, groupIndex: null };
-  }
-
-  async function handleImportRules(event: CustomEvent<{ group_index: number; rules: Rule[] }>) {
-    const { group_index, rules } = event.detail;
-    if (!rules.length) return;
-
-    isImportingRules = true;
-    await tick();
-    try {
-      await store.addRulesToGroup(group_index, rules);
-      pendingToast = `${t("Imported rules: ")}${rules.length}`;
-    } catch (error) {
-      console.error("Failed to import rules:", error);
-      toast.error(t("Failed to import rules"));
-    } finally {
-      isImportingRules = false;
-    }
-  }
-
-  $effect(() => {
-    const message = pendingToast;
-    if (!message) return;
-    if (!ready) return;
-
-    let cancelled = false;
-    const fire = () => {
-      if (cancelled) return;
-      if (pendingToast !== message) return;
-      toast.success(message);
-      pendingToast = null;
-    };
-
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(fire);
-    } else {
-      setTimeout(fire, 0);
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  });
+  let importGroupId = $state<string | null>(null);
+  const ready = $derived(store.dataLoaded && !isImportingConfig);
 
   onMount(() => {
     void store.mount();
@@ -113,11 +64,14 @@
 
 <div class="groups-page">
   <PageControls
-    active={navigation.activeTab === "groups"}
+    {active}
+    navigation={sectionTabs}
     actionsClass="group-controls-actions"
     controlsClass="group-controls"
     addLabel={t("Add Group")}
     canSave={navigation.canSave}
+    hasUnsavedChanges={navigation.hasUnsavedChanges}
+    saveBusy={navigation.isSaving}
     exportLabel={t("Export Config")}
     importLabel={t("Import Config")}
     onAdd={() => store.addGroup()}
@@ -125,16 +79,15 @@
     {onImport}
     onSave={() => navigation.saveAll()}
     saveButtonId="save-changes"
-    saveLabel={navigation.saveLabel}
+    saveLabel={t("Save Changes")}
+    saveBlockedLabel={navigation.saveLabel}
   >
-    {#snippet search()}
-      <SearchField
-        expandable
-        class="group-controls-search"
-        label={t("Search groups and rules...")}
-        bind:value={store.search.value}
-      />
-    {/snippet}
+    <SearchField
+      expandable
+      class="group-controls-search"
+      label={t("Search groups and rules...")}
+      bind:value={store.search.value}
+    />
   </PageControls>
 
   {#if store.fetchError}
@@ -162,7 +115,7 @@
     onchange={store.markDataRevision}
   >
     {#if ready}
-      <PanelList {store} kind="group" bind:this={panels}>
+      <PanelList {store} {active} kind="group" bind:this={panels}>
         {#snippet children(group_index, position)}
           {@const group = store.data[group_index]}
           <div class="group-wrapper">
@@ -187,7 +140,7 @@
                 selectionActive={selection.items.length > 0}
                 selected={selection.ids.has(group.id)}
                 ontoggleSelection={() => selection.toggle(group.id)}
-                onimport={() => openImportRulesModal(group_index)}
+                onimport={() => (importGroupId = group.id)}
               />
             </SelectionFrame>
 
@@ -210,10 +163,12 @@
 </div>
 
 <ImportRulesDialog
-  open={importRulesModal.open}
-  group_index={importRulesModal.groupIndex}
-  on:close={closeImportRulesModal}
-  on:import={handleImportRules}
+  {store}
+  groupId={importGroupId}
+  createRule={unnamedRule}
+  wildcardFirst
+  autoFocus
+  onclose={() => (importGroupId = null)}
 />
 
 {#if selection.items.length}

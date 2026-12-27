@@ -1,31 +1,33 @@
-<script lang="ts">
+<script lang="ts" generics="Rule extends RuleListItem">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { flushSync, onDestroy, tick, untrack } from "svelte";
   import { slide } from "svelte/transition";
 
-  import Button from "../../shared/components/ui/Button.svelte";
-  import GenericDialog from "../../shared/components/ui/GenericDialog.svelte";
-  import Select from "../../shared/components/ui/Select.svelte";
-  import VirtualList from "../../shared/components/ui/VirtualList.svelte";
-  import { t } from "../../shared/data/locale.svelte";
+  import Button from "../../components/ui/Button.svelte";
+  import GenericDialog from "../../components/ui/GenericDialog.svelte";
+  import Select from "../../components/ui/Select.svelte";
+  import VirtualList from "../../components/ui/VirtualList.svelte";
+  import { t } from "../../data/locale.svelte";
 
-  import { Dots } from "../../shared/components/ui/icons";
-  import { RULE_TYPE_ICONS } from "../../shared/modules/groups/rule-type-icons";
-  import { toast } from "../../shared/utils/events";
+  import { Dots } from "../../components/ui/icons";
+  import { RULE_TYPES } from "../../types";
+  import { toast } from "../../utils/events";
   import {
     boundedRuleListLines,
     type ParsedRuleLine,
+    type RuleListItem,
     type RuleListPreview,
     type RuleListType,
-  } from "../modules/groups/rule-list-parser";
-  import type { RuleListParserClient } from "../modules/groups/rule-list-parser-client";
-  import { RULE_TYPES, type Rule } from "../types";
+  } from "./rule-list-parser";
+  import type { RuleListParserClient } from "./rule-list-parser-client";
+  import { RULE_TYPE_ICONS } from "./rule-type-icons";
 
-  import "../../shared/modules/groups/rule-dialog.css";
+  import "./rule-dialog.css";
 
   type Props = {
     open?: boolean;
-    parser: RuleListParserClient;
+    parser: RuleListParserClient<Rule>;
+    wildcardFirst?: boolean;
     ruleTypes?: { value: string; label: string }[];
     placeholder?: string;
     inputLabel?: string;
@@ -40,6 +42,7 @@
   let {
     open = false,
     parser,
+    wildcardFirst = false,
     ruleTypes = RULE_TYPES,
     placeholder = "Insert a list of IPs or domains, one per line",
     inputLabel = "Rule list",
@@ -156,6 +159,7 @@
 
   $effect(() => {
     selectedRuleType;
+    wildcardFirst;
     untrack(() => {
       const previewVisible = open && !isEditing;
       invalidateParser();
@@ -232,6 +236,7 @@
           version: requestedVersion,
           text: import_rules_text,
           ruleType: selectedRuleType,
+          wildcardFirst,
         });
         if (!open || requestedVersion !== version || response.type !== "preview") return;
         previewLines = response.preview.lines;
@@ -395,7 +400,7 @@
   on:submit={submit}
   onOpenAutoFocus={() => autoFocus && textAreaRef?.focus()}
 >
-  <div slot="body" class="dialog-body">
+  <div slot="body" class="dialog-body import-rules-body">
     <div
       class="editor-container"
       class:parsing={isParsing}
@@ -761,9 +766,9 @@
   }
 
   @media (max-width: 600px) {
-    :global([data-dialog-content]) {
+    :global([data-dialog-content]:has(.import-rules-body)) {
       max-width: calc(100vw - 2rem) !important;
-      max-height: calc(100vh - 2rem) !important;
+      max-height: calc(100dvh - 2rem) !important;
       padding: 0.75rem !important;
       margin: 0 !important;
       left: 50% !important;
@@ -772,7 +777,7 @@
     }
 
     .editor-container {
-      --editor-max-height: calc(100vh - 10rem);
+      --editor-max-height: calc(100dvh - 10rem);
     }
 
     textarea,

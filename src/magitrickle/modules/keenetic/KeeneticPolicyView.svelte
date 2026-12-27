@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
 
   import { fetchInterfaces } from "../../../shared/data/interfaces.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import PolicyForm from "../../../shared/modules/keenetic/PolicyForm.svelte";
   import RciTokenForm from "../../../shared/modules/keenetic/RciTokenForm.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
+  import { settingsSection } from "../../../shared/modules/settings/section-controls.svelte";
   import {
     loadPolicyPage,
     policy,
@@ -18,6 +18,10 @@
   } from "./state.svelte";
 
   import { overlay, toast } from "../../../shared/utils/events";
+
+  type Props = { active: boolean };
+  let { active }: Props = $props();
+  const section = settingsSection();
 
   const hasPolicyChanges = $derived(policyDirty());
   const hasTokenChanges = $derived(rciTokenDirty());
@@ -90,42 +94,31 @@
     }
   }
 
-  function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.isComposing || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) {
-      return;
-    }
-    if (document.querySelector('[data-dialog-content][data-state="open"]')) return;
-    if (event.code === "KeyS") {
-      event.preventDefault();
-      void handleSave();
-    }
-  }
-
-  onMount(() => {
-    void loadPolicyPage();
+  // Load on first visit. Re-entering Settings must not replace a pending edit.
+  let started = false;
+  $effect(() => {
+    if (!active || started) return;
+    started = true;
+    untrack(() => void loadPolicyPage());
   });
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
-
-<div class="policy-page">
-  <PageControls
-    controlsClass="policy-controls"
-    actionsClass="policy-controls-actions"
-    {canSave}
-    onSave={() => void handleSave()}
-    saveButtonId="save-policy"
-    saveLabel={t("Save Changes")}
-  />
-
+<div
+  id="keenetic"
+  class="policy-page"
+  use:section={() => ({
+    dirty: hasPolicyChanges || hasTokenChanges,
+    canSave,
+    onSave: handleSave,
+  })}
+>
   <section
     class="policy-settings"
     aria-labelledby="keenetic-policy-title"
     aria-busy={policy.saving}
   >
     <PolicyForm
-      title={t("Policies")}
-      showTitle
+      title={t("Keenetic")}
       {policy}
       {options}
       bind:enabled={() => policy.draft.enabled, handleEnabledChange}

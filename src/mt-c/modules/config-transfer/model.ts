@@ -485,6 +485,14 @@ export function planImport(
   ): T[] {
     // Preserve order and identity on merge. Matching URL/name alone is not identity.
     const result = replaceSection ? [] : [...previous];
+    if (!imported.length) return result;
+    // Only existing items can conflict. The first occurrence owns the slot,
+    // and repeated incoming IDs are rejected separately below.
+    const positions = new Map<string, number>();
+    for (const [index, item] of result.entries()) {
+      if (!positions.has(item.id)) positions.set(item.id, index);
+    }
+    let incomingIds: Set<string> | undefined;
     const seen = new Set<string>();
     for (const raw of imported) {
       // Imported objects were detached before routing/profile remapping.
@@ -494,8 +502,8 @@ export function planImport(
         continue;
       }
       seen.add(item.id);
-      const index = result.findIndex((entry) => entry.id === item.id);
-      if (index < 0) {
+      const index = positions.get(item.id);
+      if (index === undefined) {
         result.push(item);
         if (section === "groups") acceptedGroupIds.add(item.id);
         if (section === "hosts") acceptedHostsIds.add(item.id);
@@ -513,11 +521,13 @@ export function planImport(
         if (choice === "copy") {
           const oldId = item.id;
           const allocatedId = options.newId(section, oldId);
-          const collision = [...previous, ...result, ...imported].some((p) => p.id === allocatedId);
-          if (collision) {
+          // Reserve future input IDs as well as all copies already planned.
+          incomingIds ??= new Set(imported.map((entry) => entry.id));
+          if (positions.has(allocatedId) || incomingIds.has(allocatedId)) {
             problems.push(`Allocated ${section} ID already exists: ${allocatedId}`);
             continue;
           }
+          incomingIds.add(allocatedId);
           item.id = allocatedId;
           if (section === "profiles") profileIds.set(oldId, item.id);
           result.push(item);

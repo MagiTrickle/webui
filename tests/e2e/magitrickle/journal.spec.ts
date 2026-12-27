@@ -1,3 +1,5 @@
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 type Match = {
@@ -12,6 +14,7 @@ type Match = {
 
 type Entry = {
   id: number;
+  retained_from?: number;
   time: number;
   client: string;
   network: string;
@@ -100,17 +103,37 @@ function entry(name: string, matches: Match[] = [], extra: Partial<Entry> = {}):
   };
 }
 
-function sse(hello: { size: number; resumed: boolean }, entries: Entry[]) {
-  let body = `event: hello\ndata: ${JSON.stringify(hello)}\n\n`;
-  for (const e of entries) {
-    body += `id: ${EPOCH}:${e.id}\nevent: entry\ndata: ${JSON.stringify(e)}\n\n`;
-  }
-  return body;
+// Keep the connection open when testing resets delivered to other viewers.
+async function liveStream(page: Page, snapshot: (cursor: string) => string) {
+  const clients = new Set<ServerResponse>();
+  const http = createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Last-Event-ID");
+    if (req.method === "OPTIONS") return res.writeHead(204).end();
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(snapshot(String(req.headers["last-event-id"] ?? "")));
+    clients.add(res);
+    res.on("close", () => clients.delete(res));
+  });
+  await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+  page.context().once("close", () => {
+    http.close();
+    http.closeAllConnections();
+  });
+  const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}/dns/journal`;
+  await page.context().route("**/dns/journal", (route) => route.continue({ url }));
+  return (data: string) => {
+    for (const client of clients) client.write(data);
+  };
 }
 
 type JournalServer = {
-  /** Entries the next connection delivers after its hello. */
+  /** Only an explicitly enabled server retains new entries. */
   push(...entries: Entry[]): void;
+  drop(count: number): void;
+  enabled: boolean;
+  writes: ("start" | "stop" | "clear")[];
+  reads: number;
   /** Last-Event-ID header of every connection, "" when absent. */
   requests: string[];
   authHeaders: (string | undefined)[];
@@ -122,17 +145,25 @@ type JournalServer = {
   subscriptionFetches: number;
 };
 
-const TAB_NAMES: Record<string, string> = {
+const TAB_NAMES = {
   groups: "Groups",
   subscriptions: "Subscriptions",
-  journal: "Journal",
+  journal: "DNS queries",
 };
 
-async function openTab(page: Page, tab: string) {
+const journalTab = (page: Page) =>
+  page.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "DNS queries" });
+
+async function openTab(page: Page, tab: keyof typeof TAB_NAMES) {
+  const main = tab === "journal" ? "Settings" : "Routing";
+  const section = page.getByRole("tablist", { name: main, exact: true });
   const menuButton = page.locator(".mobile-dropdown-btn");
   await expect(menuButton).toBeAttached();
-  if (await menuButton.isVisible()) await menuButton.click();
-  await page.getByRole("tab", { name: TAB_NAMES[tab] ?? tab }).click();
+  if (!(await section.isVisible())) {
+    if (await menuButton.isVisible()) await menuButton.click();
+    await page.getByRole("tab", { name: main, exact: true }).click();
+  }
+  await section.getByRole("tab", { name: TAB_NAMES[tab], exact: true }).click();
 }
 
 async function saveFromGroups(page: Page, server: JournalServer) {
@@ -149,24 +180,30 @@ async function saveFromGroups(page: Page, server: JournalServer) {
 }
 
 /**
- * Mocks the API and the journal stream. Every connection gets hello plus the queued entries, then the stream
- * ends; the page reconnects with Last-Event-ID, which is how the queued entries reach it "live".
+ * By default a connection ends after hello and the queued entries, exercising Last-Event-ID
+ * on reconnect. Passing initial entries simulates a server where recording was already enabled.
  */
 async function setup(
   page: Page,
   options: {
     initial?: Entry[];
-    size?: number;
+    incompleteCapture?: boolean;
     status?: number;
+    legacy?: boolean;
+    live?: boolean;
     auth?: boolean;
     locale?: string;
-    tab?: string;
+    tab?: keyof typeof TAB_NAMES;
     groups?: typeof groups;
     subscriptions?: typeof subscriptions;
   } = {},
 ): Promise<JournalServer> {
   const server: JournalServer = {
     push: () => {},
+    drop: () => {},
+    enabled: options.initial !== undefined,
+    writes: [],
+    reads: 0,
     requests: [],
     authHeaders: [],
     savedGroups: null,
@@ -176,8 +213,54 @@ async function setup(
   };
   let subscriptionsData = structuredClone(options.subscriptions ?? subscriptions);
   server.setSubscriptions = (list) => (subscriptionsData = structuredClone(list));
+  const capacity = 50000;
   let queue = [...(options.initial ?? [])];
-  server.push = (...entries) => queue.push(...entries);
+  let epoch = EPOCH;
+  let dropped = 0;
+  const capture = () => ({
+    enabled: server.enabled,
+    capacity,
+    count: queue.length,
+    memory_limit: 1048576,
+    memory_used: server.enabled ? 1048576 : 0,
+    dropped,
+  });
+  const frame = (e: Entry) =>
+    `id: ${epoch}:${e.id}\nevent: entry\ndata: ${JSON.stringify({ ...e, retained_from: queue[0].id, memory_used: capture().memory_used })}\n\n`;
+  function snapshot(cursor: string) {
+    const id = Number(cursor.split(":")[1]);
+    const resumed = cursor.startsWith(`${epoch}:`) && id >= (queue[0]?.id ?? 1) - 1;
+    const last = resumed ? id : 0;
+    const hello = { ...capture(), size: capacity, resumed };
+    return (
+      `event: hello\ndata: ${JSON.stringify(hello)}\n\n` +
+      queue
+        .filter((e) => e.id > last)
+        .map(frame)
+        .join("")
+    );
+  }
+  const broadcast = options.live ? await liveStream(page, snapshot) : undefined;
+  server.push = (...entries) => {
+    if (!server.enabled) return;
+    const messages = entries.map((e) => {
+      const retained = e.retained_from;
+      if (retained !== undefined) queue = queue.filter((old) => old.id >= retained);
+      queue.push(e);
+      return frame(e);
+    });
+    broadcast?.(messages.join(""));
+  };
+  server.drop = (count) => {
+    dropped += count;
+    broadcast?.(`event: capture\ndata: ${JSON.stringify(capture())}\n\n`);
+  };
+  function reset() {
+    epoch = crypto.randomUUID().slice(0, 8);
+    queue = [];
+    dropped = 0;
+    broadcast?.(snapshot(""));
+  }
   server.rematch = (name, matches) => {
     queue = queue.map((e) => (e.name === name ? { ...e, matches } : e));
   };
@@ -189,51 +272,83 @@ async function setup(
     },
     { auth: options.auth ?? false, locale: options.locale },
   );
-  await page.route("**/system/update**", (route) => route.fulfill({ json: { stage: "idle" } }));
-  await page.route("**/auth", (route) =>
+  const context = page.context();
+  await context.route("**/system/update**", (route) => route.fulfill({ json: { stage: "idle" } }));
+  await context.route("**/auth", (route) =>
     route.fulfill({ json: { enabled: options.auth ?? false } }),
   );
-  await page.route("**/interfaces", (route) =>
+  await context.route("**/interfaces", (route) =>
     route.fulfill({ json: { interfaces: [{ id: "eth0" }, { id: "wlan0" }] } }),
   );
-  await page.route("**/groups?with_rules=true", (route) =>
+  await context.route("**/groups?with_rules=true", (route) =>
     route.fulfill({ json: { groups: structuredClone(options.groups ?? groups) } }),
   );
-  await page.route("**/groups?save=true", async (route) => {
+  await context.route("**/groups?save=true", async (route) => {
     server.savedGroups = route.request().postDataJSON();
     await route.fulfill({ json: { status: "ok" } });
   });
-  await page.route("**/subscriptions", (route) => {
+  await context.route("**/subscriptions", (route) => {
     server.subscriptionFetches++;
     return route.fulfill({ json: { subscriptions: structuredClone(subscriptionsData) } });
   });
-  await page.route("**/dns/journal", async (route: Route) => {
-    const headers = route.request().headers();
-    const lastEventId = headers["last-event-id"] ?? "";
-    server.requests.push(lastEventId);
-    server.authHeaders.push(headers["authorization"]);
-    if (options.status) {
-      await route.fulfill({ status: options.status, json: { error: "refused" } });
-      return;
+  await context.route("**/system/dns/capture", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      server.reads++;
+      if (options.legacy) return route.fulfill({ status: 404 });
+      if (options.incompleteCapture) return route.fulfill({ json: { enabled: false, capacity } });
+    } else {
+      expect(request.method()).toBe("PUT");
+      const body = request.postDataJSON();
+      expect(body).toEqual({ enabled: expect.any(Boolean) });
+      server.writes.push(body.enabled ? "start" : "stop");
+      if (body.enabled !== server.enabled) {
+        server.enabled = body.enabled;
+        reset();
+      }
     }
-    const resumed = lastEventId.startsWith(`${EPOCH}:`);
-    const last = resumed ? Number(lastEventId.split(":")[1]) : 0;
-    const entries = queue.filter((e) => e.id > last);
-    await route.fulfill({
-      status: 200,
-      headers: { "Content-Type": "text/event-stream" },
-      body: sse({ size: options.size ?? 1000, resumed }, entries),
-    });
+    return route.fulfill({ json: capture() });
   });
+  await context.route("**/system/dns/queries", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    server.writes.push("clear");
+    reset();
+    return route.fulfill({ json: { ...capture(), cleared: true } });
+  });
+  if (!options.live)
+    await context.route("**/dns/journal", async (route: Route) => {
+      const headers = route.request().headers();
+      const lastEventId = headers["last-event-id"] ?? "";
+      server.requests.push(lastEventId);
+      server.authHeaders.push(headers["authorization"]);
+      if (options.status) {
+        await route.fulfill({ status: options.status, json: { error: "refused" } });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+        body: snapshot(lastEventId),
+      });
+    });
 
   await page.goto("/");
   if (options.tab !== "groups") await openTab(page, options.tab ?? "journal");
-  if (!options.tab || options.tab === "journal") await start(page);
   return server;
 }
 
-const start = (page: Page) =>
-  page.getByRole("button", { name: "Start recording", exact: true }).click();
+async function confirm(page: Page, action: "Start recording" | "Stop recording" | "Clear history") {
+  await page.getByRole("button", { name: action, exact: true }).click();
+  const name =
+    action === "Start recording"
+      ? "Enable DNS recording?"
+      : action === "Stop recording"
+        ? "Stop recording?"
+        : "Clear history";
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await dialog.getByRole("button", { name: action, exact: true }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+}
 const rows = (page: Page) => page.locator(".journal-page .entry");
 const row = (page: Page, name: string) =>
   rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
@@ -327,6 +442,9 @@ test.describe("DNS journal", () => {
     const details = page.locator(".journal-page .details");
     await expect(routed).not.toContainText("UDP");
     await expect(details).toContainText("UDP");
+    await expect(details.locator("dt").first()).toHaveText("Domain");
+    await expect(details.locator("dd").first()).toHaveText("notagoogle.com");
+    await expect(details.locator("dt").nth(1)).toHaveText("Client");
     await expect(details.locator(".query-type")).toHaveText("IPv4 (A)");
     await expect(details.locator(".raw-query time")).toHaveText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
     await expect(details.getByRole("button", { name: "Add to group", exact: true })).toBeVisible();
@@ -355,12 +473,39 @@ test.describe("DNS journal", () => {
     await expect(details).toHaveCount(0);
   });
 
+  test("shows TXT answers and PTR requests without a response", async ({ page }) => {
+    const reverse = "1.0.0.127.in-addr.arpa";
+    await setup(page, {
+      initial: [
+        entry("txt.example", [], {
+          type: "TXT",
+          answers: [{ name: "txt.example", type: "TXT", value: "test record", ttl: 60 }],
+        }),
+        entry(reverse, [], { type: "PTR", rcode: "NO_RESPONSE", answers: [] }),
+      ],
+    });
+    const ptr = row(page, reverse);
+    await expect(ptr.locator(".rcode")).toHaveText("NO_RESPONSE");
+    await ptr.locator(".row").click();
+    await row(page, "txt.example").locator(".row").click();
+    const details = page.locator(".journal-page .details");
+    await expect(details.locator(".query-type")).toHaveText(["PTR", "TXT"]);
+    await expect(details.first()).toContainText("NO_RESPONSE");
+    await expect(details.last().locator(".answer-value")).toHaveText("test record");
+  });
+
   test("jumps to the matched rule in a group", async ({ page }) => {
     await setup(page, {
+      tab: "subscriptions",
       initial: [entry("notagoogle.com", [groupMatch(1, "notagoogle.com")])],
     });
+    await openTab(page, "journal");
     await row(page, "notagoogle.com").locator(".result .match").click();
 
+    await expect(page.getByRole("tab", { name: "Routing" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tab", { name: "Groups" })).toHaveAttribute("data-state", "active");
     const rule = page.locator('.rule[data-group-uuid="1a2b3c4e"][data-uuid="b1000001"]');
     await expect(rule).toBeVisible();
@@ -373,6 +518,10 @@ test.describe("DNS journal", () => {
     });
     await row(page, "www.cdn.example.net").locator(".result .match").click();
 
+    await expect(page.getByRole("tab", { name: "Routing" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tab", { name: "Subscriptions" })).toHaveAttribute(
       "data-state",
       "active",
@@ -407,6 +556,34 @@ test.describe("DNS journal", () => {
     expect(server.subscriptionFetches).toBe(2);
   });
 
+  test("a late journal lookup keeps the user's newer selection in Routing", async ({ page }) => {
+    const domain = "www.cdn.example.net";
+    await setup(page, {
+      subscriptions: [],
+      initial: [entry(domain, [subscriptionMatch(domain)])],
+    });
+    const empty = page.getByText("No subscriptions yet");
+    await expect(empty).toHaveCount(1);
+    let pending: Route | undefined;
+    await page.route(
+      "**/subscriptions",
+      (route) => {
+        pending = route;
+      },
+      { times: 1 },
+    );
+    await row(page, domain).locator(".result .match").click();
+    await expect.poll(() => Boolean(pending)).toBe(true);
+    await openTab(page, "groups");
+    await pending!.fulfill({ json: { subscriptions } });
+    // The editor received the rule, but the pending jump is no longer relevant.
+    await expect(empty).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Groups", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   test("does not reload subscriptions over unsaved edits", async ({ page }) => {
     const server = await setup(page, {
       tab: "subscriptions",
@@ -416,17 +593,13 @@ test.describe("DNS journal", () => {
     await page.locator(".subscription-url-input").first().fill("https://edited.example/list.txt");
     server.setSubscriptions(subscriptions);
 
-    await page.getByRole("tab", { name: "Journal" }).click();
-    await start(page);
+    await openTab(page, "journal");
     await row(page, "www.cdn.example.net").locator(".result .match").click();
 
     await expect(page.getByText("save their changes or reload the page")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     expect(server.subscriptionFetches).toBe(1);
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    await openTab(page, "subscriptions");
     await expect(page.locator(".subscription-url-input").first()).toHaveValue(
       "https://edited.example/list.txt",
     );
@@ -439,10 +612,7 @@ test.describe("DNS journal", () => {
     });
     await row(page, "www.cdn.example.net").locator(".result .match").click();
     await expect(page.getByText("The rule is no longer there")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
   });
 
   test("warns when the matched rule is gone", async ({ page }) => {
@@ -451,10 +621,19 @@ test.describe("DNS journal", () => {
     await row(page, "old.google.com").locator(".result .match").click();
 
     await expect(page.getByText("The rule is no longer there")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Journal" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("an empty group list disables adding without opening a dialog", async ({ page }) => {
+    await setup(page, { groups: [], initial: [entry("example.org")] });
+    const add = row(page, "example.org").getByRole("button", { name: "Add to group" });
+    await expect(add).toBeDisabled();
+    await add.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("No groups yet");
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".details")).toHaveCount(0);
   });
 
   test("adds a rule for an unmatched query to a group", async ({ page }) => {
@@ -600,16 +779,14 @@ test.describe("DNS journal", () => {
       { ...groupMatch(0, "p2p-fra1.discovery.steamserver.net"), rule: "steamserver.net" },
     ]);
     await page.reload();
-    await openTab(page, "journal");
-    await start(page);
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(steam().locator(".result .match")).toHaveText("Broad");
     await expect(steam().locator("button.add")).toHaveCount(0);
 
     // And back: the rule is deleted, the history follows after the next reload.
     server.rematch("p2p-fra1.discovery.steamserver.net", []);
     await page.reload();
-    await openTab(page, "journal");
-    await start(page);
+    await expect(journalTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(steam().locator("button.add")).toBeVisible();
     await expect(steam().locator(".result .match")).toHaveCount(0);
   });
@@ -797,7 +974,7 @@ test.describe("DNS journal", () => {
     await search.fill("192.168.1.20");
     await expect(rows(page).locator(".name")).toHaveText(["example.org"]);
     await search.fill("nothing-like-this");
-    await expect(page.getByText("No matches found")).toBeVisible();
+    await expect(page.getByText("No matching DNS queries")).toBeVisible();
     await search.fill("");
 
     await page.locator(".filter [data-select-trigger]").click();
@@ -808,13 +985,21 @@ test.describe("DNS journal", () => {
     await expect(rows(page)).toHaveCount(2);
   });
 
-  test("clear empties only this page", async ({ page }) => {
+  test("clearing history requires consent and keeps recording across reloads", async ({ page }) => {
     const server = await setup(page, { initial: [entry("first.example.org")] });
     await expect(rows(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Clear (only in this tab)" }).click();
+    await page.getByRole("button", { name: "Clear history" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    expect(server.writes).toEqual([]);
+    await expect(rows(page)).toHaveCount(1);
+    await confirm(page, "Clear history");
     await expect(rows(page)).toHaveCount(0);
+    expect(server.writes).toEqual(["clear"]);
+    expect(server.enabled).toBe(true);
 
     server.push(entry("after.example.org"));
+    await page.reload();
     await expect(rows(page).locator(".name")).toHaveText(["after.example.org"], {
       timeout: 10_000,
     });
@@ -826,16 +1011,16 @@ test.describe("DNS journal", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page, { initial: [entry("example.org")] });
     await expect(rows(page)).toHaveCount(1);
-    const journal = page.getByRole("region", { name: "DNS queries" });
+    const settings = page.getByRole("tabpanel", { name: "Settings", exact: true });
     const downloading = page.waitForEvent("download");
-    await journal.getByRole("button", { name: "Export Config" }).click();
+    await settings.getByRole("button", { name: "Export Config" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("config.mtrickle");
     const path = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(path);
 
     const choosing = page.waitForEvent("filechooser");
-    await journal.getByRole("button", { name: "Import Config" }).click();
+    await settings.getByRole("button", { name: "Import Config" }).click();
     const chooser = await choosing;
     await chooser.setFiles(path);
     const dialog = page.getByRole("dialog", { name: "Import Config" });
@@ -843,17 +1028,30 @@ test.describe("DNS journal", () => {
     await expect(dialog.getByText("Blocklist", { exact: true })).toBeVisible();
   });
 
-  test("connects only while the journal tab is open", async ({ page }) => {
-    const server = await setup(page, { tab: "groups" });
+  test("only the stream pauses outside Settings and resumes from the last entry", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const server = await setup(page, { tab: "groups", initial: [entry("first.org")] });
     await expect(page.getByRole("tab", { name: "Groups" })).toHaveAttribute("data-state", "active");
-    await page.waitForTimeout(1500);
+    await page.clock.fastForward(1500);
+    expect(server.reads).toBe(0);
     expect(server.requests).toHaveLength(0);
 
-    await page.getByRole("tab", { name: "Journal" }).click();
-    await expect(page.getByText("DNS recording is off")).toBeVisible();
-    expect(server.requests).toHaveLength(0);
-    await start(page);
-    await expect.poll(() => server.requests.length).toBeGreaterThan(0);
+    await openTab(page, "journal");
+    await expect(rows(page).locator(".name")).toHaveText(["first.org"]);
+
+    await openTab(page, "groups");
+    await expect(journalTab(page)).toBeHidden();
+    const count = server.requests.length;
+    server.push(entry("second.org"));
+    await page.clock.fastForward(3000);
+    expect(server.requests).toHaveLength(count);
+
+    await openTab(page, "journal");
+    await expect(rows(page).locator(".name")).toHaveText(["second.org", "first.org"]);
+    expect(server.requests[count]).toBe(`${EPOCH}:1`);
+    expect(server.writes).toEqual([]);
   });
 
   test("sends the auth token", async ({ page }) => {
@@ -862,44 +1060,185 @@ test.describe("DNS journal", () => {
     expect(server.authHeaders[0]).toBe("Bearer test-token");
   });
 
-  test("tells that the journal is disabled", async ({ page }) => {
-    await setup(page, { size: 0 });
-    await expect(page.getByText("DNS journal is disabled")).toBeVisible();
+  test("never opens the stream with an incomplete capture status", async ({ page }) => {
+    const server = await setup(page, { incompleteCapture: true });
+    await expect(page.getByText("Failed to load DNS queries")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start recording" })).toBeDisabled();
+    expect(server.reads).toBeGreaterThan(0);
+    expect(server.requests).toEqual([]);
+    expect(server.writes).toEqual([]);
   });
 
   test("tells that too many journals are open", async ({ page }) => {
-    await setup(page, { status: 429 });
+    await setup(page, { status: 429, initial: [] });
     await expect(page.getByText("Too many open journals")).toBeVisible();
   });
 
   test("stays in connecting state until the first stream succeeds", async ({ page }) => {
-    await setup(page, { status: 503 });
+    await setup(page, { status: 503, initial: [] });
     await expect(page.getByText("Connecting...", { exact: true })).toBeVisible();
-    await expect(page.getByText("No DNS queries yet")).toHaveCount(0);
+    await expect(page.getByText("No DNS queries captured yet")).toHaveCount(0);
   });
 
-  test("stopping disconnects and leaves a searchable snapshot until restarted", async ({
-    page,
-  }) => {
-    const server = await setup(page, { initial: [entry("first.org")] });
+  test("a legacy server must not receive an implicit recording subscription", async ({ page }) => {
+    const server = await setup(page, { legacy: true });
+    await expect(page.locator(".journal-page").getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start recording" })).toBeDisabled();
+    expect(server.reads).toBeGreaterThan(0);
+    expect(server.requests).toEqual([]);
+    expect(server.writes).toEqual([]);
+  });
+
+  test("visiting DNS and cancelling consent leave recording off", async ({ page }) => {
+    const server = await setup(page, { live: true });
+    const off = page.locator(".journal-page").getByRole("status");
+    await expect(off.getByText("DNS recording is off", { exact: true })).toBeVisible();
+    await expect(off).toHaveAttribute("data-variant", "empty");
+    await expect(off).toContainText("No DNS history is collected until you start recording.");
+    const start = page
+      .locator(".settings-toolbar")
+      .getByRole("button", { name: "Start recording", pressed: false });
+    await expect(start).toHaveText("");
+    await start.click();
+    const dialog = page.getByRole("dialog", { name: "Enable DNS recording?", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("up to 1 MiB of RAM");
+    await expect(dialog).toContainText("Recording continues after closing this page");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    await expect(start).toBeFocused();
+    await start.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    server.push(entry("ignored.org"));
+    await page.reload();
+    await expect(off.getByText("DNS recording is off")).toBeVisible();
+    expect(server.enabled).toBe(false);
+    expect(server.writes).toEqual([]);
+    await confirm(page, "Start recording");
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    expect(server.writes).toEqual(["start"]);
+    server.push(entry("recorded.org"));
+    await expect(rows(page).locator(".name")).toHaveText(["recorded.org"]);
+    await page.reload();
+    await expect(rows(page).locator(".name")).toHaveText(["recorded.org"]);
+    expect(server.writes).toEqual(["start"]);
+  });
+
+  test("byte eviction trims previous rows and a burst of held arrivals", async ({ page }) => {
+    const server = await setup(page, {
+      live: true,
+      initial: [entry("one.org"), entry("two.org")],
+    });
+    const domains = rows(page).locator(".name");
+    await expect(domains).toHaveText(["two.org", "one.org"]);
+    server.push(entry("three.org", [], { retained_from: 2 }));
+    await expect(domains).toHaveText(["three.org", "two.org"]);
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    server.push(entry("four.org"), entry("five.org", [], { retained_from: 5 }), entry("six.org"));
+    const resume = page.getByRole("button", { name: "Resume: 2", exact: true });
+    await expect(resume).toBeVisible();
+    await expect(domains).toHaveText(["three.org", "two.org"]);
+    await resume.click();
+    await expect(domains).toHaveText(["six.org", "five.org"]);
+    await page.reload();
+    await expect(domains).toHaveText(["six.org", "five.org"]);
+  });
+
+  test("dropped counts update without an entry and reset with the recording", async ({ page }) => {
+    const server = await setup(page, { live: true, initial: [entry("kept.org")] });
+    const count = page.locator(".journal-page .dropped-count");
     await expect(rows(page)).toHaveCount(1);
+    server.drop(3);
+    await expect(count).toHaveText("Queries not recorded: 3");
+    await expect(rows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(count).toHaveText("Queries not recorded: 3");
+    await confirm(page, "Clear history");
+    await expect(count).toHaveCount(0);
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    server.push(entry("after.org"));
+    await expect(rows(page).locator(".name")).toHaveText(["after.org"]);
+    server.drop(1);
+    await expect(count).toHaveText("Queries not recorded: 1");
+    await confirm(page, "Stop recording");
+    server.push(entry("ignored.org"));
+    await page.reload();
+    await expect(page.getByText("DNS recording is off")).toBeVisible();
+    await confirm(page, "Start recording");
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    await expect(count).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+  });
+
+  test("other viewers follow start, clear and stop, including held rows", async ({
+    page,
+    context,
+  }) => {
+    const server = await setup(page, { live: true });
+    const other = await context.newPage();
+    await other.goto("/");
+    await openTab(other, "journal");
+    await expect(other.getByText("DNS recording is off")).toBeVisible();
+    await confirm(page, "Start recording");
+    await expect(
+      other.getByRole("button", { name: "Stop recording", pressed: true }),
+    ).toBeVisible();
+    server.push(entry("first.org"));
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(other)).toHaveCount(1);
+    await other.getByRole("button", { name: "Pause", exact: true }).click();
+    server.push(entry("held.org"));
+    await expect(other.getByRole("button", { name: "Resume: 1", exact: true })).toBeVisible();
+    await confirm(page, "Clear history");
+    await expect(other.getByText("No DNS queries captured yet")).toBeVisible();
+    await expect(other.getByRole("button", { name: "Resume: 1", exact: true })).toHaveCount(0);
+    await expect(rows(other)).toHaveCount(0);
+    server.push(entry("after.org"));
+    await expect(rows(page).locator(".name")).toHaveText(["after.org"]);
     const stop = page.getByRole("button", { name: "Stop recording", pressed: true });
     await expect(stop).toHaveText("");
     await stop.click();
-    const startButton = page.getByRole("button", { name: "Start recording", pressed: false });
-    await expect(startButton).toHaveText("");
-    await expect(page.locator(".journal-page").getByRole("status")).toHaveCount(0);
-    const count = server.requests.length;
-    server.push(entry("new.org"));
-    await page.waitForTimeout(1300);
-    expect(server.requests).toHaveLength(count);
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    expect(server.writes).toEqual(["start", "clear"]);
     await expect(rows(page)).toHaveCount(1);
-    await page.getByRole("searchbox").fill("new");
-    await expect(rows(page)).toHaveCount(0);
-    await start(page);
-    await expect(rows(page).locator(".name")).toHaveText(["new.org"]);
-    expect(server.requests[count]).toBe(`${EPOCH}:1`);
+    await confirm(page, "Stop recording");
+    for (const viewer of [page, other]) {
+      await expect(viewer.getByText("DNS recording is off")).toBeVisible();
+      await expect(rows(viewer)).toHaveCount(0);
+      await expect(viewer.getByRole("searchbox")).toHaveCount(0);
+    }
+    expect(server.writes).toEqual(["start", "clear", "stop"]);
+    expect(server.enabled).toBe(false);
+    server.push(entry("ignored.org"));
+    await other.reload();
+    await expect(other.getByText("DNS recording is off")).toBeVisible();
+    await confirm(other, "Start recording");
+    await expect(page.getByText("No DNS queries captured yet")).toBeVisible();
+    expect(server.writes).toEqual(["start", "clear", "stop", "start"]);
+    await other.close();
   });
+
+  for (const action of ["Clear history", "Stop recording"] as const) {
+    test(`a failed ${action} preserves existing rows and the recording state`, async ({ page }) => {
+      const server = await setup(page, { live: true, initial: [entry("kept.org")] });
+      await expect(rows(page)).toHaveCount(1);
+      await page.route("**/system/dns/*", (route) =>
+        route.request().method() === "GET"
+          ? route.fallback()
+          : route.fulfill({ status: 500, json: { error: "refused" } }),
+      );
+      await confirm(page, action);
+      await expect(page.locator(".journal-page").getByRole("alert")).toBeVisible();
+      await expect(rows(page).locator(".name")).toHaveText(["kept.org"]);
+      await expect(
+        page.getByRole("button", { name: "Stop recording", pressed: true }),
+      ).toBeEnabled();
+      expect(server.enabled).toBe(true);
+    });
+  }
 
   test("dates follow the latest query per domain on mobile without extra rows", async ({
     page,

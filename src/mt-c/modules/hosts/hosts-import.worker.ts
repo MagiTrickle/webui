@@ -1,4 +1,7 @@
-import { RuleListParserSession, type RuleListRequest } from "../groups/rule-list-parser";
+import {
+  RuleListParserSession,
+  type RuleListRequest,
+} from "../../../shared/modules/groups/rule-list-parser";
 import { parseHostRuleList } from "./hosts-rule-list-parser";
 
 const session = new RuleListParserSession(parseHostRuleList);

@@ -2,11 +2,12 @@ import { t } from "../../shared/data/locale.svelte";
 import type { GroupsStore } from "../modules/groups/groups.svelte";
 import type { SubscriptionsStore } from "../modules/subscriptions/subscriptions.svelte";
 
+import { createAppTabs } from "../../shared/components/layout/app-tabs";
 import { overlay, toast } from "../../shared/utils/events";
 
 /** App-wide navigation and shared save state across tabs. */
 class Navigation {
-  activeTab = $state<string>("groups");
+  readonly tabs = createAppTabs();
   groups = $state.raw<GroupsStore | null>(null);
   subscriptions = $state.raw<SubscriptionsStore | null>(null);
   isSaving = $state(false);
@@ -81,7 +82,7 @@ class Navigation {
   /** Switches to the groups tab and highlights the rule; false if it is not there (anymore). */
   focusGroupRule(groupId: string, ruleId: string) {
     if (!this.groups?.hasRule(groupId, ruleId)) return false;
-    this.activeTab = "groups";
+    this.tabs.openRouting("groups");
     this.groups.focus.openHighlighted(groupId, ruleId);
     return true;
   }
@@ -93,15 +94,18 @@ class Navigation {
   async focusSubscriptionRule(
     subscriptionId: string,
     ruleId: string,
-  ): Promise<"ok" | "missing" | "unsaved"> {
+  ): Promise<"ok" | "missing" | "unsaved" | "cancelled"> {
     const store = this.subscriptions;
     if (!store) return "missing";
     if (!store.hasRule(subscriptionId, ruleId)) {
       const refreshed = await store.refresh().catch(() => false);
+      // A late journal lookup must not change the editor the user just selected.
+      if (store !== this.subscriptions || this.tabs.active.current !== "settings")
+        return "cancelled";
       if (!refreshed && store.tracker.isDirty) return "unsaved";
       if (!store.hasRule(subscriptionId, ruleId)) return "missing";
     }
-    this.activeTab = "subscriptions";
+    this.tabs.openRouting("subscriptions");
     store.focus.openHighlighted(subscriptionId, ruleId);
     return "ok";
   }

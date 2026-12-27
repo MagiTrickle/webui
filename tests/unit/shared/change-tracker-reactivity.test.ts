@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 
-import trackerSource from "../../../src/mt-c/utils/change-tracker.svelte.ts" with { type: "text" };
+import trackerSource from "../../../src/shared/utils/change-tracker.svelte.ts" with { type: "text" };
 import { scheduleTask } from "../../mocks/task";
 
 const { compileModule } = await import("svelte/compiler");
@@ -31,7 +31,7 @@ const compiled = compileModule(javascript, {
   )
   .replaceAll(
     '"./cooperative-data"',
-    JSON.stringify(new URL("../../../src/mt-c/utils/cooperative-data.ts", import.meta.url).href),
+    JSON.stringify(new URL("../../../src/shared/utils/cooperative-data.ts", import.meta.url).href),
   );
 const { ChangeTracker } = await import(
   `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
@@ -192,7 +192,7 @@ test("bulk preparation publishes one complete collection and keeps tracker rever
       id: `new-${index}`,
       rule: `item-${index}.test`,
     }));
-    const prepared = await tracker.preparePrepend(array, incoming, { budgetMs: 0 });
+    const prepared = await tracker.prepareArrayImport(array, incoming, { budgetMs: 0 });
     assert.equal(array.length, 1);
     assert.equal(tracker.isDirty, false);
     assert.deepEqual(lengths, [1]);
@@ -232,7 +232,7 @@ test("bulk insertion shifts overlapping ranges and retains existing field edits"
   const array = tracker.data[0].rules;
   const original = array.slice();
   original[1].rule = "edited.test";
-  const prepared = await tracker.preparePrepend(array, [
+  const prepared = await tracker.prepareArrayImport(array, [
     { id: "new-a", rule: "new-a.test" },
     { id: "new-b", rule: "new-b.test" },
   ]);
@@ -254,14 +254,14 @@ test("bulk insertion shifts overlapping ranges and retains existing field edits"
 test("bulk preparation rejects stale edits and cancellation without publishing", async () => {
   const tracker = new ChangeTracker(fixture());
   const array = tracker.data[0].rules;
-  const prepared = await tracker.preparePrepend(array, [{ id: "new", rule: "new.test" }]);
+  const prepared = await tracker.prepareArrayImport(array, [{ id: "new", rule: "new.test" }]);
   tracker.data[1].name = "Concurrent";
   assert.throws(prepared.validate, /Draft changed/);
   assert.throws(prepared.commit, /Draft changed/);
   assert.equal(array.length, 1);
   assert.equal(tracker.data[1].name, "Concurrent");
   const controller = new AbortController();
-  const cancelled = await tracker.preparePrepend(
+  const cancelled = await tracker.prepareArrayImport(
     array,
     [{ id: "cancelled", rule: "cancelled.test" }],
     { signal: controller.signal },
@@ -278,12 +278,12 @@ test("bulk preparation rejects mutations and cancellation while still building",
     id: `new-${index}`,
     rule: `new-${index}.test`,
   }));
-  const stale = tracker.preparePrepend(array, incoming, { budgetMs: 0 });
+  const stale = tracker.prepareArrayImport(array, incoming, { budgetMs: 0 });
   tracker.data[1].name = "Concurrent";
   await assert.rejects(stale, /Draft changed/);
   assert.equal(array.length, 1);
   const controller = new AbortController();
-  const cancelled = tracker.preparePrepend(array, incoming, {
+  const cancelled = tracker.prepareArrayImport(array, incoming, {
     budgetMs: 0,
     signal: controller.signal,
   });

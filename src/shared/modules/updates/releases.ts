@@ -4,7 +4,6 @@ export type UpdateConfig = {
   packagePrefix: string;
   storagePrefix: string;
   allowPrereleaseTags?: boolean;
-  devBadge?: boolean;
   autoReload?: boolean;
 };
 

@@ -2,10 +2,10 @@
   import { onDestroy, untrack } from "svelte";
 
   import { locales, t } from "../../../shared/data/locale.svelte";
+  import { settingsSection } from "../../../shared/modules/settings/section-controls.svelte";
   import { applicationLogs as logs } from "./logs.svelte";
   import LogsPanel from "./LogsPanel.svelte";
 
-  import { settingsSection } from "../settings/section-controls";
   import { logExportParts } from "./log-view";
   import translations from "./ru.json";
 

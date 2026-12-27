@@ -20,6 +20,18 @@ describe("SSE parser", () => {
     deepStrictEqual(parser.push("data: x\n\n"), [{ id: "ab:1", event: "entry", data: "x" }]);
   });
 
+  it("accepts a JSON-escaped entry larger than the router's 1 MiB storage budget", () => {
+    const parser = new SSEParser();
+    const value = "\u0001".repeat(180000);
+    const wire = `event: entry\ndata: ${JSON.stringify({ answers: [{ type: "TXT", value }] })}\n\n`;
+    strictEqual(wire.length > 1024 * 1024, true);
+    const messages = [];
+    for (let i = 0; i < wire.length; i += 32768)
+      messages.push(...parser.push(wire.slice(i, i + 32768)));
+    strictEqual(messages.length, 1);
+    strictEqual(JSON.parse(messages[0].data).answers[0].value, value);
+  });
+
   it("ignores comments and handles CRLF split between chunks", () => {
     const parser = new SSEParser();
     deepStrictEqual(parser.push(": ping\r\n\r\ndata: a\r"), []);

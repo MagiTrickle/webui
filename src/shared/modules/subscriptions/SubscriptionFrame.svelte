@@ -1,29 +1,31 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import { innerWidth } from "svelte/reactivity/window";
 
   import Button from "../../components/ui/Button.svelte";
   import DropdownMenu from "../../components/ui/DropdownMenu.svelte";
+  import EdgeNumberInput from "../../components/ui/EdgeNumberInput.svelte";
   import PanelToggle from "../../components/ui/PanelToggle.svelte";
   import Switch from "../../components/ui/Switch.svelte";
   import Tooltip from "../../components/ui/Tooltip.svelte";
   import { t } from "../../data/locale.svelte";
+  import SubscriptionInfo from "./SubscriptionInfo.svelte";
 
   import { Delete, Dots, Grip, Refresh } from "../../components/ui/icons";
   import { createDragPreview, draggable } from "../../lib/dnd";
 
-  type Props = {
-    subscription: { id: string; name: string; enable: boolean; rules: readonly unknown[] };
+  type Props = Omit<ComponentProps<typeof SubscriptionInfo>, "urlError" | "normalize"> & {
+    subscription: { enable: boolean; priority: number; rules: readonly unknown[] };
     subscription_index: number;
     dragScope?: string;
     store: {
       open_state: Record<string, boolean>;
+      subscriptionUrlErrors: ReadonlyMap<string, string>;
+      normalizeSubscriptionUrl(index: number): void;
       syncSubscription(index: number): void;
       deleteSubscription(index: number): void;
     };
-    info: Snippet;
     destination: Snippet;
-    extra?: Snippet;
     children: Snippet;
   };
   let {
@@ -31,10 +33,9 @@
     subscription_index,
     dragScope = "subscription",
     store,
-    info,
     destination,
-    extra,
     children,
+    ...info
   }: Props = $props();
   const contentId = $props.id();
   const open = $derived(!!store.open_state[subscription.id]);
@@ -65,12 +66,17 @@
       }),
   }}
 >
-  <div class="subscription-header" class:with-extra={!!extra}>
+  <div class="subscription-header">
     <div class="subscription-left">
       <div class="subscription-grip" title={t("Drag Subscription")}>
         <Grip />
       </div>
-      {@render info()}
+      <SubscriptionInfo
+        {subscription}
+        {...info}
+        urlError={store.subscriptionUrlErrors.get(subscription.id)}
+        normalize={() => store.normalizeSubscriptionUrl(subscription_index)}
+      />
     </div>
 
     <div class="subscription-actions">
@@ -131,7 +137,11 @@
         />
       </div>
     </div>
-    {@render extra?.()}
+    <EdgeNumberInput
+      title={t("Subscription priority")}
+      label={`${t("Subscription priority")}: ${subscription.name}`}
+      bind:value={subscription.priority}
+    />
   </div>
   <div
     id={contentId}
@@ -159,15 +169,12 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem;
+    padding: 0.5rem 2rem 0.5rem 0.5rem;
     border-radius: 0.5rem;
     background-color: var(--bg-light);
     position: relative;
   }
 
-  .subscription-header.with-extra {
-    padding-right: 2rem;
-  }
   .subscription-left {
     display: flex;
     align-items: center;
@@ -211,6 +218,14 @@
     align-items: center;
   }
 
+  @media (min-width: 701px) {
+    /* Reserve the maximum route width so a shorter choice cannot reflow the schedule. */
+    .subscription-actions .action.interface:not(:empty) {
+      min-width: 12rem;
+      justify-content: flex-end;
+    }
+  }
+
   @media (max-width: 700px) {
     .subscription-header {
       display: flex;
@@ -237,11 +252,6 @@
     }
 
     .subscription-actions .action.interface {
-      flex: 1 1 160px;
-      min-width: 140px;
-    }
-
-    .with-extra .action.interface {
       flex: 0 1 auto;
       min-width: 100px;
     }

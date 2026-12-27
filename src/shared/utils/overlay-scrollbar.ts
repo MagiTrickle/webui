@@ -15,10 +15,10 @@ type ScrollbarState = {
   headerElement: HTMLElement | null;
 };
 
-type OverlayScrollbarOptions = {
-  targetSelector?: string;
-  headerSelector?: string;
-};
+const targetSelector =
+  "[data-tabs-content][data-state='active'] .group-list, [data-tabs-content][data-state='active'] .subscription-list, .app-tab-content[data-state='active'] .settings-content[data-state='active']";
+const headerSelector =
+  ".app-tab-content[data-state='active'] .settings-toolbar, .app-tab-content[data-state='active'] .page-controls";
 
 const HIDE_DELAY = 900;
 const MIN_THUMB_HEIGHT = 28;
@@ -79,7 +79,7 @@ const updateThumb = (track: HTMLDivElement, thumb: HTMLDivElement, state: Scroll
   if (thumb.style.transform !== transform) thumb.style.transform = transform;
 };
 
-export const initOverlayScrollbar = (options: OverlayScrollbarOptions = {}) => {
+export const initOverlayScrollbar = () => {
   document.documentElement.classList.add("has-overlay-scrollbar");
   document.body.classList.add("has-overlay-scrollbar");
 
@@ -119,13 +119,11 @@ export const initOverlayScrollbar = (options: OverlayScrollbarOptions = {}) => {
     }) ?? null;
 
   const resolveTarget = () => {
-    if (!options.targetSelector) return;
-
-    const target = firstVisible(options.targetSelector);
+    const target = firstVisible(targetSelector);
 
     // Nested tabs retain inactive toolbars in the active top-level panel.
     // Resolve the visible header just as we resolve the visible collection.
-    const header = options.headerSelector ? firstVisible(options.headerSelector) : null;
+    const header = firstVisible(headerSelector);
     if (target !== state.targetElement || header !== state.headerElement) {
       if (state.targetElement) resizeObserver.unobserve(state.targetElement);
       if (state.headerElement) resizeObserver.unobserve(state.headerElement);
@@ -161,26 +159,24 @@ export const initOverlayScrollbar = (options: OverlayScrollbarOptions = {}) => {
   window.addEventListener("resize", () => update(true));
   track.addEventListener("mouseenter", () => setVisible(track, state));
 
-  if (options.targetSelector) {
-    const mutationObserver = new MutationObserver((records) => {
-      // Virtual rows are continuously added/removed. They cannot change the
-      // active collection/header; resolve selectors only on tab or root changes.
-      const tabsChanged = records.some(
-        (record) =>
-          record.type === "attributes" &&
-          record.target instanceof Element &&
-          record.target.hasAttribute("data-tabs-content"),
-      );
-      if (tabsChanged || !state.targetElement?.isConnected || !state.headerElement?.isConnected)
-        update(true);
-    });
-    mutationObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-state"],
-    });
-  }
+  const mutationObserver = new MutationObserver((records) => {
+    // Virtual rows are continuously added/removed. They cannot change the
+    // active collection/header; resolve selectors only on tab or root changes.
+    const tabsChanged = records.some(
+      (record) =>
+        record.type === "attributes" &&
+        record.target instanceof Element &&
+        record.target.hasAttribute("data-tabs-content"),
+    );
+    if (tabsChanged || !state.targetElement?.isConnected || !state.headerElement?.isConnected)
+      update(true);
+  });
+  mutationObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-state"],
+  });
 
   thumb.addEventListener("pointerdown", (event) => {
     state.dragging = true;

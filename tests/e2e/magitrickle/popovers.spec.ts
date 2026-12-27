@@ -14,6 +14,7 @@ for (const viewport of [
     await page.route("**/groups?with_rules=true", (route) =>
       route.fulfill({ json: { groups: [] } }),
     );
+    await page.route("**/subscriptions", (route) => route.fulfill({ json: { subscriptions: [] } }));
     await page.route("**/interfaces", (route) =>
       route.fulfill({
         json: {
@@ -105,10 +106,10 @@ for (const viewport of [
     );
 
     await page.goto("/");
-    if (viewport.width <= 700) {
-      await page.getByRole("button", { name: "Open menu" }).click();
-    }
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    await page
+      .getByRole("tablist", { name: "Routing" })
+      .getByRole("tab", { name: "Subscriptions" })
+      .click();
 
     const trigger = page.locator(".subscription-interface [data-select-trigger]").first();
     await trigger.click();

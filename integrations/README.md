@@ -34,7 +34,14 @@ flowchart TD
   version --> package["Включить WebUI в пакет бэкенда"]
 ```
 
-Действие сохраняет результат в `src/frontend/dist/<target>/`. Перед упаковкой оба проекта вызывают [`tools/set-version.sh`](../tools/set-version.sh) для каталога сборки. Скрипт подставляет `PKG_VERSION_DISPLAY` и помечает сборку как предварительную, если задана непустая `PKG_VERSION_PRERELEASE`.
+Действие сохраняет результат в `src/frontend/dist/<target>/`. Перед упаковкой передайте версию пакета в [Makefile WebUI](../Makefile). Эта команда работает и для скачанного артефакта без установки Bun.
+
+```sh
+make -C src/frontend set-version OUT_DIR="$PWD/src/frontend/dist/$WEBUI_TARGET" \
+  PKG_VERSION_DISPLAY="$PKG_VERSION_DISPLAY" PKG_VERSION_PRERELEASE="$PKG_VERSION_PRERELEASE"
+```
+
+Цель `set-version` подставляет `PKG_VERSION_DISPLAY` в `index.html` и помечает сборку как предварительную, если задана непустая `PKG_VERSION_PRERELEASE`.
 
 ## Обновление подмодуля
 

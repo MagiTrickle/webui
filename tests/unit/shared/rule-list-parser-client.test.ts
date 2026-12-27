@@ -1,6 +1,7 @@
 import { test } from "bun:test";
 import { strict as assert } from "node:assert";
 
+import { parseHostRuleList } from "../../../src/mt-c/modules/hosts/hosts-rule-list-parser";
 import {
   parseRuleList,
   RULE_LIST_TEXT_LIMIT,
@@ -9,9 +10,12 @@ import {
   type RuleListRequest,
   type RuleListResponse,
   type RuleListType,
-} from "../../../src/mt-c/modules/groups/rule-list-parser";
-import { RuleListParserClient } from "../../../src/mt-c/modules/groups/rule-list-parser-client";
-import { parseHostRuleList } from "../../../src/mt-c/modules/hosts/hosts-rule-list-parser";
+} from "../../../src/shared/modules/groups/rule-list-parser";
+import {
+  namedRule,
+  RuleListParserClient,
+  unnamedRule,
+} from "../../../src/shared/modules/groups/rule-list-parser-client";
 
 class ControlledWorker {
   onmessage: ((event: MessageEvent<RuleListResponse>) => void) | null = null;
@@ -46,12 +50,40 @@ async function prepared(
     const worker = new ControlledWorker(new RuleListParserSession(parse));
     workers.push(worker);
     return worker;
-  });
+  }, namedRule);
   const preview = client.request({ type: "parse", version: 1, text, ruleType: "auto" });
   workers[0].respond();
   assert.equal((await preview).type, "preview");
   return { client, workers, worker: workers[0] };
 }
+
+test("unnamed rules retain the wildcard priority and omit both name and transfer metadata", async () => {
+  const worker = new ControlledWorker();
+  const client = new RuleListParserClient(() => worker, unnamedRule);
+  const preview = client.request({
+    type: "parse",
+    version: 1,
+    text: "api?.test\napi?.test\nexample.test",
+    ruleType: "auto",
+    wildcardFirst: true,
+  });
+  worker.respond();
+  const parsed = await preview;
+  if (parsed.type !== "preview") throw new Error("Expected preview");
+  assert.deepEqual(parsed.preview.stats, { wildcard: 2, namespace: 1 });
+  const result = client.request({ type: "apply", version: 1 });
+  worker.respond();
+  const response = await result;
+  if (response.type !== "rules") throw new Error("Expected rules");
+  assert.deepEqual(
+    response.rules.map(({ id: _id, ...rule }) => rule),
+    [
+      { rule: "api?.test", type: "wildcard", enable: true },
+      { rule: "example.test", type: "namespace", enable: true },
+    ],
+  );
+  client.dispose();
+});
 
 test("client pulls one bounded chunk at a time and exposes every rule only when complete", async () => {
   const count = 100000;

@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { cloneCooperatively, CooperativeBudget } from "../../../src/mt-c/utils/cooperative-data";
+import { cloneCooperatively, CooperativeBudget } from "../../../src/shared/utils/cooperative-data";
 import { scheduleTask } from "../../mocks/task";
 
 async function clone<T>(value: T): Promise<T> {

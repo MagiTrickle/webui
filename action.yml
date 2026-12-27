@@ -54,5 +54,5 @@ runs:
       shell: bash
       working-directory: ${{ github.action_path }}
       env:
-        TARGET: ${{ inputs.target }}
-      run: bun run tools/build.ts "$TARGET"
+        WEBUI_TARGET: ${{ inputs.target }}
+      run: bun run build

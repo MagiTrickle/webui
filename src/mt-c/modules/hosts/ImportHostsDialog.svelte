@@ -1,9 +1,12 @@
 <script lang="ts">
   import { t } from "../../../shared/data/locale.svelte";
-  import RuleListImportDialog from "../../components/RuleListImportDialog.svelte";
+  import RuleListImportDialog from "../../../shared/modules/groups/RuleListImportDialog.svelte";
 
+  import {
+    namedRule,
+    RuleListParserClient,
+  } from "../../../shared/modules/groups/rule-list-parser-client";
   import { RULE_TYPES, type Rule } from "../../types";
-  import { RuleListParserClient } from "../groups/rule-list-parser-client";
   import {
     HostsDataError,
     isHostRuleType,
@@ -22,6 +25,7 @@
   const ruleTypes = RULE_TYPES.filter(({ value }) => isHostRuleType(value));
   const parser = new RuleListParserClient(
     () => new Worker(new URL("./hosts-import.worker.ts", import.meta.url), { type: "module" }),
+    namedRule,
   );
 
   async function importRules(rules: Rule[], signal: AbortSignal) {
