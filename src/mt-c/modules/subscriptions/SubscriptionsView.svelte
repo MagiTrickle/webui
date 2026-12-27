@@ -78,6 +78,7 @@
     actionsClass="subscription-controls-actions"
     controlsClass="subscription-controls"
     addLabel={t("Add Subscription")}
+    canAdd={store.dataLoaded && !store.fetchError}
     hasUnsavedChanges={store.hasUnsavedChanges}
     saveBusy={store.saving || (transfer.pending() && transfer.busy())}
     canSave={transfer.pending() ? transfer.canSave("subscriptions") : store.canSave}
