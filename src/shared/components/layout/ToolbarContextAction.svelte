@@ -43,6 +43,7 @@
         aria-label={contextAction?.label ?? addLabel}
         aria-pressed={contextAction?.pressed}
         aria-description={contextAction?.description}
+        inactive={!contextAction && !canAdd}
         disabled={contextAction ? contextAction.disabled : !onAdd || !canAdd}
       >
         <ContextActionIcon mode={motion.current.iconMode} />

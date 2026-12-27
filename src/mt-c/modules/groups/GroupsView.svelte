@@ -129,6 +129,7 @@
     actionsClass="group-controls-actions"
     controlsClass="group-controls"
     addLabel={t("Add Group")}
+    canAdd={store.dataLoaded && !store.fetchError}
     hasUnsavedChanges={store.hasUnsavedChanges}
     saveBusy={store.saving ||
       (store.hasUnsavedChanges && store.validationPending) ||

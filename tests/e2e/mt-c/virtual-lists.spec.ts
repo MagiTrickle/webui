@@ -71,6 +71,48 @@ async function exported(page: Page) {
   return JSON.parse(await readFile(file!, "utf8")) as { groups: Group[] };
 }
 
+for (const [kind, label] of [
+  ["groups", "Add Group"],
+  ["subscriptions", "Add Subscription"],
+] as const) {
+  test(`add waits for a successful initial load of ${kind}`, async ({ page }) => {
+    await backend(page);
+    const pending = Promise.withResolvers<void>();
+    await page.route(
+      `**/api/v1/${kind}*`,
+      async (route) => {
+        await pending.promise;
+        await route.fulfill({ status: 503, json: { error: "Unavailable" } });
+      },
+      { times: 1 },
+    );
+    const open = async () => {
+      await page.goto("/");
+      if (kind === "subscriptions") await openTab(page, "Subscriptions");
+    };
+    const add = page.getByRole("button", { name: label, exact: true });
+    const editor = page.locator(`.${kind}-page:visible`);
+    await open();
+    try {
+      await expect(editor.getByText(`Loading ${kind}...`)).toBeVisible();
+      await expect(add).toBeDisabled();
+      await expect(add).toHaveCSS("cursor", "default");
+    } finally {
+      pending.resolve();
+    }
+    await expect(editor.getByText(`Failed to load ${kind}`)).toBeVisible();
+    await expect(add).toBeDisabled();
+
+    await open();
+    await expect(add).toBeEnabled();
+    await expect(add).toHaveCSS("cursor", "pointer");
+    await add.click();
+    await expect(
+      page.locator(kind === "groups" ? ".group-name:visible" : "#sub-url"),
+    ).toBeVisible();
+  });
+}
+
 for (const width of [1280, 390]) {
   for (const kind of ["groups", "subscriptions"] as const) {
     test(`one boundary request reaches the last row across remounted expanded ${kind} at ${width}px`, async ({

@@ -54,6 +54,7 @@
   "Failed to save profiles": "Не удалось сохранить профили",
   "No profiles yet": "Профилей пока нет",
   "Direct interface selection continues to work as before.": "Прямой выбор интерфейсов работает как прежде.",
+  "Failed to load groups": "Не удалось загрузить группы",
   "Failed to load profiles": "Не удалось загрузить профили",
   "Retry": "Повторить",
   "Unsaved changes": "Несохранённые изменения",
