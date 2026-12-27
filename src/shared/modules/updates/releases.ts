@@ -1,9 +1,12 @@
+import { readReleaseList } from "./release-stream";
+
 /** GitHub is contacted by the browser, never by the routing daemon's timers. */
 export type UpdateConfig = {
   repo: string;
   packagePrefix: string;
   storagePrefix: string;
   allowPrereleaseTags?: boolean;
+  publishedAtOnly?: boolean;
   autoReload?: boolean;
 };
 
@@ -265,19 +268,41 @@ export function parseRelease(value: unknown): Release {
     assets,
   };
 }
-function parseReleases(value: unknown): Release[] {
+type Selection = { stable: Release | null; preview: Release | null };
+
+function consider(selection: Selection, value: unknown, publishedAtOnly: boolean) {
+  if (!record(value) || value.draft !== false || !value.published_at) return;
+  const item = parseRelease(value);
+  if (
+    !item.prerelease &&
+    (!selection.stable || item.published_at > selection.stable.published_at)
+  ) {
+    selection.stable = item;
+  }
+  if (
+    !selection.preview ||
+    releaseTimestamp(item, publishedAtOnly) > releaseTimestamp(selection.preview, publishedAtOnly)
+  ) {
+    selection.preview = item;
+  }
+}
+
+export function pickRelease(
+  value: unknown,
+  preview: boolean,
+  publishedAtOnly = false,
+): Release | null {
   if (!Array.isArray(value)) throw new Error("Invalid release metadata");
-  return value
-    .filter((item) => record(item) && item.draft === false && item.published_at)
-    .map(parseRelease);
+  const selection: Selection = { stable: null, preview: null };
+  for (const item of value) consider(selection, item, publishedAtOnly);
+  return preview ? selection.preview : selection.stable;
 }
-export function pickRelease(value: unknown, preview: boolean): Release | null {
-  return selectRelease(parseReleases(value), preview);
-}
-// Rolling prereleases reuse one release and replace assets without changing published_at.
-function releaseTimestamp(release: Release): string {
+
+// Rolling prereleases can replace assets without changing published_at.
+// Clients whose installer selects by publication time must use that same clock.
+function releaseTimestamp(release: Release, publishedAtOnly: boolean): string {
   let ts = release.published_at;
-  if (release.prerelease) {
+  if (!publishedAtOnly && release.prerelease) {
     for (const asset of release.assets) {
       if (asset.state === "uploaded" && asset.updated_at && asset.updated_at > ts) {
         ts = asset.updated_at;
@@ -285,19 +310,6 @@ function releaseTimestamp(release: Release): string {
     }
   }
   return ts;
-}
-function selectRelease(releases: Release[], preview: boolean): Release | null {
-  let latest: Release | null = null;
-  let latestTs = "";
-  for (const item of releases) {
-    if (!preview && item.prerelease) continue;
-    const ts = releaseTimestamp(item);
-    if (!latest || ts > latestTs) {
-      latest = item;
-      latestTs = ts;
-    }
-  }
-  return latest;
 }
 function parseAssetVersion(name: string, prefix: string, suffix: string, allowPre: boolean) {
   const head = `${prefix}_`;
@@ -434,7 +446,7 @@ export function candidate(
 
 /** Both channels are selected from one release list loaded for this page. */
 export type ReleaseResult = { release: Release | null; checkedAt: number };
-type ReleaseList = { releases: Release[]; checkedAt: number };
+type ReleaseList = Selection & { checkedAt: number };
 type ReleaseRequest = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
 /** One GitHub request loads stable and preview candidates for the current page.
@@ -446,16 +458,16 @@ export class ReleaseClient {
   private blockedUntil = 0;
   private apiUrl: string;
   constructor(
-    repo: string,
+    private config: Pick<UpdateConfig, "repo" | "publishedAtOnly">,
     private request: ReleaseRequest = (...args) => fetch(...args),
   ) {
-    this.apiUrl = releaseApi(repo);
+    this.apiUrl = releaseApi(config.repo);
   }
 
   cached(preview: boolean): ReleaseResult | null {
     if (!this.snapshot) return null;
     return {
-      release: selectRelease(this.snapshot.releases, preview),
+      release: preview ? this.snapshot.preview : this.snapshot.stable,
       checkedAt: this.snapshot.checkedAt,
     };
   }
@@ -476,7 +488,7 @@ export class ReleaseClient {
         });
     }
     const result = await this.inFlight;
-    return { release: selectRelease(result.releases, preview), checkedAt: result.checkedAt };
+    return { release: preview ? result.preview : result.stable, checkedAt: result.checkedAt };
   }
 
   private async load(signal?: AbortSignal): Promise<ReleaseList> {
@@ -484,7 +496,7 @@ export class ReleaseClient {
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
-    const timeout = setTimeout(abort, 15000);
+    const timeout = setTimeout(abort, 60000);
     try {
       const response = await this.request(`${this.apiUrl}?per_page=100`, {
         credentials: "omit",
@@ -503,9 +515,11 @@ export class ReleaseClient {
         throw new Error("GitHub rate limit; try again later");
       }
       if (!response.ok) throw new Error("Cannot check GitHub releases");
-      const raw = await response.text();
-      if (raw.length > 4 * 1024 * 1024) throw new Error("Invalid release metadata");
-      return { releases: parseReleases(JSON.parse(raw)), checkedAt: Date.now() };
+      const selection: Selection = { stable: null, preview: null };
+      await readReleaseList(response, (item) =>
+        consider(selection, item, !!this.config.publishedAtOnly),
+      );
+      return { ...selection, checkedAt: Date.now() };
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", abort);

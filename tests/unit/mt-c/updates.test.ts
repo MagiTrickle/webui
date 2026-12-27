@@ -321,3 +321,79 @@ test("the shared fetch selects by published date beyond the first 20 entries", a
   assert.equal((await client.latest(true)).release?.tag_name, "1.1.0");
   assert.equal(calls, 1);
 });
+
+test("all 100 releases may exceed 4 MiB together, with the winners at the end", async () => {
+  const body = "я".repeat(26000);
+  const older = { ...release("2.0.0"), body, published_at: "2026-10-01T00:00:00Z" };
+  const list = Array.from({ length: 98 }, (_, i) => ({ ...older, id: i + 1 }));
+  const later = { ...release("1.0.1"), id: 99, body, published_at: "2026-10-03T00:00:00Z" };
+  const preview = {
+    ...release("1.0.2"),
+    id: 100,
+    body,
+    prerelease: true,
+    published_at: "2026-10-04T00:00:00Z",
+  };
+  const data = JSON.stringify([...list, later, preview]);
+  assert.ok(new TextEncoder().encode(data).byteLength > 4 * 1024 * 1024);
+  let calls = 0;
+  const client = new ReleaseClient(async () => {
+    calls++;
+    return new Response(data);
+  });
+  assert.equal((await client.latest(false)).release?.id, 99);
+  assert.equal((await client.latest(true)).release?.id, 100);
+  assert.equal(calls, 1);
+});
+
+test("mt-c ignores asset timestamps when checking previews, just like its installer", async () => {
+  const old = { ...release("1.0.0"), prerelease: true };
+  old.assets[0].updated_at = "2026-12-01T00:00:00Z";
+  const current = { ...release("1.0.1"), published_at: "2026-11-01T00:00:00Z" };
+  const list = [old, current, { ...current, tag_name: "1.0.2" }];
+  const client = new ReleaseClient(async () => new Response(JSON.stringify(list)));
+  assert.equal((await client.latest(true)).release?.tag_name, "1.0.1");
+  assert.equal(pickRelease(list, true)?.tag_name, "1.0.1");
+});
+
+test("release strings, escapes, braces and UTF-8 can cross every chunk boundary", async () => {
+  const body = 'Обновление 😀 },{ ] [{ " \\\\ \\" }';
+  const list = [{ ...release(), body, nested: [{ text: body }] }, { draft: true }];
+  const bytes = new TextEncoder().encode(" \t" + JSON.stringify(list, null, 2) + "\r\n");
+  let i = 0;
+  const client = new ReleaseClient(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (i === bytes.length) controller.close();
+            else controller.enqueue(bytes.slice(i, ++i));
+          },
+        }),
+      ),
+  );
+  assert.equal((await client.latest(false)).release?.body, body);
+});
+
+test("a partial, malformed or over-budget list never exposes an earlier candidate", async () => {
+  const item = JSON.stringify(release());
+  for (const raw of [
+    "",
+    "{}",
+    "[,]",
+    "[null]",
+    "[" + item,
+    "[" + item + ",]",
+    "[" + item + item + "]",
+    "[" + item + ",{bad}]",
+    "[" + item + "][]",
+    "[" + item + "]\0",
+    JSON.stringify(Array(101).fill(release())),
+    JSON.stringify([release(), { draft: true, body: "я".repeat(2 * 1024 * 1024) }]),
+  ]) {
+    const client = new ReleaseClient(async () => new Response(raw));
+    await assert.rejects(client.latest(false), /Invalid release metadata/);
+    assert.equal(client.cached(true), null);
+    assert.equal(client.cached(false), null);
+  }
+});

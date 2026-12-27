@@ -335,7 +335,7 @@ export function createUpdatesStore(config: UpdateConfig) {
       owner = new AbortController();
       operationEpoch++;
       const signal = owner.signal;
-      client = new ReleaseClient(config.repo);
+      client = new ReleaseClient(config);
       updates.info = null;
       updates.status = { stage: "idle" };
       updates.error = "";

@@ -2,6 +2,7 @@ import {
   releaseApi,
   releaseWeb,
   candidate as sharedCandidate,
+  pickRelease as sharedPickRelease,
   ReleaseClient as SharedReleaseClient,
   type BuildInfo,
   type Release,
@@ -13,6 +14,7 @@ export const MTC_UPDATE_CONFIG: UpdateConfig = {
   repo: "MagiTrickle/mt-c",
   packagePrefix: "mt-c",
   storagePrefix: "mt-c",
+  publishedAtOnly: true,
 };
 
 export const RELEASE_API = releaseApi(MTC_UPDATE_CONFIG.repo);
@@ -25,7 +27,6 @@ export {
   parseRelease,
   parseStatus,
   parseVersion,
-  pickRelease,
   STAGES,
   type Asset,
   type BuildInfo,
@@ -34,12 +35,16 @@ export {
   type UpdateStatus,
 } from "../../../shared/modules/updates/releases";
 
+export function pickRelease(value: unknown, preview: boolean): Release | null {
+  return sharedPickRelease(value, preview, MTC_UPDATE_CONFIG.publishedAtOnly);
+}
+
 export function candidate(release: Release | null, info: BuildInfo | null, status?: UpdateStatus) {
   return sharedCandidate(release, info, status, MTC_UPDATE_CONFIG);
 }
 
 export class ReleaseClient extends SharedReleaseClient {
   constructor(request?: ConstructorParameters<typeof SharedReleaseClient>[1]) {
-    super(MTC_UPDATE_CONFIG.repo, request);
+    super(MTC_UPDATE_CONFIG, request);
   }
 }
