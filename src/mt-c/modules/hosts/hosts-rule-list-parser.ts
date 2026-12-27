@@ -1,23 +1,20 @@
 import {
+  RULE_LIST_PREVIEW_LIMIT,
   RULE_LIST_TEXT_LIMIT,
   type ParsedRuleLine,
   type ParsedRuleList,
   type RuleListType,
-} from "../groups/rule-list-parser";
+} from "../../../shared/modules/groups/rule-list-parser";
 import { hostRuleKey, HostsDataError, isHostRuleType, parseHostImportLines } from "./hosts-data";
 
 /** Hosts uses the routing editor/worker protocol, with its own DNS and PCRE
  * semantics. One malformed source line blocks Apply instead of losing data. */
-export function parseHostRuleList(
-  text: string,
-  ruleType: RuleListType,
-  previewLimit = 500,
-): ParsedRuleList {
+export function parseHostRuleList(text: string, ruleType: RuleListType): ParsedRuleList {
   const parsed: ParsedRuleList = { lines: [], totalLines: 0, stats: {}, entries: [] };
   const seen = new Set<string>();
   let previewLength = 0;
   const preview = (text: string, type: ParsedRuleLine["type"]) => {
-    if (parsed.lines.length < previewLimit && previewLength < RULE_LIST_TEXT_LIMIT) {
+    if (parsed.lines.length < RULE_LIST_PREVIEW_LIMIT && previewLength < RULE_LIST_TEXT_LIMIT) {
       const remaining = RULE_LIST_TEXT_LIMIT - previewLength;
       const value = text.length <= remaining ? text : `${text.slice(0, remaining - 1)}…`;
       parsed.lines.push({ text: value, type, isValid: Boolean(type && type !== "INVALID") });

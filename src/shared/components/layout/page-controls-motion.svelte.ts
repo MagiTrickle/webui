@@ -5,7 +5,6 @@ const PAGE_CONTROLS_MOTION = Symbol("page-controls-motion");
 type Actions = {
   hideSave: boolean;
   hideImport?: boolean;
-  hideExport?: boolean;
   hasAdd?: boolean;
   iconMode?: "add" | "record" | "stop";
 };

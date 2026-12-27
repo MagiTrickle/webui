@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { getContext, onDestroy, onMount, setContext, tick, type Snippet } from "svelte";
+  import { getContext, onDestroy, onMount, setContext, tick } from "svelte";
 
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import type { GroupTabProps } from "../../../shared/components/layout/GroupTabs.svelte";
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
-  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel, { intervalOptions } from "./components/SubscriptionPanel.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
@@ -22,16 +22,11 @@
 
   import { droppable } from "../../../shared/lib/dnd";
   import { fetcher } from "../../../shared/utils/fetcher";
+  import { isFetchInterface } from "../../utils/fetch-interface";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import { saveValidation } from "../rules/save-validation";
 
-  type Props = {
-    navigation?: Snippet;
-    active?: boolean;
-    onRenderComplete?: () => void;
-  };
-
-  let { active = true, onRenderComplete, navigation }: Props = $props();
+  let { active, onRenderComplete, navigation }: GroupTabProps = $props();
 
   const store = new SubscriptionsStore({
     onRenderComplete: () => onRenderComplete?.(),
@@ -181,7 +176,7 @@
   {intervalOptions}
   existingUrls={store.data.map((subscription) => subscription.url)}
   onclose={() => (addSubscriptionModal = false)}
-  {FetchInterfaceSelect}
+  {isFetchInterface}
   {loadPreview}
   {RouteSelect}
   routeLabel={t("Route")}

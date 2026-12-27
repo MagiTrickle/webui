@@ -8,7 +8,7 @@
 
   import { Menu } from "../ui/icons";
 
-  type Tab = { value: string; label: string; icon: typeof Menu; strokeWidth?: number };
+  type Tab = { value: string; label: string; icon: typeof Menu };
 
   let { tabs, children }: { tabs: Tab[]; children: Snippet } = $props();
   let button: HTMLButtonElement;
@@ -28,6 +28,29 @@
 
   function closeMenu() {
     open = false;
+  }
+
+  function onHeaderKeydown(event: KeyboardEvent) {
+    // Focus already selects the tab. Bits UI consumes these keys without a click.
+    if (open && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      button.focus();
+      return;
+    }
+
+    // Bits UI looks for triggers across the entire root, including nested tab lists.
+    // Keep wrapping and End within the header and let it handle adjacent tabs.
+    const list = event.currentTarget as HTMLElement;
+    const first = list.firstElementChild as HTMLElement;
+    const last = list.lastElementChild as HTMLElement;
+    const toLast = event.key === "End" || (event.key === "ArrowLeft" && event.target === first);
+    const toFirst = event.key === "ArrowRight" && event.target === last;
+    if (!toLast && !toFirst) return;
+    event.preventDefault();
+    event.stopPropagation();
+    (toLast ? last : first).focus();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -54,10 +77,10 @@
     </button>
 
     <div class="tabs-panel" class:open {@attach fitTabs}>
-      <Tabs.List>
+      <Tabs.List onkeydowncapture={onHeaderKeydown}>
         {#each tabs as tab (tab.value)}
           <Tabs.Trigger value={tab.value} onclick={closeMenu}>
-            <tab.icon size={24} strokeWidth={tab.strokeWidth ?? 2} />
+            <tab.icon size={24} aria-hidden="true" />
             {t(tab.label)}
           </Tabs.Trigger>
         {/each}

@@ -2,7 +2,10 @@
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
 
-  import { settingsSection, type SectionControls } from "./section-controls";
+  import {
+    settingsSection,
+    type SectionControls,
+  } from "../../../shared/modules/settings/section-controls.svelte";
 
   type Props = HTMLAttributes<HTMLElement> & {
     id: string;

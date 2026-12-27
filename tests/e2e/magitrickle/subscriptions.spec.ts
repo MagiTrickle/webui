@@ -271,7 +271,7 @@ test.describe("Subscriptions", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog.locator("#sub-url")).toBeFocused();
     await dialog.locator("#sub-url").fill("https://blocked.example/list.txt");
-    await dialog.locator("#sub-fetch-interface [data-select-trigger]").click();
+    await dialog.getByRole("button", { name: "Download via", exact: true }).click();
     await page.getByRole("option", { name: "wlan0" }).click();
     await dialog.getByRole("button", { name: "Next" }).click();
 
@@ -366,12 +366,13 @@ test.describe("Subscriptions", () => {
 
     await page.locator(".subscription-controls-actions button").last().click();
     const dialog = page.getByRole("dialog");
+    const download = dialog.getByRole("button", { name: "Download via", exact: true });
     const [urlBox, selectBox] = await Promise.all([
       dialog.locator("#sub-url").boundingBox(),
-      dialog.locator("#sub-fetch-interface").boundingBox(),
+      download.boundingBox(),
     ]);
     expect(Math.abs((selectBox?.width ?? 0) - (urlBox?.width ?? 0))).toBeLessThan(2);
-    await dialog.locator("#sub-fetch-interface [data-select-trigger]").click();
+    await download.click();
     await expect(page.getByRole("option", { name: "blackhole" })).toHaveCount(0);
     await expect(page.getByRole("option", { name: "wlan0" })).toBeVisible();
   });
@@ -398,7 +399,10 @@ test.describe("Subscriptions", () => {
     await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
 
     await page.reload();
-    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    await expect(page.getByRole("tab", { name: "Subscriptions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.locator(".subscription-panel")).toHaveCount(3);
     await expect(page.locator(".subscription-name").nth(0)).toHaveValue("First");
     await expect(page.locator(".subscription-name").nth(1)).toHaveValue("Second");
@@ -465,8 +469,7 @@ test.describe("Subscriptions", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
     const toolbarPaddingBottom = await page
-      .locator(".page-toolbar")
-      .first()
+      .locator(".subscription-controls:visible")
       .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
     expect(toolbarPaddingBottom).toBeGreaterThan(0);
   });

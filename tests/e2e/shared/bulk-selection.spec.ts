@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { buildTarget } from "../../../tools/target";
-
-const { product } = buildTarget();
+import { product } from "../../../webui.config";
 
 for (const kind of ["groups", "subscriptions"] as const) {
   test(`${kind}: corner selection, bulk interface, clear and delete`, async ({ page, context }) => {

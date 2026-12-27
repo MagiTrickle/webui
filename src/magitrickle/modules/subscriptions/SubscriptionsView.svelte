@@ -4,15 +4,15 @@
   import BulkActions from "../../../shared/components/bulk/BulkActions.svelte";
   import { BulkSelection } from "../../../shared/components/bulk/selection.svelte";
   import SelectionFrame from "../../../shared/components/bulk/SelectionFrame.svelte";
+  import type { GroupTabProps } from "../../../shared/components/layout/GroupTabs.svelte";
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
   import Placeholder from "../../../shared/components/ui/Placeholder.svelte";
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import AddSubscriptionDialog from "../../../shared/modules/subscriptions/AddSubscriptionDialog.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
   import InterfaceSelect from "../../components/ui/InterfaceSelect.svelte";
   import { navigation } from "../../data/navigation.svelte";
-  import FetchInterfaceSelect from "./components/FetchInterfaceSelect.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
   import {
     SUBSCRIPTIONS_STORE_CONTEXT,
@@ -25,13 +25,12 @@
   import { fetcher } from "../../../shared/utils/fetcher";
   import type { SubscriptionRule } from "../../types";
 
-  type Props = {
+  type Props = GroupTabProps & {
     onExport?: () => void;
     onImport?: (event: Event) => void;
-    onRenderComplete?: () => void;
   };
 
-  let { onExport, onImport, onRenderComplete }: Props = $props();
+  let { active, navigation: sectionTabs, onExport, onImport, onRenderComplete }: Props = $props();
 
   const store = new SubscriptionsStore({ onRenderComplete: () => onRenderComplete?.() });
   setContext(SUBSCRIPTIONS_STORE_CONTEXT, store);
@@ -69,11 +68,14 @@
 
 <div class="subscriptions-page">
   <PageControls
-    active={navigation.activeTab === "subscriptions"}
+    {active}
+    navigation={sectionTabs}
     actionsClass="subscription-controls-actions"
     controlsClass="subscription-controls"
     addLabel={t("Add Subscription")}
     canSave={navigation.canSave}
+    hasUnsavedChanges={navigation.hasUnsavedChanges}
+    saveBusy={navigation.isSaving}
     exportLabel={t("Export Config")}
     importLabel={t("Import Config")}
     onAdd={() => (addSubscriptionModal = true)}
@@ -81,16 +83,15 @@
     {onImport}
     onSave={() => navigation.saveAll()}
     saveButtonId="save-subscriptions"
-    saveLabel={navigation.saveLabel}
+    saveLabel={t("Save Changes")}
+    saveBlockedLabel={navigation.saveLabel}
   >
-    {#snippet search()}
-      <SearchField
-        expandable
-        class="subscription-controls-search"
-        label={t("Search subscriptions and rules...")}
-        bind:value={store.search.value}
-      />
-    {/snippet}
+    <SearchField
+      expandable
+      class="subscription-controls-search"
+      label={t("Search subscriptions and rules...")}
+      bind:value={store.search.value}
+    />
   </PageControls>
 
   {#if store.fetchError}
@@ -122,7 +123,7 @@
     oninput={store.markDataRevision}
     onchange={store.markDataRevision}
   >
-    <PanelList {store} kind="subscription" bind:this={panels}>
+    <PanelList {store} {active} kind="subscription" bind:this={panels}>
       {#snippet children(sub_index, position)}
         {@const sub = store.data[sub_index]}
         <div class="subscription-wrapper">
@@ -166,7 +167,6 @@
   open={addSubscriptionModal}
   existingUrls={store.data.map((subscription) => subscription.url)}
   onclose={() => (addSubscriptionModal = false)}
-  {FetchInterfaceSelect}
   {loadPreview}
   RouteSelect={InterfaceSelect}
   routeLabel={t("Interface")}

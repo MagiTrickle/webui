@@ -5,6 +5,7 @@
   import GenericDialog from "../../components/ui/GenericDialog.svelte";
   import { interfaces, waitForInterfaces } from "../../data/interfaces.svelte";
   import { t } from "../../data/locale.svelte";
+  import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
 
   import {
@@ -25,12 +26,7 @@
     intervalOptions?: Interval[];
     validateUrl?: (url: string) => boolean;
     validateName?: (name: string) => boolean;
-    FetchInterfaceSelect: Component<{
-      value?: string;
-      disabled?: boolean;
-      class?: string;
-      id?: string;
-    }>;
+    isFetchInterface?: (id: string) => boolean;
     RouteSelect?: Component<{
       interface?: string;
       id?: string;
@@ -52,7 +48,7 @@
     intervalOptions,
     validateUrl = validateSubscriptionUrl,
     validateName,
-    FetchInterfaceSelect,
+    isFetchInterface,
     RouteSelect,
     routeLabel,
     loadPreview,
@@ -179,6 +175,7 @@
           <span class="icon"><CloudSync size={18} /></span>
           <FetchInterfaceSelect
             id="sub-fetch-interface"
+            {isFetchInterface}
             class="interface-select"
             disabled={isLoading}
             bind:value={fetchInterface}

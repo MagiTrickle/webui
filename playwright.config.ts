@@ -1,8 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { buildTarget } from "./tools/target";
+import { keenetic, product, target } from "./webui.config";
 
-const { target, product, keenetic } = buildTarget();
 process.env.VITE_ENTWARE_KN = keenetic ? "1" : "0";
 
 export default defineConfig({

@@ -5,7 +5,8 @@
   import Select from "../../../shared/components/ui/Select.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import JournalPanel from "../../../shared/modules/journal/JournalPanel.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
+  import { RecordingControls } from "../../../shared/modules/journal/recording.svelte";
+  import { settingsSection } from "../../../shared/modules/settings/section-controls.svelte";
   import { navigation } from "../../data/navigation.svelte";
   import JournalDetails from "./components/JournalDetails.svelte";
   import MatchBadge from "./components/MatchBadge.svelte";
@@ -14,19 +15,15 @@
   import { journalRuleAdder } from "../../../shared/modules/journal/data";
   import { defaultRule } from "../../utils/defaults";
 
-  type Props = {
-    onExport: () => void;
-    onImport: (event: Event) => void;
-  };
+  type Props = { active: boolean };
+  let { active }: Props = $props();
 
-  let { onExport, onImport }: Props = $props();
-
+  const section = settingsSection();
   const store = new JournalStore();
-  let recording = $state(false);
-  const recordLabel = $derived(recording ? t("Stop recording") : t("Start recording"));
+  const controls = new RecordingControls((_, result) => store.applyChange(result));
+  const recording = $derived(store.recording === true);
   let filter = $state<MatchFilter>("all");
   let pageVisible = $state(!document.hidden);
-  const active = $derived(navigation.activeTab === "journal");
   const filterOptions = $derived([
     { value: "all", label: t("All queries") },
     { value: "matched", label: t("Routed to a group") },
@@ -34,7 +31,7 @@
   ]);
 
   $effect(() => {
-    const wanted = recording && active && pageVisible;
+    const wanted = active && pageVisible && !controls.busy;
     untrack(() => store.setWanted(wanted));
   });
   onDestroy(() => store.destroy());
@@ -44,34 +41,21 @@
     store.releasePending();
   }
 
-  function toggleRecording() {
-    recording = !recording;
-    if (!recording) {
-      store.setWanted(false);
-      showNew();
-    }
-  }
-
   const notice = $derived.by(() => {
-    if (!recording && !store.entries.length)
-      return {
-        variant: "neutral" as const,
-        text: t("DNS recording is off"),
-        subtitle: t("Start recording to load recent queries and follow new ones."),
-      };
-    if (store.status === "disabled")
-      return {
-        variant: "neutral" as const,
-        text: t("DNS journal is disabled"),
-        subtitle: t("Set app.dnsJournal.size in the config"),
-      };
+    if (store.status === "unavailable")
+      return { variant: "error" as const, text: t("Failed to load DNS queries") };
     if (store.status === "busy")
       return {
         variant: "error" as const,
         text: t("Too many open journals"),
         subtitle: t("Close the journal in other tabs"),
       };
-    if (recording && !store.entries.length && store.status !== "live" && !store.pending.length)
+    if (
+      (recording || store.recording === null) &&
+      !store.entries.length &&
+      store.status !== "live" &&
+      !store.pending.length
+    )
       return {
         variant: "loading" as const,
         text: store.status === "reconnecting" ? t("Reconnecting...") : t("Connecting..."),
@@ -82,42 +66,30 @@
 
 <svelte:document onvisibilitychange={() => (pageVisible = !document.hidden)} />
 
-<section class="journal-page" aria-label={t("DNS queries")}>
-  <PageControls
-    {active}
-    canSave={navigation.canSave}
-    saveLabel={navigation.saveLabel}
-    sticky={false}
-    exportLabel={t("Export Config")}
-    importLabel={t("Import Config")}
-    {onExport}
-    {onImport}
-    contextAction={{
-      label: recordLabel,
-      description: t("Recording and clearing only affect this tab. The server keeps its history."),
-      pressed: recording,
-      icon: recording ? "stop" : "record",
-      disabled: false,
-      onclick: toggleRecording,
-    }}
-  />
+<section
+  id="dns"
+  class="journal-page"
+  aria-label={t("DNS queries")}
+  aria-busy={controls.busy || store.status === "connecting"}
+  use:section={() =>
+    controls.section(recording, store.recording === null || store.status === "unavailable")}
+>
   <JournalPanel
     {active}
     queries={store.entries}
     matches={(row, text, added) => entryMatchesQuery(row, text, filter, added)}
     searchLabel={t("Domain, client, IP or group...")}
     {recording}
+    dropped={store.dropped}
     paused={store.paused}
     onpause={() => store.togglePaused()}
-    clearLabel={t("Clear (only in this tab)")}
-    onclear={() => store.clear()}
+    {controls}
     buffer={{
       count: store.pending.length,
       show: showNew,
       setScrolledAway: (away) => store.setScrolledAway(away),
     }}
     {notice}
-    emptyText={t("No DNS queries yet")}
     status={store.status === "reconnecting" ? t("Reconnecting...") : undefined}
     ruleSource={({ entry }) => ({
       name: entry.name,

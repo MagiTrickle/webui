@@ -1,4 +1,4 @@
-import { CooperativeBudget } from "../../shared/utils/cooperative-budget";
+import { CooperativeBudget } from "./cooperative-budget";
 
 export { CooperativeBudget };
 

@@ -1,7 +1,7 @@
 import { t } from "../../../shared/data/locale.svelte";
 import { RuleFocus } from "../../../shared/modules/rule-focus.svelte";
 import { RuleSearch } from "../../../shared/modules/rule-search.svelte";
-import { ChangeTracker } from "../../utils/change-tracker.svelte";
+import { ChangeTracker } from "../../../shared/utils/change-tracker.svelte";
 
 import { movePanel } from "../../../shared/modules/reorder";
 import {

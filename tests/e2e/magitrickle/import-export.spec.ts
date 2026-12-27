@@ -256,6 +256,58 @@ test.describe("Import/Export", () => {
     await expect(page.locator("#global-tooltip")).toHaveText("Subscription already exists");
   });
 
+  test("a subscription edit during a mixed replacement keeps both drafts", async ({ page }) => {
+    await groupsPage.createGroup();
+    await groupsPage.setGroupName(0, "My draft");
+    await page.getByRole("tab", { name: "Subscriptions" }).click();
+    const name = page.locator("input.subscription-name").first();
+    await expect(name).toHaveValue(sampleSubscription.name);
+    await page.route("**/subscriptions/rules?*", async (route) => {
+      // Simulate a concurrent edit while the overlay is up.
+      await name.evaluate((input: HTMLInputElement) => {
+        input.value = "Retained";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await route.fulfill({ json: { rules: [] } });
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator(".subscription-controls-actions button").nth(1).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "combined.mtrickle",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          groups: [
+            {
+              id: "12345678",
+              name: "Replacement",
+              rules: [],
+              color: "#123456",
+              enable: true,
+              interface: "eth0",
+            },
+          ],
+          subscriptions: [
+            {
+              ...sampleSubscription,
+              name: "Replacement",
+              url: "https://replacement.example/list.txt",
+            },
+          ],
+        }),
+      ),
+    });
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("[data-switch-root]").click();
+    await dialog.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByText("Failed to import config")).toBeVisible();
+    await expect(name).toHaveValue("Retained");
+    await page.getByRole("tab", { name: "Groups" }).click();
+    await expect(page.locator("input.group-name")).toHaveValue("My draft");
+  });
+
   test("should keep existing subscriptions when replacing groups from a legacy config", async ({
     page,
   }, testInfo) => {

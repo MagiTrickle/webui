@@ -4,7 +4,7 @@ import { fetcher } from "../../../shared/utils/fetcher";
 import { HttpError } from "../../../shared/utils/http-error";
 import ru from "./ru.json";
 
-// Imported only in magitrickle-keenetic builds; runs at module load so the Settings tab label translates immediately.
+// These translations are bundled only for Keenetic.
 Object.assign(locales.ru, ru);
 
 export type PolicyMode = "include" | "exclude";

@@ -75,13 +75,10 @@
       class="version-trigger"
       aria-label={`${t("Software update")}: ${displayVersion}${choice.newer ? `. ${t("New version available")}` : ""}`}
     >
-      <span class="version-text">{displayVersion}</span>
-      {#if store.config.devBadge && isDev}
-        <span class="dev-badge">beta</span>
-      {/if}
-      {#if choice.newer || (!store.config.devBadge && isDev)}
+      {#if isDev || choice.newer}
         <span class="version-dot" class:available={choice.newer} aria-hidden="true"></span>
       {/if}
+      <span class="version-text">{displayVersion}</span>
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content
@@ -191,18 +188,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .dev-badge {
-    background: repeating-linear-gradient(45deg, #ffcc00, #ffcc00 10px, #ff6600 10px, #ff6600 20px);
-    color: black;
-    font-weight: bold;
-    padding: 4px 4px;
-    border-radius: 4px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
   .version-dot {
-    order: -1;
     width: 6px;
     height: 6px;
     flex: 0 0 auto;

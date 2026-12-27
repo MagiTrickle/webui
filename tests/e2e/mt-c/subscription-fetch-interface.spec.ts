@@ -125,7 +125,7 @@ async function openSubscriptions(page: Page) {
 }
 
 function downloadSelect(scope: Page | Locator) {
-  return scope.getByRole("button", { name: "Скачивать через", exact: true });
+  return scope.getByRole("button", { name: "Загружать через", exact: true });
 }
 
 async function selectDownload(page: Page, value: string) {
@@ -142,7 +142,7 @@ test("create uses the chosen download interface in preview and metadata, indepen
   await page.goto("/");
   await openSubscriptions(page);
   await page.getByRole("button", { name: "Добавить подписку", exact: true }).click();
-  await expect(downloadSelect(page)).toContainText("системный маршрут");
+  await expect(downloadSelect(page)).toContainText("напрямую");
   await downloadSelect(page).click();
   await expect(page.getByRole("option", { name: "blackhole", exact: true })).toHaveCount(0);
   await expect(page.getByRole("option", { name: "VPN с резервом", exact: true })).toHaveCount(0);
@@ -285,16 +285,14 @@ test("sync uses the unsaved download interface once and keeps that setting unsav
   await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
 });
 
-test("mobile can clear the download interface to system routing for sync and save", async ({
-  page,
-}) => {
+test("mobile can switch to direct downloads for sync and save", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = await backend(page, [
     makeSubscription({ interface: "eth0", fetchInterface: "tun0" }),
   ]);
   await page.goto("/");
   await openSubscriptions(page);
-  await selectDownload(page, "системный маршрут");
+  await selectDownload(page, "напрямую");
   await page.locator(".action.delete [data-dropdown-menu-trigger]").click();
   await page.getByRole("button", { name: "Синхронизировать", exact: true }).click();
   await expect(page.getByText("Синхронизировано", { exact: true })).toBeVisible();
@@ -307,7 +305,7 @@ test("mobile can clear the download interface to system routing for sync and sav
   expect(state.saves[0][0]).toMatchObject({ fetchInterface: "", interface: "eth0" });
   await page.reload();
   await openSubscriptions(page);
-  await expect(downloadSelect(page)).toContainText("системный маршрут");
+  await expect(downloadSelect(page)).toContainText("напрямую");
   await expect(page.getByRole("button", { name: "Маршрут", exact: true })).toContainText("eth0");
   await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
 });

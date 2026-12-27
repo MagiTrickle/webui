@@ -1,14 +1,15 @@
 <script lang="ts">
   import PlatformSettings from "#platform/settings";
   import { Popover, Tabs } from "bits-ui";
-  import { getContext, onMount, setContext, tick } from "svelte";
+  import { getContext, onMount, tick } from "svelte";
 
+  import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import { hide } from "../../../shared/lib/tooltip/tooltip.svelte";
+  import { initSettingsSections } from "../../../shared/modules/settings/section-controls.svelte";
+  import SettingsTabs from "../../../shared/modules/settings/SettingsTabs.svelte";
   import { persistedState } from "../../../shared/utils/persisted-state.svelte";
-  import PageControls from "../../components/layout/PageControls.svelte";
-  import SectionTabs from "../../components/ui/SectionTabs.svelte";
   import type { GroupsStore } from "../groups/groups.svelte";
   import LogsView from "../logs/LogsView.svelte";
   import type { SubscriptionsStore } from "../subscriptions/subscriptions.svelte";
@@ -19,11 +20,6 @@
   import { TriangleAlert } from "../../../shared/components/ui/icons";
   import { overlay, toast } from "../../../shared/utils/events";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
-  import {
-    SETTINGS_SECTIONS,
-    type RegisterSection,
-    type SettingsSection,
-  } from "./section-controls";
 
   type Props = {
     active?: boolean;
@@ -34,9 +30,9 @@
   let { active = true, groupsStore, subscriptionsStore, onOpenRule }: Props = $props();
 
   const transfer = getContext<ConfigTransferControls>(CONFIG_TRANSFER_CONTEXT);
-  let sections = $state.raw<SettingsSection[]>([]);
+  const settings = initSettingsSections();
+  const sections = $derived(settings.sections);
   let saving = $state(false);
-  let toolbarHeight = $state(0);
   let writing = $state(false);
   $effect(() => {
     if (!active || !writing) return;
@@ -142,41 +138,25 @@
       saving = false;
     }
   }
-
-  function handleSaveShortcut(event: KeyboardEvent) {
-    if (
-      !active ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.altKey ||
-      event.shiftKey ||
-      !(event.ctrlKey || event.metaKey) ||
-      event.key.toLowerCase() !== "s"
-    )
-      return;
-    if (document.querySelector('[data-dialog-content][data-state="open"]')) return;
-    event.preventDefault();
-    void saveAll();
-  }
-
-  setContext<RegisterSection>(SETTINGS_SECTIONS, (section) => {
-    sections = [...sections, section];
-    return () => {
-      sections = sections.filter((s) => s !== section);
-    };
-  });
 </script>
-
-<svelte:window onkeydown={handleSaveShortcut} />
 
 {#each sections as section (section.element.id)}
   {@const dialog = section.controls().dialog}
   {#if dialog}{@render dialog()}{/if}
 {/each}
 
-<Tabs.Root bind:value={selected} class="settings-page">
-  <div class="settings-toolbar" bind:offsetHeight={toolbarHeight}>
+<SettingsTabs
+  {active}
+  onSave={saveAll}
+  bind:selected
+  items={tabSections.map((section) => ({
+    value: section.element.id,
+    label: tabLabels[section.element.id],
+  }))}
+>
+  {#snippet toolbar(navigation)}
     <PageControls
+      {navigation}
       {canSave}
       hideSave={visibleControls?.hideSave}
       hasUnsavedChanges={dirty || transfer.pending()}
@@ -200,16 +180,6 @@
       onAdd={visibleControls?.onAdd}
       contextAction={visibleControls?.contextAction}
     >
-      {#snippet navigation()}
-        <SectionTabs
-          class="settings-tabs"
-          label={t("Settings")}
-          items={tabSections.map((section) => ({
-            value: section.element.id,
-            label: tabLabels[section.element.id],
-          }))}
-        />
-      {/snippet}
       <div class="settings-feedback-slot">
         <Popover.Root bind:open={feedbackOpen}>
           <Tooltip value={t("Settings need attention")}>
@@ -262,10 +232,10 @@
         {tabLabels[section.element.id]}: {section.controls().validationMessage}
       </span>
     {/each}
-  </div>
+  {/snippet}
   <Tabs.Content value="profiles" class="settings-content"><ProfilesPanel /></Tabs.Content>
   <Tabs.Content value="keenetic" class="settings-content"><PlatformSettings /></Tabs.Content>
-  <Tabs.Content value="dns" class="settings-content" style={`--sticky-offset: ${toolbarHeight}px`}
+  <Tabs.Content value="dns" class="settings-content"
     ><DnsQueryLog
       {groupsStore}
       {subscriptionsStore}
@@ -279,7 +249,7 @@
   <Tabs.Content value="general" class="settings-content">
     <GeneralSettingsPanel active={active && selected === "general"} pageSaving={saving} />
   </Tabs.Content>
-</Tabs.Root>
+</SettingsTabs>
 
 <style>
   .settings-feedback-slot {
@@ -325,42 +295,6 @@
     margin: 0;
     font-size: 0.95rem;
     font-weight: 600;
-  }
-  :global(.settings-page) {
-    min-width: 0;
-  }
-  .settings-toolbar {
-    container-type: inline-size;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: var(--bg-dark);
-    border-bottom: 1px solid var(--bg-light-extra);
-    padding-bottom: 0.45rem;
-    --page-controls-background: var(--bg-dark);
-  }
-  .settings-toolbar :global(.settings-controls) {
-    margin-bottom: 0;
-  }
-  @container (width < 46rem) {
-    .settings-toolbar :global(.settings-tabs [data-tabs-trigger]) {
-      padding-inline: var(--space-1);
-    }
-  }
-  @container (width < 22rem) {
-    .settings-toolbar :global(.settings-tabs) {
-      column-gap: 0;
-    }
-    .settings-toolbar :global(.settings-tabs [data-tabs-trigger]) {
-      font-size: var(--text-caption);
-    }
-  }
-  :global(.settings-content[data-state="inactive"]) {
-    display: none;
-  }
-  :global(.settings-content) {
-    min-width: 0;
-    padding-top: 1rem;
   }
   .validation-description,
   :global(.settings-content > section > .sr-only) {

@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { buildTarget } from "../../../tools/target";
+import { product } from "../../../webui.config";
 
-const { product } = buildTarget();
 const oldUrl = "https://old.example/list.txt";
 const newUrl = "https://new.example/list.txt";
 const rules = [{ id: "11112222", type: "domain", rule: "new.example", enable: true }];
@@ -41,10 +40,7 @@ for (const reset of ["edit", "reopen"] as const) {
     await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }));
     await page.goto("/");
     await page.getByRole("tab", { name: "Subscriptions", exact: true }).click();
-    const open =
-      product === "mt-c"
-        ? page.getByRole("button", { name: "Add Subscription", exact: true })
-        : page.locator(".subscription-controls-actions button").last();
+    const open = page.getByRole("button", { name: "Add Subscription", exact: true });
     await open.click();
     const dialog = page.getByRole("dialog");
     const input = dialog.locator("#sub-url");

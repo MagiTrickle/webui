@@ -1,73 +1,79 @@
-import { randomId } from "../../utils/id";
+import type { ChangeTracker } from "../../utils/change-tracker.svelte";
 
-export type YieldToMain = () => Promise<void>;
-export async function cloneGroupsWithNewIds<Group extends { id: string; rules: { id: string }[] }>(
-  groups: Group[],
-  yieldToMain?: YieldToMain,
-  chunkSize = 20,
+import { CooperativeBudget } from "../../utils/cooperative-budget";
+import { createIdAllocator } from "../../utils/id";
+
+type Panel = { id: string; rules: { id: string }[] };
+
+// Scan read-only backing data to avoid creating proxies for offscreen rules.
+export async function reservePanelIds<P extends Panel>(
+  tracker: ChangeTracker<P[]>,
+  budget: CooperativeBudget,
 ) {
-  const cloned: Group[] = [];
-  const now =
-    typeof performance !== "undefined" && typeof performance.now === "function"
-      ? () => performance.now()
-      : () => Date.now();
-  let lastYieldAt = now();
-  const maybeYield = async (force = false) => {
-    if (!yieldToMain) return;
-    if (force || now() - lastYieldAt > 8) {
-      await yieldToMain();
-      lastYieldAt = now();
+  const reserved = new Set<string>();
+  for (const panel of tracker.rawData) {
+    reserved.add(panel.id);
+    for (const rule of panel.rules) {
+      reserved.add(rule.id);
+      const pause = budget.checkpoint();
+      if (pause) await pause;
     }
-  };
-
-  for (let i = 0; i < groups.length; i += chunkSize) {
-    const end = Math.min(i + chunkSize, groups.length);
-    for (let index = i; index < end; index++) {
-      const source = groups[index];
-      const clonedRules: { id: string }[] = [];
-
-      for (let ruleIndex = 0; ruleIndex < source.rules.length; ruleIndex++) {
-        clonedRules.push({
-          ...source.rules[ruleIndex],
-          id: randomId(),
-        });
-        if (ruleIndex < source.rules.length - 1) {
-          await maybeYield();
-        }
-      }
-
-      cloned.push({
-        ...source,
-        id: randomId(),
-        rules: clonedRules,
-      });
-
-      if (index < groups.length - 1) {
-        await maybeYield();
-      }
-    }
-    if (end < groups.length) {
-      await maybeYield(true);
-    }
+    const pause = budget.checkpoint();
+    if (pause) await pause;
   }
-
-  return cloned;
+  // A removed rule still has an identity in the saved order. Reusing that
+  // ID would make deleting it and importing a different rule look unchanged.
+  return createIdAllocator({ reserved, isSaved: (id) => tracker.hasOriginalId(id) });
 }
 
-export async function prependRules<Rule>(
-  group: { rules: Rule[] },
-  rules: Rule[],
-  yieldToMain?: YieldToMain,
-  chunkSize = 300,
+export async function cloneGroupsWithNewIds<Group extends Panel>(
+  groups: readonly Group[],
+  tracker: ChangeTracker<Group[]>,
 ) {
-  for (let end = rules.length; end > 0; end -= chunkSize) {
-    const start = Math.max(0, end - chunkSize);
-    const chunk = rules.slice(start, end);
-
-    group.rules.unshift(...chunk);
-
-    if (yieldToMain && start > 0) {
-      await yieldToMain();
+  const budget = new CooperativeBudget();
+  try {
+    const allocate = await reservePanelIds(tracker, budget);
+    const cloned: Group[] = [];
+    for (const source of groups) {
+      const rules = [];
+      for (const rule of source.rules) {
+        rules.push({ ...rule, id: allocate() });
+        const pause = budget.checkpoint();
+        if (pause) await pause;
+      }
+      cloned.push({ ...source, id: allocate(), rules });
+      const pause = budget.checkpoint();
+      if (pause) await pause;
     }
+    return cloned;
+  } finally {
+    budget.close();
   }
+}
+
+export async function prepareRuleImport<
+  Rule extends { id: string },
+  Group extends { id: string; rules: Rule[] },
+>(
+  tracker: ChangeTracker<Group[]>,
+  target: Rule[],
+  rules: readonly Rule[],
+  options: { signal?: AbortSignal },
+) {
+  const revision = tracker.revision;
+  const budget = new CooperativeBudget(4, options.signal);
+  const incoming: Rule[] = [];
+  try {
+    const allocate = await reservePanelIds(tracker, budget);
+    for (const rule of rules) {
+      const id = allocate(rule.id);
+      incoming.push(id === rule.id ? rule : { ...rule, id });
+      const pause = budget.checkpoint();
+      if (pause) await pause;
+    }
+  } finally {
+    budget.close();
+  }
+  if (tracker.revision !== revision) throw new Error("Configuration changed while importing rules");
+  return tracker.prepareArrayImport(target, incoming, options);
 }

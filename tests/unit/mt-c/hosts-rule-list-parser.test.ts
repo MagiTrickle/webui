@@ -2,13 +2,6 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 
 import {
-  buildImportedRules,
-  RULE_LIST_TEXT_LIMIT,
-  RuleListParserSession,
-  ruleListPreview,
-  type RuleListType,
-} from "../../../src/mt-c/modules/groups/rule-list-parser";
-import {
   hostGroupToEditor,
   HostsDataError,
   parseHostGroupImport,
@@ -16,6 +9,13 @@ import {
   type HostRuleListType,
 } from "../../../src/mt-c/modules/hosts/hosts-data";
 import { parseHostRuleList } from "../../../src/mt-c/modules/hosts/hosts-rule-list-parser";
+import {
+  buildImportedRules,
+  RULE_LIST_TEXT_LIMIT,
+  RuleListParserSession,
+  ruleListPreview,
+  type RuleListType,
+} from "../../../src/shared/modules/groups/rule-list-parser";
 
 function imported(text: string, type: HostRuleListType = "auto") {
   const parsed = parseHostRuleList(text, type);

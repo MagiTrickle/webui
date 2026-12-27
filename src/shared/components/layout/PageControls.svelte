@@ -1,26 +1,25 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import { pageControlsMotion } from "../../../shared/components/layout/page-controls-motion.svelte";
-  import ToolbarAction from "../../../shared/components/layout/ToolbarAction.svelte";
-  import ToolbarContextAction, {
-    type ContextAction,
-  } from "../../../shared/components/layout/ToolbarContextAction.svelte";
-  import Button from "../../../shared/components/ui/Button.svelte";
-  import Tooltip from "../../../shared/components/ui/Tooltip.svelte";
-  import { t } from "../../../shared/data/locale.svelte";
+  import { t } from "../../data/locale.svelte";
+  import Button from "../ui/Button.svelte";
+  import Tooltip from "../ui/Tooltip.svelte";
+  import { pageControlsMotion } from "./page-controls-motion.svelte";
+  import ToolbarAction from "./ToolbarAction.svelte";
+  import ToolbarContextAction, { type ContextAction } from "./ToolbarContextAction.svelte";
 
-  import { Export, Import, Save } from "../../../shared/components/ui/icons";
+  import { Export, Import, Save } from "../ui/icons";
 
   type Props = {
-    navigation?: Snippet;
-    children: Snippet;
+    navigation: Snippet;
+    children?: Snippet;
     contextAction?: ContextAction;
     addLabel?: string;
     canSave: boolean;
     hideSave?: boolean;
     hideImport?: boolean;
     hasUnsavedChanges: boolean;
+    saveBlockedLabel?: string;
     saveBusy?: boolean;
     canAdd?: boolean;
     controlsClass?: string;
@@ -50,6 +49,7 @@
     hideSave = false,
     hideImport = false,
     hasUnsavedChanges,
+    saveBlockedLabel,
     saveBusy = false,
     canAdd = true,
     controlsClass = "",
@@ -70,7 +70,7 @@
 
   const saveBlocked = $derived(hasUnsavedChanges && !canSave && !saveBusy);
   const canShowSaveError = $derived(saveBlocked && Boolean(onSaveBlocked));
-  const blockedLabel = $derived(t("Can’t save changes yet"));
+  const blockedLabel = $derived(saveBlockedLabel ?? t("Can’t save changes yet"));
 
   function handleSave() {
     if (hideSave || saveBusy) return;
@@ -80,15 +80,22 @@
   const hasAdd = $derived(Boolean(contextAction || (onAdd && addLabel)));
   const motion = pageControlsMotion(
     () => active,
-    () => ({ hasAdd, iconMode: contextAction?.icon ?? "add", hideSave, hideImport }),
+    () => ({
+      hasAdd,
+      iconMode: contextAction?.icon ?? "add",
+      hideSave,
+      hideImport,
+    }),
   );
 
   let importInputRef = $state<HTMLInputElement>();
 </script>
 
 <div class={`page-controls ${controlsClass}`}>
-  <div class="page-controls-tabs">{@render navigation?.()}</div>
-  <div class="page-controls-content">{@render children()}</div>
+  <div class="page-controls-tabs">
+    {#if active}{@render navigation()}{/if}
+  </div>
+  <div class="page-controls-content">{@render children?.()}</div>
 
   <div class={`page-controls-actions ${actionsClass}`}>
     <ToolbarAction

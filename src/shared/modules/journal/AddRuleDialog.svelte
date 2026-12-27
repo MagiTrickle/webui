@@ -107,93 +107,87 @@
 </script>
 
 <GenericDialog
-  open={entry !== null}
+  open={entry !== null && groups.length > 0}
   title={t("Add rule to group")}
   maxWidth={550}
   on:close={onclose}
   on:submit={submit}
 >
   <div slot="body" class="rule-body">
-    {#if !groups.length}
-      <p class="note">{t("There are no groups yet. Create one on the Groups tab.")}</p>
-    {:else}
-      <FormField
+    <FormField
+      id="journal-rule-pattern"
+      label={t("Pattern")}
+      error={triedSubmit && !patternValid ? t("Invalid rule") : undefined}
+    >
+      <input
         id="journal-rule-pattern"
-        label={t("Pattern")}
-        error={triedSubmit && !patternValid ? t("Invalid rule") : undefined}
-      >
-        <input
-          id="journal-rule-pattern"
-          class="form-control"
-          placeholder={t("rule pattern...")}
-          aria-describedby={triedSubmit && !patternValid ? "journal-rule-pattern-error" : undefined}
-          class:invalid={triedSubmit && !patternValid}
-          aria-invalid={triedSubmit && !patternValid}
-          bind:value={pattern}
-          autocomplete="off"
-          autocapitalize="none"
-          spellcheck="false"
-        />
-      </FormField>
-      {#if suggestions.length}
-        <div class="suggestions" role="group" aria-label={t("Suggested namespaces")}>
-          {#each suggestions as domain (domain)}
-            <Button
-              small
-              type="button"
-              aria-pressed={ruleType === "namespace" && pattern === domain}
-              onclick={() => selectNamespace(domain)}>{domain}</Button
-            >
-          {/each}
-        </div>
-      {/if}
-      {#if selectedGroup && !selectedGroup.enable}
-        <p class="note warning" role="status">
-          {t("This group is disabled: the rule will not route anything.")}
-        </p>
-      {/if}
-      {#if overriddenBy}
-        <p class="note warning" role="status">
-          {t(
-            overriddenBy.kind === "subscription"
-              ? "The query also matches subscription"
-              : "The query also matches group",
-          )} «{overriddenBy.name || overriddenBy.id}», {t(
-            "which is applied later and will still win.",
-          )}
-        </p>
-      {/if}
+        class="form-control"
+        placeholder={t("rule pattern...")}
+        aria-describedby={triedSubmit && !patternValid ? "journal-rule-pattern-error" : undefined}
+        class:invalid={triedSubmit && !patternValid}
+        aria-invalid={triedSubmit && !patternValid}
+        bind:value={pattern}
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+      />
+    </FormField>
+    {#if suggestions.length}
+      <div class="suggestions" role="group" aria-label={t("Suggested namespaces")}>
+        {#each suggestions as domain (domain)}
+          <Button
+            small
+            type="button"
+            aria-pressed={ruleType === "namespace" && pattern === domain}
+            onclick={() => selectNamespace(domain)}>{domain}</Button
+          >
+        {/each}
+      </div>
+    {/if}
+    {#if selectedGroup && !selectedGroup.enable}
+      <p class="note warning" role="status">
+        {t("This group is disabled: the rule will not route anything.")}
+      </p>
+    {/if}
+    {#if overriddenBy}
+      <p class="note warning" role="status">
+        {t(
+          overriddenBy.kind === "subscription"
+            ? "The query also matches subscription"
+            : "The query also matches group",
+        )} «{overriddenBy.name || overriddenBy.id}», {t(
+          "which is applied later and will still win.",
+        )}
+      </p>
     {/if}
   </div>
 
   <div slot="actions" class="rule-dialog-actions">
-    {#if groups.length}
-      <Select
-        bounded
-        compact
-        class="group-picker"
-        icon={LayoutList}
-        triggerId="journal-group"
-        options={groupOptions}
-        bind:selected={groupId}
-        ariaLabel={t("Group")}
-      />
-      <Select
-        triggerId="journal-type"
-        icon={RULE_TYPE_ICONS[ruleType]}
-        options={ruleTypes}
-        selected={ruleType}
-        onValueChange={selectType}
-        ariaLabel={t("Type")}
-      />
-      <Button
-        type="submit"
-        inactive={!selectedGroup || submitting || rules.busy}
-        disabled={!selectedGroup || submitting || rules.busy}
-      >
-        {t("Add")}
-      </Button>
-    {/if}
+    <Select
+      bounded
+      compact
+      class="group-picker"
+      icon={LayoutList}
+      triggerId="journal-group"
+      options={groupOptions}
+      bind:selected={groupId}
+      ariaLabel={t("Group")}
+    />
+    <Select
+      triggerId="journal-type"
+      icon={RULE_TYPE_ICONS[ruleType]}
+      options={ruleTypes}
+      selected={ruleType}
+      onValueChange={selectType}
+      ariaLabel={t("Type")}
+    />
+    <Button
+      type="submit"
+      inactive={!selectedGroup || submitting || rules.busy}
+      disabled={!selectedGroup || submitting || rules.busy}
+    >
+      {t("Add")}
+    </Button>
   </div>
 </GenericDialog>
 

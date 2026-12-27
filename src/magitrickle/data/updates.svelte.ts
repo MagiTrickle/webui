@@ -7,7 +7,6 @@ export const MAGITRICKLE_UPDATE_CONFIG: UpdateConfig = {
   packagePrefix: "magitrickle",
   storagePrefix: "magitrickle",
   allowPrereleaseTags: true,
-  devBadge: true,
   autoReload: true,
 };
 

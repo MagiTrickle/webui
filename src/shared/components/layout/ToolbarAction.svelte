@@ -4,22 +4,14 @@
   type Props = {
     children: Snippet;
     hidden: boolean;
-    collapse?: boolean;
     concealed: boolean;
     resetting: boolean;
   };
 
-  let { children, hidden, collapse = false, concealed, resetting }: Props = $props();
+  let { children, hidden, concealed, resetting }: Props = $props();
 </script>
 
-<div
-  class="toolbar-action"
-  class:collapse
-  class:concealed
-  class:resetting
-  inert={hidden}
-  aria-hidden={hidden}
->
+<div class="toolbar-action" class:concealed class:resetting inert={hidden} aria-hidden={hidden}>
   {@render children()}
 </div>
 
@@ -28,22 +20,7 @@
     display: flex;
     transition:
       opacity 220ms cubic-bezier(0.4, 0, 0.2, 1),
-      visibility 0s,
-      width 220ms cubic-bezier(0.2, 0, 0.2, 1),
-      margin-left 220ms cubic-bezier(0.2, 0, 0.2, 1);
-  }
-
-  .collapse {
-    width: var(--control-height);
-    overflow: clip;
-    overflow-clip-margin: 4px;
-  }
-  .collapse.concealed {
-    width: 0;
-    margin-left: calc(-1 * var(--space-2));
-  }
-  .collapse :global(button) {
-    flex-shrink: 0;
+      visibility 0s;
   }
 
   .toolbar-action :global(svg) {
@@ -53,7 +30,7 @@
   .concealed {
     visibility: hidden;
     opacity: 0;
-    transition-delay: 0s, 220ms, 0s, 0s;
+    transition-delay: 0s, 220ms;
   }
 
   .concealed :global(svg) {
