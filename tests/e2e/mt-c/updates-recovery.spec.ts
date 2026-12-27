@@ -26,7 +26,6 @@ async function setup(page: Page) {
     releaseReads: 0,
     statusReads: 0,
     failedStatusReads: 0,
-    statusFailures: 0,
     installs: 0,
   };
   await page.route("**/auth", (route) => route.fulfill({ json: { enabled: false } }));
@@ -52,7 +51,6 @@ async function setup(page: Page) {
     state.statusReads++;
     if (state.failedStatusReads > 0) {
       state.failedStatusReads--;
-      state.statusFailures++;
       return route.abort("connectionfailed");
     }
     return route.fulfill({ json: state.status });
@@ -108,6 +106,17 @@ async function setup(page: Page) {
     });
   });
   return state;
+}
+
+// The route counter changes before Chromium receives the network error.
+async function expectStatusFailure(page: Page, trigger: () => Promise<void>) {
+  await Promise.all([
+    page.waitForEvent("requestfailed", {
+      predicate: (request) => request.url().endsWith("/system/update/status"),
+      timeout: 5000,
+    }),
+    trigger(),
+  ]);
 }
 
 async function openPopup(page: Page) {
@@ -214,18 +223,17 @@ test("reconnect error stays hidden during brief restart and appears after 20s", 
   const popup = await openPopup(page);
   await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
   state.failedStatusReads = 6;
-  await popup.getByRole("button", { name: "Update", exact: true }).click();
-  await expect.poll(() => state.statusFailures).toBe(1);
+  await expectStatusFailure(page, () =>
+    popup.getByRole("button", { name: "Update", exact: true }).click(),
+  );
   for (const delay of [3000, 4000, 5000, 6000]) {
-    const previous = state.statusFailures;
-    await page.clock.fastForward(delay);
-    await expect.poll(() => state.statusFailures).toBe(previous + 1);
+    await expectStatusFailure(page, () => page.clock.fastForward(delay));
     await expect(
       popup.getByText("Installed version could not be confirmed", { exact: true }),
     ).toHaveCount(0);
   }
-  await page.clock.fastForward(7000);
-  await expect.poll(() => state.statusFailures).toBe(6);
+  await expectStatusFailure(page, () => page.clock.fastForward(7000));
+  expect(state.failedStatusReads).toBe(0);
   await expect(
     popup.getByText("Installed version could not be confirmed", { exact: true }),
   ).toBeVisible();
@@ -436,14 +444,13 @@ test("manual status refresh recovers a package-manager failure after reconnect p
   const popup = await openPopup(page);
   await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
   state.failedStatusReads = 30;
-  await popup.getByRole("button", { name: "Update", exact: true }).click();
-  await expect.poll(() => state.statusFailures).toBe(1);
-  for (let advance = 0; advance < 30 && state.statusFailures < 30; advance++) {
-    const previous = state.statusFailures;
-    await page.clock.fastForward(10000);
-    await expect.poll(() => state.statusFailures).toBeGreaterThan(previous);
+  await expectStatusFailure(page, () =>
+    popup.getByRole("button", { name: "Update", exact: true }).click(),
+  );
+  for (let attempt = 1; attempt < 30; attempt++) {
+    await expectStatusFailure(page, () => page.clock.fastForward(10000));
   }
-  expect(state.statusFailures).toBe(30);
+  expect(state.failedStatusReads).toBe(0);
   await expect(
     popup.getByText("Update could not be confirmed; check the package manager from CLI"),
   ).toBeVisible();
