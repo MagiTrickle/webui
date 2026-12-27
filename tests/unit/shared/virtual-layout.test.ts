@@ -74,3 +74,50 @@ test("fractional row measurements keep the same height when the mounted range ch
   }
   assert.equal(layout.update(99999, size), 0);
 });
+
+test("a million rows keep exact boundaries when isolated rows resize and revert", () => {
+  const n = 1_000_000;
+  const h = 37.96875;
+  const layout = new VirtualLayout(n, h);
+  assert.equal(layout.indexAt(-1), 0);
+  assert.equal(layout.indexAt(layout.total), n - 1);
+  assert.equal(layout.indexAt((n - 1) * h), n - 1);
+  assert.equal(layout.sizeAt(n - 1), h);
+  assert.equal(layout.update(n - 1, h), 0);
+
+  const changed = [0, 524287, n - 1];
+  for (const [i, index] of changed.entries()) {
+    const top = index * h + i / 32;
+    assert.equal(layout.update(index, 38), 1 / 32);
+    assert.equal(layout.update(index, 38), 0);
+    assert.equal(layout.offset(index), top);
+    assert.equal(layout.sizeAt(index), 38);
+    assert.equal(layout.indexAt(top), index);
+    assert.equal(layout.indexAt(top + h), index);
+    assert.equal(layout.indexAt(top + 38), Math.min(n - 1, index + 1));
+  }
+  assert.equal(layout.total, n * h + 3 / 32);
+  for (const index of changed) assert.equal(layout.update(index, h), -1 / 32);
+  assert.equal(layout.total, n * h);
+});
+
+test("point sizes exclude earlier rows covered by the same prefix sum", () => {
+  const layout = new VirtualLayout(16, (i) => 30 + i / 2);
+  assert.equal(layout.update(2, 21), -10);
+  assert.equal(layout.update(7, 84), 50.5);
+  for (let i = 0; i < 16; i++) {
+    const expected = i === 2 ? 21 : i === 7 ? 84 : 30 + i / 2;
+    assert.equal(layout.sizeAt(i), expected);
+    assert.equal(layout.update(i, expected), 0);
+    assert.equal(layout.indexAt(layout.offset(i)), i);
+  }
+});
+
+test("invalid indices and measurements leave uniform offsets unchanged", () => {
+  const layout = new VirtualLayout(3);
+  for (const index of [-1, 3, 0.5, NaN]) assert.equal(layout.update(index, 90), 0);
+  for (const size of [Infinity, NaN]) assert.equal(layout.update(0, size), 0);
+  assert.equal(layout.total, 120);
+  assert.equal(new VirtualLayout(0).indexAt(0), 0);
+  assert.equal(new VirtualLayout(3, 0).indexAt(0), 2);
+});

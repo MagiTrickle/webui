@@ -404,7 +404,7 @@
       const viewport = listViewport();
       const inset = scrollElement ? 0 : 80;
       const top = listTop() + layout.offset(index);
-      const height = layout.sizes[index];
+      const height = layout.sizeAt(index);
       let delta = align === "center" ? top - (viewport.height - height) / 2 : top - inset;
       if (align === "nearest" && top >= inset && top + height <= viewport.height) delta = 0;
       if (delta) scrollBy(delta);
