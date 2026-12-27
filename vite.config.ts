@@ -168,5 +168,12 @@ export default defineConfig(({ command, isPreview }) => ({
     cssTarget: "firefox115",
     emptyOutDir: true,
     target: "esnext",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (normalizePath(id).includes("/node_modules/")) return "vendor";
+        },
+      },
+    },
   },
 }));

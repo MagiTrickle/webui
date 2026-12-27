@@ -60,7 +60,6 @@
     top: 0;
     z-index: 5;
     background: var(--bg-dark);
-    border-bottom: 1px solid var(--bg-light-extra);
     padding-bottom: 0.45rem;
     --page-controls-background: var(--bg-dark);
   }
