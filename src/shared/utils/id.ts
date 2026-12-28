@@ -21,7 +21,7 @@ export function createIdAllocator({
   generate?: () => string;
   isSaved?: (id: string) => boolean;
 } = {}) {
-  let random: Uint32Array | undefined;
+  let random: Uint32Array<ArrayBuffer> | undefined;
   let offset = 0;
   function nextId() {
     if (!random || offset === random.length) {
