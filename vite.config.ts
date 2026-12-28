@@ -1,11 +1,11 @@
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { ViteMinifyPlugin } from "vite-plugin-minify";
 
-import { keenetic, product, target } from "./webui.config";
+import { keenetic, product, target } from "./webui.config.ts";
 
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const isGo = product === "magitrickle";
@@ -163,15 +163,18 @@ export default defineConfig(({ command, isPreview }) => ({
   build: {
     outDir: `dist/${target}`,
     modulePreload: { polyfill: false },
-    minify: "terser" as const,
-    terserOptions: { compress: { hoist_funs: true, passes: 2 } },
     cssTarget: "firefox115",
     emptyOutDir: true,
     target: "esnext",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (normalizePath(id).includes("/node_modules/")) return "vendor";
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor",
+              test: /[/\\]node_modules[/\\]/,
+            },
+          ],
         },
       },
     },

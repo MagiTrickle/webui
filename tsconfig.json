@@ -2,19 +2,25 @@
   "extends": "@tsconfig/svelte/tsconfig.json",
   "compilerOptions": {
     "target": "ESNext",
-    "useDefineForClassFields": true,
-    "module": "ESNext",
     "resolveJsonModule": true,
-    "allowJs": true,
-    "checkJs": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "moduleDetection": "force",
+    "noEmit": true,
     "paths": {
       "#platform/settings": ["./src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"],
       "#magitrickle/keenetic": ["./src/magitrickle/modules/keenetic/KeeneticPolicyView.svelte"]
     },
     "types": ["vite/client", "node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "tests/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "tests/**/*.ts",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "playwright.c-backend.config.ts",
+    "webui.config.ts"
+  ],
   "exclude": ["node_modules", "tests/unit", "tests/mocks/setup.ts"]
 }
