@@ -1,7 +1,7 @@
 import { replacePlainRules, type ReplaceRules } from "../../../shared/modules/groups/rule-order";
 import { isEmptyRule } from "../../../shared/utils/rule-validators";
 import { type Group, type Rule } from "../../types";
-import { sortRules, type SortDirection } from "../../utils/rule-sorter";
+import { type SortDirection, sortRules } from "../../utils/rule-sorter";
 
 export { restoreGroupRulesOrder } from "../../../shared/modules/groups/rule-order";
 

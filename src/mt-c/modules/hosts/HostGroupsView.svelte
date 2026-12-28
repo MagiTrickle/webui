@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, setContext, tick, untrack, type Snippet } from "svelte";
+  import { getContext, setContext, type Snippet, tick, untrack } from "svelte";
 
   import "./host-rules.css";
 
@@ -10,18 +10,19 @@
   import SearchField from "../../../shared/components/ui/SearchField.svelte";
   import { t } from "../../../shared/data/locale.svelte";
   import GroupPanel from "../groups/components/GroupPanel.svelte";
-  import { GROUPS_STORE_CONTEXT, type GroupDropSlotData } from "../groups/groups.svelte";
+  import { type GroupDropSlotData, GROUPS_STORE_CONTEXT } from "../groups/groups.svelte";
   import type { HostGroupsStore } from "./hosts.svelte";
   import ImportHostsDialog from "./ImportHostsDialog.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";
   import { copyRulePatternsToClipboard } from "../../../shared/utils/copy-rule-patterns";
   import { toast } from "../../../shared/utils/events";
-  import { RULE_TYPES, type Rule } from "../../types";
+  import { type Rule, RULE_TYPES } from "../../types";
   import { randomId } from "../../utils/defaults";
   import { ipAddressColumnWidth } from "../../utils/ip-address-column";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
+    type HostGroupImport,
     hostGroupValidationError,
     hostRuleKey,
     HostsDataError,
@@ -32,7 +33,6 @@
     validHostIPv4,
     validHostIPv6,
     validHostRulePattern,
-    type HostGroupImport,
   } from "./hosts-data";
 
   let {

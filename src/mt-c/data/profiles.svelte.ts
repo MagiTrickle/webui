@@ -3,7 +3,7 @@ import { parse } from "valibot";
 import { fetcher } from "../../shared/utils/fetcher";
 import { HttpError } from "../../shared/utils/http-error";
 import { cleanProfiles, profileError } from "../modules/settings/profiles-data";
-import { ProfileSchema, type Profile } from "../types";
+import { type Profile, ProfileSchema } from "../types";
 
 // Drafts survive tab changes. Refreshing server definitions/usage must not
 // discard edits or the pending disk-write acknowledgement.
@@ -163,8 +163,7 @@ export async function saveProfiles(values: readonly Profile[] = profiles.draft):
   } catch (error) {
     if (error instanceof HttpError && error.status === 500) {
       const body = error.data as
-        | { code?: string; applied?: boolean; profiles?: unknown[] }
-        | undefined;
+        { code?: string; applied?: boolean; profiles?: unknown[] } | undefined;
       if (
         body?.code === "PERSISTENCE_FAILED" &&
         body.applied === true &&

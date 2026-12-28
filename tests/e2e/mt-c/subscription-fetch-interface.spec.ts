@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Profile, Subscription } from "../../../src/mt-c/types";
 import { mockBackgroundApi } from "./fixtures/background-api";

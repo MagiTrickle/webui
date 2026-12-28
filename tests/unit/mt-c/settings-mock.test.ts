@@ -1,6 +1,6 @@
 import { test } from "bun:test";
-import assert from "node:assert/strict";
 import { Hono } from "hono";
+import assert from "node:assert/strict";
 
 import { registerMockSettingsRoutes } from "../../../dev/settings-mock.ts";
 import type { ServerConfig } from "../../../src/mt-c/modules/config-transfer/adapter.ts";

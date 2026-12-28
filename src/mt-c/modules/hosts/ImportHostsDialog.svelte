@@ -6,12 +6,12 @@
     namedRule,
     RuleListParserClient,
   } from "../../../shared/modules/groups/rule-list-parser-client";
-  import { RULE_TYPES, type Rule } from "../../types";
+  import { type Rule, RULE_TYPES } from "../../types";
   import {
-    HostsDataError,
-    isHostRuleType,
     type HostGroupEditor,
     type HostGroupImport,
+    HostsDataError,
+    isHostRuleType,
   } from "./hosts-data";
 
   type Props = {

@@ -74,9 +74,8 @@ test("100k rule previews stay bounded while complete imported rules remain uniqu
 
 test("imported rule IDs retry collisions before exposing a duplicate identity", () => {
   const ids = ["11223344", "11223344", "22334455"];
-  const rules = buildImportedRules(
-    parseRuleList("first.test\nsecond.test", "auto"),
-    () => ids.shift()!,
+  const rules = buildImportedRules(parseRuleList("first.test\nsecond.test", "auto"), () =>
+    ids.shift()!,
   );
   assert.deepEqual(
     rules.map((rule) => rule.id),

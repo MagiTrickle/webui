@@ -2,11 +2,11 @@ import { test } from "bun:test";
 
 import {
   formatLogs,
+  type LogEntry,
   logLevel,
   logText,
   logTokens,
   matchesLog,
-  type LogEntry,
 } from "../../../src/mt-c/modules/logs/log-view.ts";
 
 function equal(actual: unknown, expected: unknown) {

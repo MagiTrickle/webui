@@ -4,3 +4,21 @@ bun = true
 [test]
 root = "./tests/unit"
 preload = ["./tests/mocks/setup.ts"]
+
+[fmt]
+printWidth = 100
+tabWidth = 2
+semi = true
+endOfLine = "lf"
+svelte = true
+
+[fmt.sortImports]
+groups = [
+  ["builtin", "external", "subpath"],
+  "svelte",
+  ["parent", "sibling", "index"],
+]
+customGroups = [
+  { groupName = "svelte", elementNamePattern = ["**/*.svelte", "*.svelte"] },
+]
+newlinesBetween = true

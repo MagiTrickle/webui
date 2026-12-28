@@ -14,13 +14,13 @@
   } from "../../data/profiles.svelte";
   import { updatesStore } from "../../data/updates.svelte";
   import ConfigTransferDialog from "../../modules/config-transfer/ConfigTransferDialog.svelte";
-  import { notifyGroupSave, type GroupsStore } from "../../modules/groups/groups.svelte";
+  import { type GroupsStore, notifyGroupSave } from "../../modules/groups/groups.svelte";
   import GroupsView from "../../modules/groups/GroupsView.svelte";
   import HostsView from "../../modules/hosts/HostsView.svelte";
   import SettingsPanel from "../../modules/settings/SettingsPanel.svelte";
   import {
-    validateSubscriptionUrl,
     type SubscriptionsStore,
+    validateSubscriptionUrl,
   } from "../../modules/subscriptions/subscriptions.svelte";
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
 
@@ -34,10 +34,10 @@
     configForApply,
     decodePortable,
     profilesWithUsage,
-    snapshotFromServer,
-    subscriptionEditorsForImport,
     type SavedSubscription,
     type ServerSnapshot,
+    snapshotFromServer,
+    subscriptionEditorsForImport,
     type TransferPolicy,
   } from "../../modules/config-transfer/adapter";
   import {
@@ -48,18 +48,18 @@
     type PolicyDraftSource,
   } from "../../modules/config-transfer/context";
   import {
+    type PendingImportDraft,
     projectImportDraft,
     rebaseImportDraft,
     stageImportDraft,
-    type PendingImportDraft,
   } from "../../modules/config-transfer/draft";
   import {
     copy,
     exportSnapshot,
     fingerprint,
-    sameConfiguration,
     type ImportPlan,
     type PortableConfig,
+    sameConfiguration,
     type Section,
     type Snapshot,
   } from "../../modules/config-transfer/model";

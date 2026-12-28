@@ -2,17 +2,17 @@ import {
   array,
   boolean,
   fallback,
+  type InferOutput,
   number,
   object,
   optional,
   string,
-  type InferOutput,
 } from "valibot";
 
 import {
   groupFields,
-  subscriptionFields,
   RuleSchema as SubscriptionRuleSchema,
+  subscriptionFields,
 } from "../shared/schemas";
 import {
   DEFAULT_GROUP_PRIORITY,

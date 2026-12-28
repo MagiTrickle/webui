@@ -2,12 +2,12 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 
 import {
+  type BuildInfo,
   candidate,
   compareVersions,
   pickRelease,
-  releaseWeb,
-  type BuildInfo,
   type Release,
+  releaseWeb,
   type UpdateConfig,
   type UpdateStatus,
 } from "../../../src/shared/modules/updates/releases.ts";

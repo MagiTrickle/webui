@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import type { UpdateStatus } from "../../../src/mt-c/modules/updates/releases";
 import { generalSettings } from "../../mocks/general-settings";

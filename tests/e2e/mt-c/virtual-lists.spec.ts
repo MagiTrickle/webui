@@ -1,5 +1,5 @@
+import { expect, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
 
 import type { Group, Subscription } from "../../../src/mt-c/types";
 import { generalServerConfig } from "../../mocks/general-settings";

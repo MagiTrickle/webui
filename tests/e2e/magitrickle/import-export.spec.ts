@@ -1,5 +1,5 @@
-import fs from "fs";
 import { expect, test } from "@playwright/test";
+import fs from "fs";
 
 import { GroupsPage } from "./pages/GroupsPage";
 

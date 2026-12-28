@@ -1,6 +1,6 @@
 import { test } from "bun:test";
-import assert from "node:assert/strict";
 import { Hono } from "hono";
+import assert from "node:assert/strict";
 
 import { registerMockPolicyRoutes } from "../../../dev/keenetic-policy-mock.ts";
 

@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { getContext, tick, type Snippet } from "svelte";
+  import { getContext, type Snippet, tick } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";

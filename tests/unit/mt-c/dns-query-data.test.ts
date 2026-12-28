@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { dnsQueryType, type DnsQuery } from "../../../src/mt-c/modules/settings/dns/data";
+import { type DnsQuery, dnsQueryType } from "../../../src/mt-c/modules/settings/dns/data";
 import { filterDnsQueries, groupDnsQueries } from "../../../src/shared/modules/journal/data";
 
 const rows: DnsQuery[] = [

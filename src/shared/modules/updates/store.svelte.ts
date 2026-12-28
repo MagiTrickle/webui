@@ -1,15 +1,15 @@
 import { fetcher } from "../../utils/fetcher";
 import { HttpError } from "../../utils/http-error";
 import {
+  type BuildInfo,
   candidate,
   compareVersions,
   isActive,
   parseBuildInfo,
   parseStatus,
   parseVersion,
-  ReleaseClient,
-  type BuildInfo,
   type Release,
+  ReleaseClient,
   type UpdateConfig,
   type UpdateStatus,
 } from "./releases";

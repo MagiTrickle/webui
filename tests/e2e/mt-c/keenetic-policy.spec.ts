@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import type { Profile } from "../../../src/mt-c/types";
 import { openMobileNavigation } from "./fixtures/navigation";

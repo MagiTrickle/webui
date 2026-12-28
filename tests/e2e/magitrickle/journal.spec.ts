@@ -1,6 +1,6 @@
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 type Match = {
   kind: "group" | "subscription";

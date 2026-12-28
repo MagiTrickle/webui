@@ -1,5 +1,5 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type {
   RuleListItem,

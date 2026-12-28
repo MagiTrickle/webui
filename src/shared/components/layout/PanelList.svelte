@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setContext, tick, untrack, type Snippet } from "svelte";
+  import { setContext, type Snippet, tick, untrack } from "svelte";
   import { innerWidth } from "svelte/reactivity/window";
 
   import { SizeEstimate, type VirtualMeasurement } from "../../lib/virtual/size-estimate.svelte";

@@ -3,8 +3,8 @@
   import type { HTMLAttributes } from "svelte/elements";
 
   import {
-    settingsSection,
     type SectionControls,
+    settingsSection,
   } from "../../../shared/modules/settings/section-controls.svelte";
 
   type Props = HTMLAttributes<HTMLElement> & {

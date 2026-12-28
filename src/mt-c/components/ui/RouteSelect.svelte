@@ -11,9 +11,9 @@
     type ConfigTransferControls,
   } from "../../modules/config-transfer/context";
   import {
+    type RouteChoice,
     routeFromValue,
     routeValue,
-    type RouteChoice,
   } from "../../modules/settings/profiles-data";
 
   type Props = {

@@ -1,12 +1,12 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
-  normalizeHostAddress,
-  normalizeHostPattern,
   type HostGroup,
   type HostSubscription,
   type HostSubscriptionOverride,
   type HostSubscriptionRule,
+  normalizeHostAddress,
+  normalizeHostPattern,
 } from "../../../src/mt-c/modules/hosts/hosts-data";
 import type { Group, Subscription } from "../../../src/mt-c/types";
 import { generalSettings } from "../../mocks/general-settings";
@@ -1574,8 +1574,8 @@ test("per-rule IP fields fit full IPv6 and keep column geometry on desktop and m
     if (width === 1280) {
       const offsets = await card.evaluate((node) => {
         const headers = [...node.querySelectorAll(".group-rules-header-column")].slice(1, 4);
-        const cells = [".name", ".pattern", ".type"].map(
-          (selector) => node.querySelector(`.rule-row ${selector}`)!,
+        const cells = [".name", ".pattern", ".type"].map((selector) =>
+          node.querySelector(`.rule-row ${selector}`)!,
         );
         return headers.map((header, index) =>
           Math.abs(header.getBoundingClientRect().left - cells[index].getBoundingClientRect().left),

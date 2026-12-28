@@ -10,7 +10,7 @@
   import HostSubscriptionsView from "./HostSubscriptionsView.svelte";
 
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
-  import { HostsDataError, type HostsConfig } from "./hosts-data";
+  import { type HostsConfig, HostsDataError } from "./hosts-data";
   import { retainHostsDraft, retainHostSubscriptionsDraft } from "./hosts-draft";
 
   let { active = true, selected = $bindable("groups") }: { active?: boolean; selected?: string } =

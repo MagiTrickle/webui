@@ -9,8 +9,8 @@ import {
 import {
   assertPlanCurrent,
   copy,
-  planImport,
   type ImportOptions,
+  planImport,
   type Snapshot,
 } from "../../../src/mt-c/modules/config-transfer/model";
 

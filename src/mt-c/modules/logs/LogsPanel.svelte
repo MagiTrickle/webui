@@ -18,7 +18,7 @@
     ScrollToBottom,
     WrapText,
   } from "../../../shared/components/ui/icons";
-  import { LOG_LEVELS, logLevel, logText, logTokens, matchesLog, type LogEntry } from "./log-view";
+  import { LOG_LEVELS, type LogEntry, logLevel, logText, logTokens, matchesLog } from "./log-view";
 
   type Props = {
     active?: boolean;

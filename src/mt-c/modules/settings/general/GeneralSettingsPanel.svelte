@@ -23,17 +23,17 @@
   } from "../../config-transfer/context";
   import {
     changesWebAccess,
+    type DraftField,
     fieldForPath,
     formatInterfaceNames,
+    type GeneralDraft,
     logLevels,
     parseInterfaceNames,
+    type SwitchField as SwitchKey,
+    type TextField,
     UINT32_MAX,
     webTarget,
     webTargetUrl,
-    type DraftField,
-    type GeneralDraft,
-    type SwitchField as SwitchKey,
-    type TextField,
   } from "./config";
 
   type Props = { active: boolean; pageSaving?: boolean };

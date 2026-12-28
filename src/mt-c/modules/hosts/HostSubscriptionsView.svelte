@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, setContext, tick, untrack, type Snippet } from "svelte";
+  import { getContext, setContext, type Snippet, tick, untrack } from "svelte";
 
   import PageControls from "../../../shared/components/layout/PageControls.svelte";
   import PanelList from "../../../shared/components/layout/PanelList.svelte";
@@ -12,8 +12,8 @@
     intervalOptions,
   } from "../subscriptions/components/SubscriptionPanel.svelte";
   import {
-    SUBSCRIPTIONS_STORE_CONTEXT,
     type SubscriptionDropSlotData,
+    SUBSCRIPTIONS_STORE_CONTEXT,
   } from "../subscriptions/subscriptions.svelte";
   import type { HostSubscriptionsStore } from "./hosts.svelte";
 
@@ -25,12 +25,12 @@
   import { isFetchInterface } from "../../utils/fetch-interface";
   import { CONFIG_TRANSFER_CONTEXT, type ConfigTransferControls } from "../config-transfer/context";
   import {
+    type HostSubscriptionRule,
+    type HostSubscriptionRuleEditor,
     hostSubscriptionValidationError,
     readHostSubscriptionRules,
     validHostIPv4,
     validHostsUrl,
-    type HostSubscriptionRule,
-    type HostSubscriptionRuleEditor,
   } from "./hosts-data";
 
   let {

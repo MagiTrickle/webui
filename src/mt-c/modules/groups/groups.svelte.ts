@@ -28,11 +28,11 @@ import type { SaveValidationTarget } from "../rules/save-validation";
 import {
   compactGroups,
   GroupResponseError,
+  type GroupsReply,
   indexGroupRules,
   isBlankGroupRule,
   prepareGroupSave,
   readGroups,
-  type GroupsReply,
 } from "./group-payload";
 import {
   restoreGroupRulesOrder as restoreGroupRulesOrderData,

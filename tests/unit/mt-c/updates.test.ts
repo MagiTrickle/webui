@@ -2,6 +2,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 
 import {
+  type BuildInfo,
   candidate,
   compareVersions,
   parseBuildInfo,
@@ -9,11 +10,10 @@ import {
   parseStatus,
   parseVersion,
   pickRelease,
+  type Release,
   RELEASE_API,
   RELEASE_WEB,
   ReleaseClient,
-  type BuildInfo,
-  type Release,
   type UpdateStatus,
 } from "../../../src/mt-c/modules/updates/releases.ts";
 

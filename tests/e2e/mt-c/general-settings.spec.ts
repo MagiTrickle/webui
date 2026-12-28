@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
-import { mockRequiresDnsRestart, type MockGeneralSettings } from "../../../dev/settings-mock";
+import { type MockGeneralSettings, mockRequiresDnsRestart } from "../../../dev/settings-mock";
 import type { Profile } from "../../../src/mt-c/types";
 import { generalServerConfig, generalSettings } from "../../mocks/general-settings";
 import { openMobileNavigation } from "./fixtures/navigation";

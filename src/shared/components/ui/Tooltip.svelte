@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack, type Snippet } from "svelte";
+  import { onDestroy, type Snippet, untrack } from "svelte";
 
   import { hide, show, updateFor } from "../../lib/tooltip/tooltip.svelte";
 

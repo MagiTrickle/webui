@@ -6,7 +6,7 @@
 
   import { toast } from "../../utils/events";
   import type { RuleListItem } from "./rule-list-parser";
-  import { RuleListParserClient, type CreateRule } from "./rule-list-parser-client";
+  import { type CreateRule, RuleListParserClient } from "./rule-list-parser-client";
 
   type Props = {
     groupId: string | null;

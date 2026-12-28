@@ -1,8 +1,8 @@
 import {
+  type Collections,
   copy,
   diffSnapshots,
   fingerprint,
-  type Collections,
   type ImportPlan,
   type Section,
   type Snapshot,
