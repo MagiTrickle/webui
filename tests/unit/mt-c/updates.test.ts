@@ -214,7 +214,7 @@ test("page-load fetch is shared by both channels and never sends router credenti
   let tag = "0.8.3";
   const client = new ReleaseClient(async (url, options) => {
     calls++;
-    assert.equal(String(url), `${RELEASE_API}?per_page=100`);
+    assert.equal(String(url), `${RELEASE_API}?per_page=2`);
     assert.equal(options?.credentials, "omit");
     assert.equal(options?.cache, "no-store");
     assert.equal(new Headers(options?.headers).has("Authorization"), false);
@@ -298,26 +298,166 @@ test("simultaneous stable/dev requests share a fetch; channel switching stays lo
   assert.equal(calls, 1);
 });
 
-test("the shared fetch selects by published date beyond the first 20 entries", async () => {
-  const older = { ...release("2.0.0"), published_at: "2026-10-01T00:00:00Z" };
-  const later = { ...release("1.1.0"), published_at: "2026-10-03T00:00:00Z" };
-  const preview = {
-    ...release("3.0.0"),
-    prerelease: true,
-    published_at: "2026-10-04T00:00:00Z",
-  };
-  assert.equal(pickRelease([older, later, preview], false)?.tag_name, "1.1.0");
-  assert.equal(pickRelease([older, later, preview], true)?.tag_name, "3.0.0");
-
-  const list = Array.from({ length: 30 }, () => ({ ...older, prerelease: true }));
-  list.push(later);
-  let calls = 0;
-  const client = new ReleaseClient(async (url) => {
-    assert.equal(String(url), `${RELEASE_API}?per_page=100`);
-    calls++;
-    return new Response(JSON.stringify(list));
+function pagedClient(list: Release[]) {
+  const pages: string[] = [];
+  const client = new ReleaseClient(async (url, options) => {
+    const query = new URL(String(url)).searchParams;
+    const size = Number(query.get("per_page"));
+    const page = Number(query.get("page") ?? "1");
+    const offset = (page - 1) * size;
+    pages.push(query.toString());
+    assert.equal(options?.credentials, "omit");
+    assert.equal(new Headers(options?.headers).has("Authorization"), false);
+    return new Response(JSON.stringify(list.slice(offset, offset + size)));
   });
-  assert.equal((await client.latest(false)).release?.tag_name, "1.1.0");
-  assert.equal((await client.latest(true)).release?.tag_name, "1.1.0");
-  assert.equal(calls, 1);
+  return { client, pages };
+}
+
+const allPages = [
+  "per_page=2",
+  "per_page=2&page=2",
+  "per_page=4&page=2",
+  "per_page=8&page=2",
+  "per_page=16&page=2",
+  "per_page=32&page=2",
+  "per_page=32&page=3",
+  "per_page=4&page=25",
+];
+
+test("two stable releases suffice until dev is selected; an older beta never wins", async () => {
+  const current = release("1.2.0");
+  const older = { ...release("1.1.0"), published_at: "2026-10-09T00:00:00Z" };
+  const beta = { ...older, prerelease: true };
+  const { client, pages } = pagedClient([
+    current,
+    older,
+    beta,
+    older,
+    { ...beta, published_at: "2026-10-15T00:00:00Z" },
+  ]);
+  assert.equal((await client.latest(false)).release?.tag_name, "1.2.0");
+  assert.equal(client.cached(true), null);
+  assert.deepEqual(pages, allPages.slice(0, 1));
+  assert.equal((await client.latest(true)).release?.tag_name, "1.2.0");
+  await client.latest(false);
+  await client.latest(true);
+  assert.deepEqual(pages, allPages.slice(0, 2));
+});
+
+test("stable and dev share pages and stop independently when the requested channel appears", async () => {
+  const stable = release("1.1.0");
+  const beta = { ...release("1.2.0"), prerelease: true, published_at: "2026-10-11T00:00:00Z" };
+  const { client, pages } = pagedClient([stable, stable, beta, stable]);
+  const results = await Promise.all([
+    client.latest(true),
+    client.latest(false),
+    client.latest(true),
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.release?.tag_name),
+    ["1.2.0", "1.1.0", "1.2.0"],
+  );
+  assert.deepEqual(pages, allPages.slice(0, 2));
+  const onlyBeta = pagedClient([beta, beta, stable]);
+  assert.equal((await onlyBeta.client.latest(true)).release?.tag_name, "1.2.0");
+  assert.equal(onlyBeta.pages.length, 1);
+  assert.equal((await onlyBeta.client.latest(false)).release?.tag_name, "1.1.0");
+  assert.deepEqual(onlyBeta.pages, allPages.slice(0, 2));
+});
+
+test("a missing channel stops at a short page or at 100, never fetching record 101", async () => {
+  const beta = { ...release(), prerelease: true };
+  const short = pagedClient([beta, beta, beta]);
+  assert.equal((await short.client.latest(false)).release, null);
+  assert.equal(short.client.cached(false)?.release, null);
+  assert.deepEqual(short.pages, allPages.slice(0, 2));
+  const full = pagedClient([...Array<Release>(100).fill(release()), beta]);
+  assert.equal((await full.client.latest(true)).release?.tag_name, "0.8.3");
+  assert.deepEqual(full.pages, allPages);
+});
+
+test("all 100 releases may exceed 4 MiB together, with stable at the end", async () => {
+  const body = "я".repeat(26000);
+  const beta = {
+    ...release("1.1.0"),
+    prerelease: true,
+    body,
+    published_at: "2026-10-11T00:00:00Z",
+  };
+  const list = Array.from({ length: 99 }, (_, i) => ({ ...beta, id: i + 1 }));
+  const stable = { ...release("1.0.0"), id: 100, body };
+  assert.ok(new TextEncoder().encode(JSON.stringify(list)).byteLength > 4 * 1024 * 1024);
+  const { client, pages } = pagedClient([...list, stable]);
+  assert.equal((await client.latest(false)).release?.id, 100);
+  assert.equal((await client.latest(true)).release?.id, 1);
+  assert.deepEqual(pages, allPages);
+});
+
+test("failed continuations never expose partial dev results or erase a completed stable check", async () => {
+  for (const status of [200, 429, 503]) {
+    let calls = 0;
+    const client = new ReleaseClient(async () => {
+      if (++calls === 1) return new Response(JSON.stringify([release(), release()]));
+      return new Response("[" + JSON.stringify({ ...release(), prerelease: true }), { status });
+    });
+    await client.latest(false);
+    await assert.rejects(client.latest(true));
+    assert.equal(client.cached(true), null);
+    assert.equal((await client.latest(false)).release?.tag_name, "0.8.3");
+    if (status === 429) await assert.rejects(client.latest(true), /rate limit/);
+    assert.equal(calls, 2);
+  }
+});
+
+test("mt-c ignores asset timestamps when checking previews, just like its installer", async () => {
+  const old = { ...release("1.0.0"), prerelease: true };
+  old.assets[0].updated_at = "2026-12-01T00:00:00Z";
+  const current = { ...release("1.0.1"), published_at: "2026-11-01T00:00:00Z" };
+  const list = [old, current, { ...current, tag_name: "1.0.2" }];
+  const { client } = pagedClient(list);
+  assert.equal((await client.latest(true)).release?.tag_name, "1.0.1");
+  assert.equal(pickRelease(list, true)?.tag_name, "1.0.1");
+});
+
+test("release strings, escapes, braces and UTF-8 can cross every chunk boundary", async () => {
+  const body = 'Обновление 😀 },{ ] [{ " \\\\ \\" }';
+  const list = [{ ...release(), body, nested: [{ text: body }] }, { draft: true }];
+  const bytes = new TextEncoder().encode(" \t" + JSON.stringify(list, null, 2) + "\r\n");
+  let i = 0;
+  const client = new ReleaseClient(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (i === bytes.length) controller.close();
+            else controller.enqueue(bytes.slice(i, ++i));
+          },
+        }),
+      ),
+  );
+  assert.equal((await client.latest(false)).release?.body, body);
+});
+
+test("a partial, malformed or over-budget list never exposes an earlier candidate", async () => {
+  const item = JSON.stringify(release());
+  for (const raw of [
+    "",
+    "{}",
+    "[,]",
+    "[null]",
+    "[" + item,
+    "[" + item + ",]",
+    "[" + item + item + "]",
+    "[" + item + ",{bad}]",
+    "[" + item + "][]",
+    "[" + item + "]\0",
+    JSON.stringify(Array(3).fill(release())),
+    JSON.stringify(Array(101).fill(release())),
+    JSON.stringify([release(), { draft: true, body: "я".repeat(2 * 1024 * 1024) }]),
+  ]) {
+    const client = new ReleaseClient(async () => new Response(raw));
+    await assert.rejects(client.latest(false), /Invalid release metadata/);
+    assert.equal(client.cached(true), null);
+    assert.equal(client.cached(false), null);
+  }
 });

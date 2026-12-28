@@ -15,6 +15,7 @@ const { values } = parseArgs({
     "fixture-url": { type: "string" },
     "output-dir": { type: "string" },
     "browser-path": { type: "string" },
+    bootstrap: { type: "boolean" },
   },
   strict: true,
 });
@@ -39,12 +40,15 @@ page.on("pageerror", (error) => browserErrors.push(error.message));
 
 // The installed release may still request the repository's pre-transfer URL.
 for (const api of [RELEASE_API, "https://api.github.com/repos/dan0102dan/mt-c/releases"]) {
-  const endpoint = new URL(api + "?per_page=100");
-  await page.route(endpoint.href, async (route) => {
-    const response = await fetch(new URL(endpoint.pathname + endpoint.search, fixture));
-    assert.equal(response.status, 200, "release fixture must be reachable");
-    await route.fulfill({ contentType: "application/json", body: await response.text() });
-  });
+  await page.route(
+    (url) => url.origin + url.pathname === api,
+    async (route) => {
+      const endpoint = new URL(route.request().url());
+      const response = await fetch(new URL(endpoint.pathname + endpoint.search, fixture));
+      assert.equal(response.status, 200, "release fixture must be reachable");
+      await route.fulfill({ contentType: "application/json", body: await response.text() });
+    },
+  );
 }
 
 async function info() {
@@ -80,17 +84,19 @@ async function record(name: string) {
   await page.screenshot({ path: resolve(output, `${name}.png`), fullPage: true });
 }
 
-try {
+async function upgrade(targetVersion: string) {
   await page.goto(router.href, { waitUntil: "domcontentloaded" });
   const previous = await info();
   assert.equal(previous.can_install, true, previous.reason);
   assert.notEqual(
     previous.installed_version,
-    "999.999.999",
+    targetVersion,
     "start with the actual previous release",
   );
-  let popup = await openPopup(page);
-  await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
+  const popup = await openPopup(page);
+  await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled({
+    timeout: 60000,
+  });
   await record("before-update");
   await popup.getByRole("button", { name: "Update", exact: true }).click();
 
@@ -106,20 +112,21 @@ try {
         message: "the real package manager installs the new router binary",
       },
     )
-    .toEqual({ version: "999.999.999", revision: 1 });
+    .toEqual({ version: targetVersion, revision: 1 });
   await expect(popup.getByRole("button", { name: "Up to date", exact: true })).toBeDisabled({
     timeout: 60000,
   });
   assert.equal(await page.evaluate(() => sessionStorage.getItem("mt-c.update-pending.v1")), null);
   await record("update-succeeded");
+}
 
-  // Load the UI which was installed by the real first update, then publish an
-  // invalid package archive with a valid digest to reach opkg/apk itself.
-  await page.reload({ waitUntil: "domcontentloaded" });
+async function checkRecovery() {
+  // Switch before reloading so the newly installed UI never paginates
+  // across two different fixtures. A valid digest lets us reach opkg/apk.
   const changed = await fetch(new URL("/scenario/failure", fixture), { method: "POST" });
   assert.equal(changed.status, 200);
   await page.reload({ waitUntil: "domcontentloaded" });
-  popup = await openPopup(page);
+  let popup = await openPopup(page);
   await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
   await popup.getByRole("button", { name: "Update", exact: true }).click();
   await expect
@@ -270,6 +277,11 @@ try {
   assert.equal(restoredHook.output, hookOutput);
   assert.equal(await page.evaluate(() => Reflect.get(window, "mtciUnsafe")), undefined);
   await record("hook-failure-after-reload");
+}
+
+try {
+  await upgrade(values.bootstrap ? "999.999.998" : "999.999.999");
+  if (!values.bootstrap) await checkRecovery();
   assert.deepEqual(browserErrors, [], "the update UI must remain usable");
 } catch (error) {
   await record("test-failed").catch(() => undefined);
