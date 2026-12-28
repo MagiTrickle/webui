@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 async function mockHeader(page: Page, auth = false) {
   const responses: Record<string, unknown> = {

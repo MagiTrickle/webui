@@ -1,5 +1,5 @@
 <script lang="ts" generics="Rule extends { id: string }">
-  import { getContext, onMount, tick, type Snippet } from "svelte";
+  import { getContext, onMount, type Snippet, tick } from "svelte";
   import { innerWidth } from "svelte/reactivity/window";
 
   import { SizeEstimate } from "../../lib/virtual/size-estimate.svelte";

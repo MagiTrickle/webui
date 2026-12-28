@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 
 import {
   hostGroupToEditor,
+  type HostRuleListType,
   HostsDataError,
   parseHostGroupImport,
   serializeHostRules,
-  type HostRuleListType,
 } from "../../../src/mt-c/modules/hosts/hosts-data";
 import { parseHostRuleList } from "../../../src/mt-c/modules/hosts/hosts-rule-list-parser";
 import {

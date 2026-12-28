@@ -11,7 +11,7 @@
   import SubscriptionsView from "../../modules/subscriptions/SubscriptionsView.svelte";
 
   import { overlay, toast } from "../../../shared/utils/events";
-  import { parseConfig, type Group, type Subscription } from "../../types";
+  import { type Group, parseConfig, type Subscription } from "../../types";
 
   const APP_TITLE = import.meta.env.VITE_APP_TITLE;
   const { tabs } = navigation;

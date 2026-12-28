@@ -1,6 +1,6 @@
 import { test } from "bun:test";
-import assert from "node:assert/strict";
 import { Hono } from "hono";
+import assert from "node:assert/strict";
 
 import { registerMockDnsRoutes } from "../../../dev/dns-mock.ts";
 import { parseCaptureState } from "../../../src/mt-c/modules/settings/dns/history.ts";

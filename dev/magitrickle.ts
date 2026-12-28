@@ -7,9 +7,9 @@ import { streamSSE } from "hono/streaming";
 import type { JournalEntry } from "../src/magitrickle/modules/journal/types.ts";
 import type { Group, Interfaces } from "../src/magitrickle/types.ts";
 import {
+  type CaptureState,
   DNS_HISTORY_MEMORY_LIMIT,
   MAX_DNS_CAPACITY,
-  type CaptureState,
 } from "../src/shared/modules/journal/capture.ts";
 import {
   DEFAULT_GROUP_PRIORITY,

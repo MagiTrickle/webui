@@ -1,10 +1,10 @@
+import { chromium, expect, type Page } from "@playwright/test";
 /** Run against an actual router emulator; only browser GitHub metadata is routed
  * to the local release fixture. Router APIs and both package managers stay real. */
 import { strict as assert } from "node:assert";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium, expect, type Page } from "@playwright/test";
 
 import { parseBuildInfo, parseStatus, RELEASE_API } from "../../src/mt-c/modules/updates/releases";
 

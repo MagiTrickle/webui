@@ -1,4 +1,4 @@
-import { sortPatterns, type SortDirection } from "../../shared/utils/rule-sorter";
+import { type SortDirection, sortPatterns } from "../../shared/utils/rule-sorter";
 import type { Rule } from "../types";
 
 export type { SortDirection };

@@ -1,6 +1,7 @@
 import {
   array,
   boolean,
+  type InferOutput,
   number,
   object,
   optional,
@@ -9,7 +10,6 @@ import {
   pipe,
   regex,
   string,
-  type InferOutput,
 } from "valibot";
 
 import { HttpError } from "../../../shared/utils/http-error";

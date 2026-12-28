@@ -1,5 +1,5 @@
 <script lang="ts" generics="Preview extends { count: number; types: Record<string, number> }">
-  import { onDestroy, type Component } from "svelte";
+  import { type Component, onDestroy } from "svelte";
 
   import Button from "../../components/ui/Button.svelte";
   import GenericDialog from "../../components/ui/GenericDialog.svelte";

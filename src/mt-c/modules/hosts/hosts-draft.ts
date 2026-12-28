@@ -1,10 +1,10 @@
 import {
+  type HostSubscription,
+  type HostSubscriptionOverride,
   normalizeHostAddress,
   normalizeHostDomain,
   validHostIPv4,
   validHostIPv6,
-  type HostSubscription,
-  type HostSubscriptionOverride,
 } from "./hosts-data";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

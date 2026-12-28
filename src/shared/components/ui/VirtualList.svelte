@@ -8,15 +8,15 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
 
   import { VirtualLayout } from "../../lib/virtual/layout";
   import { VirtualRowPool } from "../../lib/virtual/pool";
   import {
     requestVirtualFrame,
     subscribeVirtualViewport,
-    virtualViewport,
     type VirtualViewport,
+    virtualViewport,
   } from "../../lib/virtual/viewport";
 
   type Props = {

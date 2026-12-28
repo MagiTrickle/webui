@@ -1,11 +1,11 @@
 import {
-  releaseApi,
-  releaseWeb,
+  type BuildInfo,
   candidate as sharedCandidate,
   pickRelease as sharedPickRelease,
-  ReleaseClient as SharedReleaseClient,
-  type BuildInfo,
   type Release,
+  releaseApi,
+  ReleaseClient as SharedReleaseClient,
+  releaseWeb,
   type UpdateConfig,
   type UpdateStatus,
 } from "../../../shared/modules/updates/releases";

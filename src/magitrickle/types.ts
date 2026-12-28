@@ -1,4 +1,4 @@
-import { array, fallback, object, optional, parse, string, type InferOutput } from "valibot";
+import { array, fallback, type InferOutput, object, optional, parse, string } from "valibot";
 
 import { groupFields, RuleSchema, subscriptionFields } from "../shared/schemas";
 import {

@@ -1,6 +1,6 @@
+import { expect, type Locator, type Page, test as base } from "@playwright/test";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 import { openMobileNavigation } from "./fixtures/navigation";
 

@@ -8,9 +8,9 @@ import {
   diffSnapshots,
   exportSnapshot,
   fingerprint,
+  type ImportOptions,
   planImport,
   sections,
-  type ImportOptions,
   type Snapshot,
 } from "../../../src/mt-c/modules/config-transfer/model";
 

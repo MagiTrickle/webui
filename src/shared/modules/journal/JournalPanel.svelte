@@ -1,6 +1,6 @@
 <script lang="ts" generics="Q extends JournalQuery">
   import { Popover } from "bits-ui";
-  import { untrack, type Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { innerWidth } from "svelte/reactivity/window";
 
@@ -23,17 +23,17 @@
   import { Add, Clear, List, ListOrdered, MoveDown, Pause, Play } from "../../components/ui/icons";
   import { dnsQueryLabel, dnsTypeColor } from "../../utils/dns-type";
   import {
+    type DnsTimeSort,
     filterDnsQueries,
     groupDnsQueries,
-    nextDnsTimeSort,
-    sortDnsByCount,
-    sortDnsByDomain,
-    sortDnsByTime,
-    type DnsTimeSort,
     type JournalAddition,
     type JournalQuery,
     type JournalRules,
+    nextDnsTimeSort,
     type RuleSource,
+    sortDnsByCount,
+    sortDnsByDomain,
+    sortDnsByTime,
   } from "./data";
   import { matchesJournalRule } from "./suggestions";
 

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { createDnsHistory } from "../../../src/mt-c/modules/settings/dns/history.ts";
 import {
   createSnapshotReceiver,
-  subscribeDnsQueries,
   type StreamEvent,
+  subscribeDnsQueries,
 } from "../../../src/mt-c/modules/settings/dns/stream.ts";
 
 const event = (name: string, value: unknown): StreamEvent => ({

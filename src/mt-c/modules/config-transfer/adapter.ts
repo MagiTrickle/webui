@@ -1,10 +1,10 @@
 import { parse } from "valibot";
 
 import {
-  GroupSchema,
-  ProfileSchema,
   type Group,
+  GroupSchema,
   type Profile,
+  ProfileSchema,
   type Subscription,
 } from "../../types";
 import { randomId } from "../../utils/defaults";
@@ -15,9 +15,9 @@ import {
   buildHostSubscriptions,
   decodeHostsConfig,
   hostGroupToEditor,
-  hostSubscriptionToEditor,
   type HostsConfig,
   type HostSubscription,
+  hostSubscriptionToEditor,
 } from "../hosts/hosts-data";
 import { cleanProfiles } from "../settings/profiles-data";
 import {

@@ -1,8 +1,8 @@
 import { requireAuthentication, token } from "../../../shared/data/auth.svelte";
 
 import { API_BASE, fetcher } from "../../../shared/utils/fetcher";
-import { subscribeApplicationLogs, type LogConnectionState } from "./connection";
-import { LogHistory, parseLogCapture, type LogCapture } from "./history";
+import { type LogConnectionState, subscribeApplicationLogs } from "./connection";
+import { type LogCapture, LogHistory, parseLogCapture } from "./history";
 
 /** Application lifetime, not tab lifetime. No file, localStorage or IndexedDB. */
 function createLogsStore() {

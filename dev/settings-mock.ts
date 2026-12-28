@@ -1,5 +1,5 @@
-import { isIP } from "node:net";
 import type { Hono } from "hono";
+import { isIP } from "node:net";
 
 import type { ServerConfig } from "../src/mt-c/modules/config-transfer/adapter.ts";
 import { fingerprint } from "../src/mt-c/modules/config-transfer/model";

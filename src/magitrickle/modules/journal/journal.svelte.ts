@@ -3,22 +3,17 @@ import { parse } from "valibot";
 import { token } from "../../../shared/data/auth.svelte";
 import { JournalBuffer } from "../../../shared/modules/journal/buffer.svelte";
 
-import { parseCaptureState, type CaptureState } from "../../../shared/modules/journal/capture";
+import { type CaptureState, parseCaptureState } from "../../../shared/modules/journal/capture";
 import type { JournalAddition, JournalQuery } from "../../../shared/modules/journal/data";
 import { JournalHistory } from "../../../shared/modules/journal/history";
 import { dnsTypeCode } from "../../../shared/utils/dns-type";
 import { API_BASE, fetcher, HttpError } from "../../../shared/utils/fetcher";
 import { clientHost } from "./format";
 import { SSEParser } from "./sse";
-import { JournalEntrySchema, type JournalEntry } from "./types";
+import { type JournalEntry, JournalEntrySchema } from "./types";
 
 export type JournalStatus =
-  | "idle"
-  | "connecting"
-  | "live"
-  | "reconnecting"
-  | "busy"
-  | "unavailable";
+  "idle" | "connecting" | "live" | "reconnecting" | "busy" | "unavailable";
 export type MatchFilter = "all" | "matched" | "unmatched";
 
 const RECONNECT_MIN_MS = 1000;

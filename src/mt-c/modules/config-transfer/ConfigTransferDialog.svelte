@@ -15,14 +15,14 @@
   import { unsupportedSettings } from "./adapter";
   import type { ImportPreview, PlannerRequest, PlannerResponse } from "./import-planner";
   import {
+    type Choice,
     conflictKey,
     hostsImportItems,
-    sections,
-    selectedHosts,
-    type Choice,
     type ImportPlan,
     type PortableConfig,
     type Section,
+    sections,
+    selectedHosts,
     type Snapshot,
   } from "./model";
 

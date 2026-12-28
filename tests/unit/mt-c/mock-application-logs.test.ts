@@ -1,6 +1,6 @@
 import { test } from "bun:test";
-import { strict as assert } from "node:assert";
 import { Hono } from "hono";
+import { strict as assert } from "node:assert";
 
 import { registerMockLogRoutes } from "../../../dev/logs-mock.ts";
 

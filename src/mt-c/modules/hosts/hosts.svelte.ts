@@ -13,12 +13,16 @@ import {
   appliedHostsConfig,
   buildHostGroups,
   buildHostSubscriptions,
+  type HostGroup,
+  type HostGroupEditor,
   hostGroupsSnapshot,
   hostGroupToEditor,
   hostGroupValidationError,
   hostRuleKey,
   hostRuleValidationError,
   HostsDataError,
+  type HostSubscription,
+  type HostSubscriptionEditor,
   hostSubscriptionNeedsSaveForSync,
   hostSubscriptionsSnapshot,
   hostSubscriptionToEditor,
@@ -30,10 +34,6 @@ import {
   validHostIPv4,
   validHostIPv6,
   validHostsUrl,
-  type HostGroup,
-  type HostGroupEditor,
-  type HostSubscription,
-  type HostSubscriptionEditor,
 } from "./hosts-data";
 import { retainHostsDraft, retainHostSubscriptionsDraft } from "./hosts-draft";
 

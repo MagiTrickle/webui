@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, tick, untrack, type Snippet } from "svelte";
+  import { getContext, type Snippet, tick, untrack } from "svelte";
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import EdgeNumberInput from "../../../../shared/components/ui/EdgeNumberInput.svelte";

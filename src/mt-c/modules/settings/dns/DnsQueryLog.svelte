@@ -11,14 +11,14 @@
   import type { GroupsStore } from "../../groups/groups.svelte";
   import type { SubscriptionsStore } from "../../subscriptions/subscriptions.svelte";
 
-  import { parseCaptureState, type CaptureState } from "../../../../shared/modules/journal/capture";
+  import { type CaptureState, parseCaptureState } from "../../../../shared/modules/journal/capture";
   import { journalRuleAdder } from "../../../../shared/modules/journal/data";
   import { API_BASE } from "../../../../shared/utils/fetcher";
   import { defaultRule } from "../../../utils/defaults";
-  import { groupDnsBursts, type DnsQuery } from "./data";
+  import { type DnsQuery, groupDnsBursts } from "./data";
   import { createDnsHistory } from "./history";
   import translations from "./ru.json";
-  import { subscribeDnsQueries, type StreamState } from "./stream";
+  import { type StreamState, subscribeDnsQueries } from "./stream";
 
   type Props = {
     active?: boolean;

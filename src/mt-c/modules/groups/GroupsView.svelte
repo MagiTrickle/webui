@@ -14,10 +14,10 @@
   import RouteSelect from "../../components/ui/RouteSelect.svelte";
   import GroupPanel from "./components/GroupPanel.svelte";
   import {
-    GROUPS_STORE_CONTEXT,
-    GroupsStore,
     type GroupDragData,
     type GroupDropSlotData,
+    GROUPS_STORE_CONTEXT,
+    GroupsStore,
   } from "./groups.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";

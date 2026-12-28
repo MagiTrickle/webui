@@ -429,8 +429,7 @@
           class:invalid={hasError || (triedSubmit && isEmpty)}
           onfocus={() => (editorFocused = true)}
           onpaste={onPaste}
-          onblur={onBlur}
-        ></textarea>
+          onblur={onBlur}></textarea>
       {/if}
       <div class="editor-focus-ring" aria-hidden="true"></div>
       {#if isParsing}

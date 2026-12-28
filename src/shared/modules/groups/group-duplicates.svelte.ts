@@ -1,7 +1,7 @@
 import type { RuleFocus } from "../rule-focus.svelte";
 
 import { CooperativeBudget } from "../../utils/cooperative-budget";
-import { DuplicateIndex, indexDuplicates, type Group, type Key, type Rule } from "./duplicates";
+import { DuplicateIndex, type Group, indexDuplicates, type Key, type Rule } from "./duplicates";
 
 export class GroupDuplicates<R extends Rule> {
   index = $state.raw(new DuplicateIndex());

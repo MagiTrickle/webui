@@ -2,6 +2,7 @@ import {
   array,
   boolean,
   check,
+  type InferOutput,
   integer,
   maxValue,
   minValue,
@@ -16,7 +17,6 @@ import {
   safeParse,
   strictObject,
   string,
-  type InferOutput,
 } from "valibot";
 
 import { HttpError } from "../../../../shared/utils/http-error";

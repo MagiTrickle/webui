@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createAuroraRenderer, type AuroraRenderer } from "../lib/aurora/renderer";
+  import { type AuroraRenderer, createAuroraRenderer } from "../lib/aurora/renderer";
 
   type Props = {
     root: HTMLDivElement | undefined;

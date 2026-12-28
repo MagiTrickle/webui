@@ -15,10 +15,10 @@
   import { navigation } from "../../data/navigation.svelte";
   import SubscriptionPanel from "./components/SubscriptionPanel.svelte";
   import {
-    SUBSCRIPTIONS_STORE_CONTEXT,
-    SubscriptionsStore,
     type SubscriptionDragData,
     type SubscriptionDropSlotData,
+    SUBSCRIPTIONS_STORE_CONTEXT,
+    SubscriptionsStore,
   } from "./subscriptions.svelte";
 
   import { droppable } from "../../../shared/lib/dnd";

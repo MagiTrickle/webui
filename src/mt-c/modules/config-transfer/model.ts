@@ -1,10 +1,10 @@
 import type { Group, Profile, Subscription } from "../../types";
 import {
   decodeHostsConfig,
-  hostsValidationError,
   type HostGroup,
   type HostsConfig,
   type HostSubscription,
+  hostsValidationError,
 } from "../hosts/hosts-data";
 import { profileError } from "../settings/profiles-data";
 import { webSettings } from "./web-settings";

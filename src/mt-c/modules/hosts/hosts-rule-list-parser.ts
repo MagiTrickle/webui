@@ -1,8 +1,8 @@
 import {
-  RULE_LIST_PREVIEW_LIMIT,
-  RULE_LIST_TEXT_LIMIT,
   type ParsedRuleLine,
   type ParsedRuleList,
+  RULE_LIST_PREVIEW_LIMIT,
+  RULE_LIST_TEXT_LIMIT,
   type RuleListType,
 } from "../../../shared/modules/groups/rule-list-parser";
 import { hostRuleKey, HostsDataError, isHostRuleType, parseHostImportLines } from "./hosts-data";

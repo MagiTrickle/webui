@@ -6,11 +6,13 @@ import {
   buildHostGroups,
   buildHostSubscriptions,
   decodeHostsConfig,
+  type HostGroup,
   hostGroupsSnapshot,
   hostGroupToEditor,
   hostGroupValidationError,
   hostRuleKey,
   HostsDataError,
+  type HostSubscription,
   hostSubscriptionNeedsSaveForSync,
   hostSubscriptionsSnapshot,
   hostSubscriptionToEditor,
@@ -30,8 +32,6 @@ import {
   validHostIPv6,
   validHostRulePattern,
   validHostsUrl,
-  type HostGroup,
-  type HostSubscription,
 } from "../../../src/mt-c/modules/hosts/hosts-data.ts";
 import { ipAddressColumnWidth } from "../../../src/mt-c/utils/ip-address-column.ts";
 import { HttpError } from "../../../src/shared/utils/http-error.ts";

@@ -1,14 +1,14 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { groupDnsBursts, type DnsQuery } from "../../../src/mt-c/modules/settings/dns/data";
+import { type DnsQuery, groupDnsBursts } from "../../../src/mt-c/modules/settings/dns/data";
 import {
+  type DnsTimeSort,
   groupDnsQueries,
   nextDnsTimeSort,
   sortDnsByCount,
   sortDnsByDomain,
   sortDnsByTime,
-  type DnsTimeSort,
 } from "../../../src/shared/modules/journal/data";
 
 const query = (id: number, time_ms: number, domain = `host${id}.example`): DnsQuery => ({

@@ -8,8 +8,8 @@ import {
   isDnsQuery,
   MAX_DNS_CAPACITY,
   MAX_EVENT_SIZE,
-  subscribeDnsQueries,
   type StreamEvent,
+  subscribeDnsQueries,
 } from "../../../src/mt-c/modules/settings/dns/stream.ts";
 
 const row = (id = 1) => ({

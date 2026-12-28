@@ -3,10 +3,10 @@ import { strict as assert } from "node:assert";
 
 import { parseHostRuleList } from "../../../src/mt-c/modules/hosts/hosts-rule-list-parser";
 import {
+  type ParsedRuleList,
   parseRuleList,
   RULE_LIST_TEXT_LIMIT,
   RuleListParserSession,
-  type ParsedRuleList,
   type RuleListRequest,
   type RuleListResponse,
   type RuleListType,

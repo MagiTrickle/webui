@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 async function loadGroups(page: Page, manyPanels: boolean) {
   const groups = Array.from({ length: manyPanels ? 1000 : 1 }, (_, index) => ({

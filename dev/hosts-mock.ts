@@ -5,12 +5,12 @@ import {
   buildHostSubscriptions,
   decodeHostsConfig,
   hostGroupToEditor,
-  hostSubscriptionToEditor,
-  parseHostsText,
-  validHostsUrl,
   type HostsConfig,
   type HostSubscription,
   type HostSubscriptionRule,
+  hostSubscriptionToEditor,
+  parseHostsText,
+  validHostsUrl,
 } from "../src/mt-c/modules/hosts/hosts-data.ts";
 import { isFetchInterface } from "../src/mt-c/utils/fetch-interface.ts";
 

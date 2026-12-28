@@ -1,6 +1,6 @@
 import { replacePlainRules, type ReplaceRules } from "../../../shared/modules/groups/rule-order";
 import { type Group, type Rule } from "../../types";
-import { sortRules, type SortDirection, type SortField } from "../../utils/rule-sorter";
+import { type SortDirection, type SortField, sortRules } from "../../utils/rule-sorter";
 
 export { restoreGroupRulesOrder } from "../../../shared/modules/groups/rule-order";
 

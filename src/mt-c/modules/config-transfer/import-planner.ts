@@ -1,15 +1,15 @@
 import { newProfileId } from "../settings/profiles-data";
 import {
+  type Choice,
   conflictKey,
   hostsImportItems,
-  planImport,
-  sections,
-  selectedHosts,
-  type Choice,
   type ImportCollection,
   type ImportPlan,
+  planImport,
   type PortableConfig,
   type Section,
+  sections,
+  selectedHosts,
   type Snapshot,
 } from "./model";
 

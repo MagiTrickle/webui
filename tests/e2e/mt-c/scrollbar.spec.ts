@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 async function expectDocumentScrolling(page: Page) {
   await expect(page.locator(".overlay-scrollbar")).toHaveCount(1);

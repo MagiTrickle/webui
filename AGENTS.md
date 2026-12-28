@@ -297,7 +297,7 @@ proxy. Пакетная вставка сохраняет исходный ма�
 
 ## 13. Форматирование и команды
 
-Следуй Prettier проекта: два пробела, LF, semicolons, настроенный порядок импортов.
+Следуй настройкам `bun fmt` из `bunfig.toml`: два пробела, LF, semicolons, настроенный порядок импортов.
 Форматируй изменённые файлы; `bun run format` переписывает многое и не нужен
 автоматически для небольшой задачи.
 
@@ -314,7 +314,7 @@ bun run test:e2e:mtc profiles.spec.ts
 
 По умолчанию сборка и E2E выбирают MagiTrickle. Браузер: `bun x --bun --no-install playwright install chromium`.
 `format:check` охватывает `src`, `tests`, `dev`; корневые файлы проверяй отдельно,
-например `bun x --bun --no-install prettier --check AGENTS.md`. Наличие CI-gate проверяй в workflow.
+например `bun fmt --check AGENTS.md`. Наличие CI-gate проверяй в workflow.
 
 Сценарии Keenetic помечай тегом `@entware_kn` в параметрах `test` или `test.describe`.
 `bun run test:e2e:mtc:kn` выбирает их, `bun run test:e2e:mtc` исключает.

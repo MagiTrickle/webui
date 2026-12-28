@@ -1,6 +1,6 @@
-import { parseCaptureState, type CaptureState } from "../../../../shared/modules/journal/capture";
+import { type CaptureState, parseCaptureState } from "../../../../shared/modules/journal/capture";
 import { JournalHistory } from "../../../../shared/modules/journal/history";
-import { dnsClientNames, normalizeDnsClient, type DnsQuery, type DnsQueryResponse } from "./data";
+import { dnsClientNames, type DnsQuery, type DnsQueryResponse, normalizeDnsClient } from "./data";
 import { applyDnsEvent, isDnsQuery, type StreamEvent } from "./stream";
 
 export { parseCaptureState, type CaptureState } from "../../../../shared/modules/journal/capture";

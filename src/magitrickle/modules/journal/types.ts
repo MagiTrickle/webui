@@ -1,12 +1,12 @@
 import {
   array,
   boolean,
+  type InferOutput,
   number,
   object,
   optional,
   picklist,
   string,
-  type InferOutput,
 } from "valibot";
 
 const AnswerSchema = object({
