@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { streamSSE } from "hono/streaming";
@@ -16,6 +15,7 @@ import {
   DEFAULT_SUBSCRIPTION_PRIORITY,
   withPriorityDefault,
 } from "../src/shared/utils/priority.ts";
+import { serveStatic } from "./serve-static.ts";
 
 const API_BASE = "/api/v1";
 
