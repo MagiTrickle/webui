@@ -1,4 +1,4 @@
-import { readReleaseList } from "./release-stream";
+import { readReleaseList, RELEASE_COUNT } from "./release-stream";
 
 /** GitHub is contacted by the browser, never by the routing daemon's timers. */
 export type UpdateConfig = {
@@ -7,6 +7,7 @@ export type UpdateConfig = {
   storagePrefix: string;
   allowPrereleaseTags?: boolean;
   publishedAtOnly?: boolean;
+  pagedReleases?: boolean;
   autoReload?: boolean;
 };
 
@@ -285,6 +286,7 @@ function consider(selection: Selection, value: unknown, publishedAtOnly: boolean
   ) {
     selection.preview = item;
   }
+  return item.prerelease;
 }
 
 export function pickRelease(
@@ -444,61 +446,73 @@ export function candidate(
   };
 }
 
-/** Both channels are selected from one release list loaded for this page. */
 export type ReleaseResult = { release: Release | null; checkedAt: number };
-type ReleaseList = Selection & { checkedAt: number };
+type ReleaseList = Selection & {
+  checkedAt: number;
+  offset: number;
+  foundPrerelease: boolean;
+  complete: boolean;
+};
 type ReleaseRequest = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
-/** One GitHub request loads stable and preview candidates for the current page.
- * Completed data is kept in memory only; a reload starts a new request.
- * Manual Retry may force a new request without an automatic timed refresh. */
+/** Pages and channel selections live only for the current tab. Both channels
+ * share the first page and any continuation already in progress. */
 export class ReleaseClient {
-  private inFlight: Promise<ReleaseList> | null = null;
+  private inFlight: Promise<void> | null = null;
   private snapshot: ReleaseList | null = null;
   private blockedUntil = 0;
   private apiUrl: string;
   constructor(
-    private config: Pick<UpdateConfig, "repo" | "publishedAtOnly">,
+    private config: Pick<UpdateConfig, "repo" | "publishedAtOnly" | "pagedReleases">,
     private request: ReleaseRequest = (...args) => fetch(...args),
   ) {
     this.apiUrl = releaseApi(config.repo);
   }
 
   cached(preview: boolean): ReleaseResult | null {
-    if (!this.snapshot) return null;
-    return {
-      release: preview ? this.snapshot.preview : this.snapshot.stable,
-      checkedAt: this.snapshot.checkedAt,
-    };
+    const list = this.snapshot;
+    if (!list || (!list.complete && !(preview ? list.foundPrerelease : list.stable))) return null;
+    return { release: preview ? list.preview : list.stable, checkedAt: list.checkedAt };
   }
 
   async latest(preview: boolean, force = false, signal?: AbortSignal): Promise<ReleaseResult> {
-    if (!force && this.snapshot) return this.cached(preview)!;
-    if (!this.inFlight) {
-      if (Date.now() < this.blockedUntil) throw new Error("GitHub rate limit; try again later");
-      // A failed manual refresh must not leave the previous selection active.
-      this.snapshot = null;
-      this.inFlight = this.load(signal)
-        .then((result) => {
-          this.snapshot = result;
-          return result;
-        })
-        .finally(() => {
-          this.inFlight = null;
-        });
+    if (force && !this.inFlight) this.snapshot = null;
+    const deadline = Date.now() + 60000;
+    for (;;) {
+      const ready = this.cached(preview);
+      if (ready) return ready;
+      if (!this.inFlight) {
+        if (Date.now() < this.blockedUntil) throw new Error("GitHub rate limit; try again later");
+        this.inFlight = this.loadPage(deadline, signal)
+          .then((list) => {
+            this.snapshot = list;
+          })
+          .finally(() => {
+            this.inFlight = null;
+          });
+      }
+      await this.inFlight;
     }
-    const result = await this.inFlight;
-    return { release: preview ? result.preview : result.stable, checkedAt: result.checkedAt };
   }
 
-  private async load(signal?: AbortSignal): Promise<ReleaseList> {
+  private async loadPage(deadline: number, signal?: AbortSignal): Promise<ReleaseList> {
+    const previous = this.snapshot;
+    const offset = previous?.offset ?? 0;
+    // Double from two, preserving (page - 1) * limit === offset.
+    // Eight requests at most even if the selected channel has no releases.
+    const limit = this.config.pagedReleases
+      ? Math.min(offset || 2, 32, RELEASE_COUNT - offset)
+      : RELEASE_COUNT;
+    const page = offset ? "&page=" + (1 + offset / limit) : "";
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error("Cannot check GitHub releases");
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
-    const timeout = setTimeout(abort, 60000);
+    const timeout = setTimeout(abort, remaining);
     try {
-      const response = await this.request(`${this.apiUrl}?per_page=100`, {
+      const response = await this.request(`${this.apiUrl}?per_page=${limit}${page}`, {
         credentials: "omit",
         headers: { Accept: "application/vnd.github+json" },
         signal: controller.signal,
@@ -515,11 +529,26 @@ export class ReleaseClient {
         throw new Error("GitHub rate limit; try again later");
       }
       if (!response.ok) throw new Error("Cannot check GitHub releases");
-      const selection: Selection = { stable: null, preview: null };
-      await readReleaseList(response, (item) =>
-        consider(selection, item, !!this.config.publishedAtOnly),
+      // Do not expose a candidate until this entire page has been validated.
+      // A stable result can still win on dev if it is newer than the beta.
+      const selection: Selection = { stable: null, preview: previous?.preview ?? null };
+      let foundPrerelease = previous?.foundPrerelease ?? false;
+      const count = await readReleaseList(
+        response,
+        (item) => {
+          if (consider(selection, item, !!this.config.publishedAtOnly)) foundPrerelease = true;
+        },
+        limit,
       );
-      return { ...selection, checkedAt: Date.now() };
+      if (controller.signal.aborted) throw new Error("Cannot check GitHub releases");
+      return {
+        stable: previous?.stable ?? selection.stable,
+        preview: previous?.foundPrerelease ? previous.preview : selection.preview,
+        foundPrerelease,
+        checkedAt: Date.now(),
+        offset: offset + count,
+        complete: count < limit || offset + count === RELEASE_COUNT,
+      };
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", abort);

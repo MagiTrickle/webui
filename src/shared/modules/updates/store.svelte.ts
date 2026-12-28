@@ -151,6 +151,7 @@ export function createUpdatesStore(config: UpdateConfig) {
     updates.release = selected?.release ?? null;
     updates.checkedAt = selected?.checkedAt ?? 0;
     if (selected) updates.error = selected.release ? "" : "No releases found for this channel";
+    else if (config.pagedReleases) void checkUpdates();
     try {
       storage()?.setItem(PREVIEW_KEY, String(preview));
     } catch {

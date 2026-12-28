@@ -15,6 +15,7 @@ export const MTC_UPDATE_CONFIG: UpdateConfig = {
   packagePrefix: "mt-c",
   storagePrefix: "mt-c",
   publishedAtOnly: true,
+  pagedReleases: true,
 };
 
 export const RELEASE_API = releaseApi(MTC_UPDATE_CONFIG.repo);

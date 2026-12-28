@@ -24,6 +24,7 @@ async function setup(page: Page) {
     failedInfoReads: 0,
     infoReads: 0,
     releaseReads: 0,
+    betaOnSecondPage: false,
     statusReads: 0,
     failedStatusReads: 0,
     installs: 0,
@@ -62,48 +63,57 @@ async function setup(page: Page) {
   });
   await page.route("https://api.github.com/**", (route) => {
     state.releaseReads++;
-    expect(route.request().url()).toContain("releases?per_page=100");
+    const url = new URL(route.request().url());
+    const second = state.betaOnSecondPage && url.searchParams.get("page") === "2";
+    expect(url.search).toBe(second ? "?per_page=2&page=2" : "?per_page=2");
     if (state.offline) return route.fulfill({ status: 503, json: {} });
     if (state.emptyReleases) return route.fulfill({ json: [] });
     const name = `mt-c_${state.release}-1_${state.assetSuffix}`;
     const previewName = `mt-c_${state.previewRelease}-1_${state.assetSuffix}`;
     const downloadBase = "https://github.com/MagiTrickle/mt-c/releases/download";
-    return route.fulfill({
-      json: [
-        {
-          id: 100,
-          tag_name: state.release,
-          draft: false,
-          prerelease: false,
-          published_at: "2026-10-09T00:00:00Z",
-          assets: [
-            {
-              name,
-              browser_download_url: `${downloadBase}/${state.release}/${name}`,
-              state: "uploaded",
-              size: 123,
-              digest: `sha256:${"a".repeat(64)}`,
-            },
-          ],
-        },
-        {
-          id: 101,
-          tag_name: state.previewRelease,
-          draft: false,
-          prerelease: true,
-          published_at: "2026-10-10T00:00:00Z",
-          assets: [
-            {
-              name: previewName,
-              browser_download_url: `${downloadBase}/${state.previewRelease}/${previewName}`,
-              state: "uploaded",
-              size: 123,
-              digest: `sha256:${"a".repeat(64)}`,
-            },
-          ],
-        },
-      ],
-    });
+    const releases = [
+      {
+        id: 100,
+        tag_name: state.release,
+        draft: false,
+        prerelease: false,
+        published_at: "2026-10-09T00:00:00Z",
+        assets: [
+          {
+            name,
+            browser_download_url: `${downloadBase}/${state.release}/${name}`,
+            state: "uploaded",
+            size: 123,
+            digest: `sha256:${"a".repeat(64)}`,
+          },
+        ],
+      },
+      {
+        id: 101,
+        tag_name: state.previewRelease,
+        draft: false,
+        prerelease: true,
+        published_at: "2026-10-10T00:00:00Z",
+        assets: [
+          {
+            name: previewName,
+            browser_download_url: `${downloadBase}/${state.previewRelease}/${previewName}`,
+            state: "uploaded",
+            size: 123,
+            digest: `sha256:${"a".repeat(64)}`,
+          },
+        ],
+      },
+    ];
+    const json = !state.betaOnSecondPage
+      ? releases
+      : second
+        ? [releases[1]]
+        : [
+            releases[0],
+            { ...releases[0], id: 99, tag_name: "1.5.0", published_at: "2026-10-01T00:00:00Z" },
+          ];
+    return route.fulfill({ json });
   });
   return state;
 }
@@ -174,6 +184,26 @@ test("page load fetches both channels; popup and dev switch never refetch", asyn
   await expect(reloaded.getByRole("link", { name: "3.0.0 · Release notes" })).toBeVisible();
   await reloaded.getByRole("switch", { name: "beta" }).click();
   await expect(reloaded.getByRole("link", { name: "5.0.0 · Release notes" })).toBeVisible();
+  expect(state.releaseReads).toBe(2);
+  expect(state.installs).toBe(0);
+});
+
+test("only the first switch to a missing beta fetches another page", async ({ page }) => {
+  const state = await setup(page);
+  state.betaOnSecondPage = true;
+  await page.goto("/");
+  const popup = await openPopup(page);
+  const toggle = popup.getByRole("switch", { name: "beta" });
+  const stable = popup.getByRole("link", { name: "2.0.0 · Release notes" });
+  const dev = popup.getByRole("link", { name: "4.0.0 · Release notes" });
+  await expect(stable).toBeVisible();
+  expect(state.releaseReads).toBe(1);
+  await toggle.click();
+  await expect(dev).toBeVisible();
+  await toggle.click();
+  await expect(stable).toBeVisible();
+  await toggle.click();
+  await expect(dev).toBeVisible();
   expect(state.releaseReads).toBe(2);
   expect(state.installs).toBe(0);
 });

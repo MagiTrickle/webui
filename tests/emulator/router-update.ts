@@ -40,12 +40,15 @@ page.on("pageerror", (error) => browserErrors.push(error.message));
 
 // The installed release may still request the repository's pre-transfer URL.
 for (const api of [RELEASE_API, "https://api.github.com/repos/dan0102dan/mt-c/releases"]) {
-  const endpoint = new URL(api + "?per_page=100");
-  await page.route(endpoint.href, async (route) => {
-    const response = await fetch(new URL(endpoint.pathname + endpoint.search, fixture));
-    assert.equal(response.status, 200, "release fixture must be reachable");
-    await route.fulfill({ contentType: "application/json", body: await response.text() });
-  });
+  await page.route(
+    (url) => url.origin + url.pathname === api,
+    async (route) => {
+      const endpoint = new URL(route.request().url());
+      const response = await fetch(new URL(endpoint.pathname + endpoint.search, fixture));
+      assert.equal(response.status, 200, "release fixture must be reachable");
+      await route.fulfill({ contentType: "application/json", body: await response.text() });
+    },
+  );
 }
 
 async function info() {
@@ -118,9 +121,8 @@ async function upgrade(targetVersion: string) {
 }
 
 async function checkRecovery() {
-  // Load the UI which was installed by the real first update, then publish an
-  // invalid package archive with a valid digest to reach opkg/apk itself.
-  await page.reload({ waitUntil: "domcontentloaded" });
+  // Switch before reloading so the newly installed UI never paginates
+  // across two different fixtures. A valid digest lets us reach opkg/apk.
   const changed = await fetch(new URL("/scenario/failure", fixture), { method: "POST" });
   assert.equal(changed.status, 200);
   await page.reload({ waitUntil: "domcontentloaded" });
