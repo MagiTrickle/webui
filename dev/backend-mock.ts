@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 
@@ -21,6 +20,7 @@ import { registerMockDnsRoutes } from "./dns-mock.ts";
 import { registerMockHostsRoutes } from "./hosts-mock.ts";
 import { registerMockPolicyRoutes } from "./keenetic-policy-mock.ts";
 import { registerMockLogRoutes } from "./logs-mock.ts";
+import { serveStatic } from "./serve-static.ts";
 import { registerMockSettingsRoutes } from "./settings-mock.ts";
 import { registerMockUpdateRoutes } from "./update-mock.ts";
 
