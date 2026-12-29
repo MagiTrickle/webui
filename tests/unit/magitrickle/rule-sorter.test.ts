@@ -123,4 +123,18 @@ describe("Rule Sorter", () => {
     assert.strictEqual(sorted[2].rule, "example.org");
     assert.strictEqual(sorted[3].rule, "google.com");
   });
+
+  it("should sort DSCP rules numerically after subnets and before domains", () => {
+    const rules = [
+      createRule({ rule: "example.com", type: "domain" }),
+      createRule({ rule: "46", type: "dscp" }),
+      createRule({ rule: "8", type: "dscp" }),
+      createRule({ rule: "10.0.0.0/8", type: "subnet" }),
+    ];
+    const sorted = sortRules(rules, "asc");
+    assert.deepStrictEqual(
+      sorted.map((r) => `${r.type}:${r.rule}`),
+      ["subnet:10.0.0.0/8", "dscp:8", "dscp:46", "domain:example.com"],
+    );
+  });
 });

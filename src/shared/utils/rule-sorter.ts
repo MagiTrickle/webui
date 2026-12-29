@@ -3,6 +3,7 @@ export type SortDirection = "asc" | "desc";
 const TYPE_PRIORITY: Record<string, number> = {
   subnet: 10, // IPv4 subnets
   subnet6: 11, // IPv6 subnets
+  dscp: 12,
   wildcard: 20,
   domain: 30,
   namespace: 31,
@@ -107,6 +108,14 @@ export function sortPatterns<T extends { rule: string; type: string }>(
         return cidrA.ip - cidrB.ip;
       }
       return cidrB.mask - cidrA.mask;
+    }
+
+    if (a.type === "dscp") {
+      if (/^\d+$/.test(a.rule) && /^\d+$/.test(b.rule)) {
+        const diff = Number(a.rule) - Number(b.rule);
+        if (diff !== 0) return diff;
+      }
+      return a.rule.localeCompare(b.rule);
     }
 
     if (isDomainLikeA && isDomainLikeB) {

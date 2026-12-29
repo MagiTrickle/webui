@@ -1,6 +1,7 @@
 import { array, fallback, type InferOutput, object, optional, parse, string } from "valibot";
 
 import { groupFields, RuleSchema, subscriptionFields } from "../shared/schemas";
+import { RULE_TYPES as SHARED_RULE_TYPES } from "../shared/types";
 import {
   DEFAULT_GROUP_PRIORITY,
   DEFAULT_SUBSCRIPTION_PRIORITY,
@@ -36,4 +37,6 @@ const ConfigSchema = object({
 });
 export type Config = InferOutput<typeof ConfigSchema>;
 
-export { RULE_TYPES, type Interfaces } from "../shared/types";
+export const RULE_TYPES = [...SHARED_RULE_TYPES, { value: "dscp", label: "DSCP" }];
+
+export { type Interfaces } from "../shared/types";

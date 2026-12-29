@@ -12,6 +12,7 @@
   import { ruleErrors } from "../../../../shared/modules/rule-errors";
   import { copyRulePatternsToClipboard } from "../../../../shared/utils/copy-rule-patterns";
   import { isValidRule } from "../../../../shared/utils/rule-validators";
+  import { RULE_TYPES } from "../../../types";
   import { defaultRule } from "../../../utils/defaults";
 
   type Props = {
@@ -114,6 +115,7 @@
           group_id={group.id}
           {group_index}
           rule_index={originalIndex}
+          ruleTypes={RULE_TYPES}
           style={i % 2 ? "" : "background-color: var(--bg-light)"}
           invalid={!isValidRule(rule)}
           highlight={indices ? store.search.query : undefined}

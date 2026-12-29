@@ -4,6 +4,7 @@ import { strictEqual } from "node:assert";
 import {
   isEmptyRule,
   isValidDomain,
+  isValidDscp,
   isValidNamespace,
   isValidRegex,
   isValidRule,
@@ -118,5 +119,17 @@ describe("Rule validator", () => {
     strictEqual(isValidRule({ rule: "", type: "subnet" }), true);
     strictEqual(isValidRule({ rule: "bad..domain", type: "namespace" }), false);
     strictEqual(isValidRule({ rule: "example.com", type: "namespace" }), true);
+  });
+
+  it("should validate DSCP values and standard class names", () => {
+    for (const valid of ["1", "26", "46", "63", "EF", "ef", "AF31", "cs1", "CS7", "VA", "le"]) {
+      strictEqual(isValidDscp(valid), true, valid);
+      strictEqual(isValidRule({ rule: valid, type: "dscp" }), true, valid);
+    }
+    for (const invalid of ["0", "01", "64", "-1", "cs0", "be", "af99", " 46", "abc"]) {
+      strictEqual(isValidDscp(invalid), false, invalid);
+      strictEqual(isValidRule({ rule: invalid, type: "dscp" }), false, invalid);
+    }
+    strictEqual(isValidRule({ rule: "", type: "dscp" }), true);
   });
 });

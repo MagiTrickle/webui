@@ -65,6 +65,7 @@ export { default as ListTree } from "@lucide/svelte/icons/list-tree";
 export { default as Regex } from "@lucide/svelte/icons/regex";
 export { default as ScanText } from "@lucide/svelte/icons/scan-text";
 export { default as Target } from "@lucide/svelte/icons/target";
+export { default as Tag } from "@lucide/svelte/icons/tag";
 export { default as Waypoints } from "@lucide/svelte/icons/waypoints";
 export { default as Scan } from "@lucide/svelte/icons/scan";
 
