@@ -20,6 +20,7 @@ export const MTC_UPDATE_CONFIG: UpdateConfig = {
   installTimeoutMs: 10 * 60_000,
   // Older installers can restart the router service twice in one update.
   reconnectTimeoutMs: 35 * 60_000,
+  reconnectNotice: "Waiting for the router to reconnect. This can take several minutes.",
 };
 
 export const RELEASE_API = releaseApi(MTC_UPDATE_CONFIG.repo);

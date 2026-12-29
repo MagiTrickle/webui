@@ -11,6 +11,7 @@ export type UpdateConfig = {
   autoReload?: boolean;
   installTimeoutMs?: number;
   reconnectTimeoutMs?: number;
+  reconnectNotice?: string;
 };
 
 export function releaseApi(repo: string) {

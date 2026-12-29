@@ -111,6 +111,8 @@
         <div role="status" aria-live="polite">
           {#if completed && !store.config.autoReload}
             <p>{t(reloadInstruction)}</p>
+          {:else if updates.reconnectNotice}
+            <p>{t(updates.reconnectNotice)}</p>
           {:else if busy}
             <span class="sr-only"
               >{updates.reconnecting

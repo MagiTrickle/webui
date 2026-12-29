@@ -17,7 +17,7 @@ import {
 type PendingInstall = { tag: string; version: string; revision: number };
 const UNCONFIRMED = "Update could not be confirmed; check the package manager from CLI";
 const CHECK_FAILED = "Update check failed";
-const RECONNECT_ERROR_DELAY_MS = 20_000;
+const RECONNECT_NOTICE_DELAY_MS = 20_000;
 
 function storage(): Storage | null {
   try {
@@ -40,6 +40,7 @@ export function createUpdatesStore(config: UpdateConfig) {
     checking: false,
     submitting: false,
     reconnecting: false,
+    reconnectNotice: "",
     checkedAt: 0,
     error: "",
     dialogOpen: false,
@@ -164,6 +165,7 @@ export function createUpdatesStore(config: UpdateConfig) {
     reconnectAttempts = 0;
     reconnectSince = 0;
     updates.reconnecting = false;
+    updates.reconnectNotice = "";
     updates.status = { stage: "idle" };
     updates.error = UNCONFIRMED;
   }
@@ -186,6 +188,7 @@ export function createUpdatesStore(config: UpdateConfig) {
       const wasActive = isActive(updates.status);
       updates.status = status;
       updates.reconnecting = false;
+      updates.reconnectNotice = "";
       if (isActive(status)) {
         if (!pending && status.tag && status.target_version && status.target_revision) {
           rememberPending({
@@ -252,8 +255,14 @@ export function createUpdatesStore(config: UpdateConfig) {
           reconnectAttempts++;
           if (!reconnectSince) reconnectSince = Date.now();
           const elapsed = Date.now() - reconnectSince;
-          if (pending && elapsed >= RECONNECT_ERROR_DELAY_MS)
-            updates.error = "Installed version could not be confirmed";
+          if (pending && elapsed >= RECONNECT_NOTICE_DELAY_MS) {
+            if (config.reconnectNotice) {
+              updates.reconnectNotice = config.reconnectNotice;
+              updates.error = "";
+            } else {
+              updates.error = "Installed version could not be confirmed";
+            }
+          }
           const expired =
             config.reconnectTimeoutMs === undefined
               ? reconnectAttempts >= 30
@@ -348,6 +357,7 @@ export function createUpdatesStore(config: UpdateConfig) {
       updates.checking = false;
       updates.submitting = false;
       updates.reconnecting = false;
+      updates.reconnectNotice = "";
       updates.installedThisSession = false;
       reconnectAttempts = 0;
       reconnectSince = 0;
@@ -366,7 +376,7 @@ export function createUpdatesStore(config: UpdateConfig) {
         try {
           if (!updates.info) await refreshBuildInfo(signal);
         } catch {
-          if (!signal.aborted) updates.error = CHECK_FAILED;
+          if (!signal.aborted && !pending) updates.error = CHECK_FAILED;
           return;
         }
         if (!signal.aborted && !pending && !updates.error) void checkUpdates();
