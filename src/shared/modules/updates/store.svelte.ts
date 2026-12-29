@@ -251,9 +251,14 @@ export function createUpdatesStore(config: UpdateConfig) {
           updates.reconnecting = true;
           reconnectAttempts++;
           if (!reconnectSince) reconnectSince = Date.now();
-          if (pending && Date.now() - reconnectSince >= RECONNECT_ERROR_DELAY_MS)
+          const elapsed = Date.now() - reconnectSince;
+          if (pending && elapsed >= RECONNECT_ERROR_DELAY_MS)
             updates.error = "Installed version could not be confirmed";
-          if (reconnectAttempts >= 30) stopWaiting();
+          const expired =
+            config.reconnectTimeoutMs === undefined
+              ? reconnectAttempts >= 30
+              : elapsed >= config.reconnectTimeoutMs;
+          if (expired) stopWaiting();
         } else {
           updates.error = CHECK_FAILED;
         }
@@ -312,7 +317,7 @@ export function createUpdatesStore(config: UpdateConfig) {
           }),
           silent: true,
           signal,
-          timeoutMs: 10000,
+          timeoutMs: config.installTimeoutMs ?? 10_000,
         }),
       );
       if (!signal.aborted) updates.status = result;

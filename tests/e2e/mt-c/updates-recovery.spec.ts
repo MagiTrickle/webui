@@ -12,7 +12,7 @@ const job = (stage: UpdateStatus["stage"]): UpdateStatus => ({
   target_revision: 1,
 });
 
-async function setup(page: Page) {
+async function setup(page: Page, beforeQueue?: Promise<void>) {
   const state = {
     status: { stage: "idle" } as UpdateStatus,
     installed: "1.0.0",
@@ -56,8 +56,9 @@ async function setup(page: Page) {
     }
     return route.fulfill({ json: state.status });
   });
-  await page.route("**/system/update/install", (route) => {
+  await page.route("**/system/update/install", async (route) => {
     state.installs++;
+    if (beforeQueue) await beforeQueue;
     state.status = job("downloading");
     return route.fulfill({ status: 202, json: { job_id: "a".repeat(32), stage: "queued" } });
   });
@@ -464,10 +465,68 @@ for (const manager of ["opkg", "apk"] as const) {
   });
 }
 
-test("manual status refresh recovers a package-manager failure after reconnect polling expires", async ({
+test("a long configuration save keeps one install request pending until HTTP 202", async ({
   page,
 }) => {
-  test.setTimeout(60000);
+  await page.clock.install();
+  let finishSave!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    finishSave = resolve;
+  });
+  const state = await setup(page, saving);
+  await page.goto("/");
+  const popup = await openPopup(page);
+  const button = popup.getByRole("button", { name: "Update", exact: true });
+  await expect(button).toBeEnabled();
+  const reads = state.statusReads;
+  try {
+    await button.click();
+    await expect.poll(() => state.installs).toBe(1);
+    await page.clock.fastForward(195_000);
+    await expect(popup.getByText(/could not.*confirm/i)).toHaveCount(0);
+    expect(state.statusReads).toBe(reads);
+  } finally {
+    finishSave();
+  }
+  await expect.poll(() => state.statusReads).toBeGreaterThan(reads);
+  await expect(popup.getByRole("status")).toContainText(/downloading/i);
+  state.installed = "2.0.0";
+  state.status = job("succeeded");
+  await page.clock.fastForward(3000);
+  await expect(popup.getByRole("button", { name: "Up to date" })).toBeDisabled();
+  expect(state.installs).toBe(1);
+});
+
+test("a lost install response times out and recovers by GET without repeating the POST", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let finishRequest!: () => void;
+  const response = new Promise<void>((resolve) => {
+    finishRequest = resolve;
+  });
+  const state = await setup(page, response);
+  await page.goto("/");
+  const popup = await openPopup(page);
+  try {
+    await popup.getByRole("button", { name: "Update", exact: true }).click();
+    await expect.poll(() => state.installs).toBe(1);
+    state.status = job("downloading");
+    await page.clock.fastForward(10 * 60_000);
+    await expect(popup.getByRole("status")).toContainText(/downloading/i);
+    await expect(popup.getByRole("button", { name: "Updating…", exact: true })).toBeDisabled();
+    state.installed = "2.0.0";
+    state.status = job("succeeded");
+    await page.clock.fastForward(3000);
+    await expect(popup.getByRole("button", { name: "Up to date" })).toBeDisabled();
+    expect(state.installs).toBe(1);
+  } finally {
+    finishRequest();
+  }
+});
+
+test("a long router restart can reconnect after 30 refused status reads", async ({ page }) => {
+  test.setTimeout(90000);
   await page.clock.install();
   const state = await setup(page);
   await page.goto("/");
@@ -478,8 +537,32 @@ test("manual status refresh recovers a package-manager failure after reconnect p
     popup.getByRole("button", { name: "Update", exact: true }).click(),
   );
   for (let attempt = 1; attempt < 30; attempt++) {
-    await expectStatusFailure(page, () => page.clock.fastForward(10000));
+    await expectStatusFailure(page, () => page.clock.fastForward(15_000));
   }
+  expect(state.failedStatusReads).toBe(0);
+  state.installed = "2.0.0";
+  state.status = job("succeeded");
+  await page.clock.fastForward(10000);
+  await expect(popup.getByRole("button", { name: "Up to date" })).toBeDisabled();
+  expect(state.installs).toBe(1);
+});
+
+test("manual status refresh recovers a package-manager failure after reconnect polling expires", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.clock.install();
+  const state = await setup(page);
+  await page.goto("/");
+  const popup = await openPopup(page);
+  await expect(popup.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
+  state.failedStatusReads = 3;
+  await expectStatusFailure(page, () =>
+    popup.getByRole("button", { name: "Update", exact: true }).click(),
+  );
+  await expectStatusFailure(page, () => page.clock.fastForward(34 * 60_000));
+  await expect(popup.getByText("Installed version could not be confirmed")).toBeVisible();
+  await expectStatusFailure(page, () => page.clock.fastForward(61_000));
   expect(state.failedStatusReads).toBe(0);
   await expect(
     popup.getByText("Update could not be confirmed; check the package manager from CLI"),
