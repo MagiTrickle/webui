@@ -1,9 +1,8 @@
 <script module lang="ts">
   export const intervals = [
-    { value: 3600, labelKey: "hour" },
-    { value: 21600, labelKey: "6 hours" },
     { value: 86400, labelKey: "day" },
     { value: 604800, labelKey: "week" },
+    { value: 1209600, labelKey: "2 weeks" },
   ];
 
   export type Interval = (typeof intervals)[number];
