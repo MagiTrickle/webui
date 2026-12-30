@@ -13,6 +13,7 @@
     "build:all": "bun run --parallel --no-exit-on-error build:mt build:mt:kn && bun run --parallel --no-exit-on-error build:mtc build:mtc:kn",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "lint": "bun lint --no-script --max-warnings=0",
     "format:check": "bun fmt --check src tests dev",
     "format": "bun fmt src tests dev",
     "dev": "bun ./dev/start.ts",

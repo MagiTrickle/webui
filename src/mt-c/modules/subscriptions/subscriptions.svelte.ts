@@ -172,7 +172,7 @@ export class SubscriptionsStore {
       });
 
       $effect(() => {
-        this.dataRevision;
+        void this.dataRevision;
         if (typeof window === "undefined") return;
         const timer = setTimeout(() => {
           if (this.#validatedRevision !== this.dataRevision) this.checkRulesValidityState();

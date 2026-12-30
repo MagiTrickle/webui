@@ -14,6 +14,12 @@ function isIdObject(value: unknown): value is IdObject {
   );
 }
 
+function arrayItemKey(item: unknown): unknown {
+  return item && typeof item === "object" && "id" in item
+    ? ((item as Record<string, unknown>).id ?? item)
+    : item;
+}
+
 function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
@@ -59,9 +65,9 @@ export class ChangeTracker<T extends object> {
   private state: T;
   private proxy: T;
 
-  private originalObjects = new Map<string, any>();
+  private originalObjects = new Map<string, Record<string, unknown>>();
   private originalArrays = new WeakMap<object, unknown[]>();
-  private proxyCache = new WeakMap<object, any>();
+  private proxyCache = new WeakMap<object, object>();
   private reverseProxyCache = new WeakMap<object, object>();
   private ownedNodes = new WeakSet<object>();
 
@@ -95,7 +101,7 @@ export class ChangeTracker<T extends object> {
     this.propertySources = new WeakMap();
   }
 
-  private init(snapshot: any) {
+  private init(snapshot: unknown) {
     this.resetIndexes();
     this.indexAndLink(this.state, snapshot);
   }
@@ -247,7 +253,8 @@ export class ChangeTracker<T extends object> {
       }
       return;
     }
-    const saved = snapshot && typeof snapshot === "object" ? snapshot : {};
+    const saved =
+      snapshot && typeof snapshot === "object" ? (snapshot as Record<string, unknown>) : {};
     if (isIdObject(state)) this.originalObjects.set(state.id, { ...saved });
     for (const [key, value] of Object.entries(state)) {
       if (value && typeof value === "object")
@@ -342,29 +349,34 @@ export class ChangeTracker<T extends object> {
     }
   }
 
-  private indexAndLink(stateNode: any, snapshotNode: any) {
+  private indexAndLink(stateNode: unknown, snapshotNode: unknown) {
     if (!stateNode || typeof stateNode !== "object") return;
     this.ownedNodes.add(stateNode);
 
     if (Array.isArray(stateNode)) {
-      const ids = Array.isArray(snapshotNode)
-        ? snapshotNode.map((item: any) => item?.id ?? item)
-        : [];
+      const saved = Array.isArray(snapshotNode) ? snapshotNode : undefined;
+      const ids = saved ? saved.map(arrayItemKey) : [];
       this.originalArrays.set(stateNode, ids);
 
       for (let i = 0; i < stateNode.length; i++) {
-        if (snapshotNode?.[i]) this.indexAndLink(stateNode[i], snapshotNode[i]);
+        if (saved?.[i]) this.indexAndLink(stateNode[i], saved[i]);
       }
       return;
     }
 
-    if ("id" in stateNode && stateNode.id) {
-      this.originalObjects.set(stateNode.id, { ...snapshotNode });
+    const record = stateNode as Record<string, unknown>;
+    const saved =
+      snapshotNode && typeof snapshotNode === "object"
+        ? (snapshotNode as Record<string, unknown>)
+        : undefined;
+
+    if (isIdObject(record)) {
+      this.originalObjects.set(record.id, { ...saved });
     }
 
-    for (const key in stateNode) {
-      if (typeof stateNode[key] === "object") {
-        this.indexAndLink(stateNode[key], snapshotNode?.[key]);
+    for (const key in record) {
+      if (typeof record[key] === "object") {
+        this.indexAndLink(record[key], saved?.[key]);
       }
     }
   }
@@ -441,7 +453,7 @@ export class ChangeTracker<T extends object> {
   // Validation first reads every rule through its proxy. Share the traps so
   // that scan creates one proxy per node, without a handler and six closures
   // for every offscreen object.
-  private readonly proxyHandler: ProxyHandler<any> = {
+  private readonly proxyHandler: ProxyHandler<object> = {
     ownKeys: (tgt) => {
       this.trackProperty(tgt, OBJECT_KEYS);
       return Reflect.ownKeys(tgt);
@@ -457,16 +469,17 @@ export class ChangeTracker<T extends object> {
     get: (tgt, prop, receiver) => {
       this.trackProperty(tgt, prop);
       if (Array.isArray(tgt) && typeof prop === "string" && ARRAY_MUTATIONS.has(prop)) {
-        return (...args: any[]) => {
+        return (...args: unknown[]) => {
           const rawArgs = args.map((arg) => this.detachValue(arg));
-          const res = Reflect.get(tgt, prop, receiver).apply(tgt, rawArgs);
+          const method = Reflect.get(tgt, prop, receiver) as (...params: unknown[]) => unknown;
+          const res = method.apply(tgt, rawArgs);
           this.checkArrayStructure(tgt);
           this.invalidateArray(tgt);
           this.notify();
           return res;
         };
       }
-      const val = Reflect.get(tgt, prop, receiver);
+      const val: unknown = Reflect.get(tgt, prop, receiver);
       return typeof val === "object" && val !== null ? this.createProxy(val) : val;
     },
     set: (tgt, prop, val) => {
@@ -502,9 +515,10 @@ export class ChangeTracker<T extends object> {
     },
   };
 
-  private createProxy(target: any): any {
+  private createProxy<V extends object>(target: V): V {
     if (typeof target !== "object" || target === null) return target;
-    if (this.proxyCache.has(target)) return this.proxyCache.get(target);
+    const cached = this.proxyCache.get(target);
+    if (cached) return cached as V;
 
     // Draft replay can introduce new groups with no saved membership to
     // index. Their rule arrays still belong to this editor when accessed.
@@ -512,37 +526,38 @@ export class ChangeTracker<T extends object> {
     const proxy = new Proxy(target, this.proxyHandler);
     this.proxyCache.set(target, proxy);
     this.reverseProxyCache.set(proxy, target);
-    return proxy;
+    return proxy as V;
   }
 
-  private checkObjectField(target: any, prop: string) {
-    const id = target.id;
-    if (!id || !this.originalObjects.has(id)) return;
+  private checkObjectField(target: object, prop: string) {
+    if (!isIdObject(target)) return;
+    const originalObj = this.originalObjects.get(target.id);
+    if (!originalObj) return;
 
-    const originalVal = this.originalObjects.get(id)[prop];
+    const originalVal = originalObj[prop];
     const currentVal = target[prop];
 
-    let props = this.dirtyObjectProps.get(id);
+    let props = this.dirtyObjectProps.get(target.id);
     if (!sameValue(currentVal, originalVal)) {
       if (!props) {
         props = new Set();
-        this.dirtyObjectProps.set(id, props);
+        this.dirtyObjectProps.set(target.id, props);
       }
       props.add(prop);
     } else if (props) {
       props.delete(prop);
-      if (props.size === 0) this.dirtyObjectProps.delete(id);
+      if (props.size === 0) this.dirtyObjectProps.delete(target.id);
     }
   }
 
-  private checkArrayStructure(array: any) {
-    if (!this.originalArrays.has(array)) return;
-    const originals = this.originalArrays.get(array)!;
+  private checkArrayStructure(array: unknown[]) {
+    const originals = this.originalArrays.get(array);
+    if (!originals) return;
 
     let dirty = originals.length !== array.length;
     if (!dirty) {
       for (let i = 0; i < originals.length; i++) {
-        if (!sameValue(originals[i], array[i]?.id ?? array[i])) {
+        if (!sameValue(originals[i], arrayItemKey(array[i]))) {
           dirty = true;
           break;
         }
@@ -574,7 +589,7 @@ export class ChangeTracker<T extends object> {
     this.notify();
   }
 
-  private removeIndexedState(node: any) {
+  private removeIndexedState(node: unknown) {
     if (!node || typeof node !== "object") return;
 
     if (Array.isArray(node)) {
@@ -585,18 +600,19 @@ export class ChangeTracker<T extends object> {
       return;
     }
 
-    if (node.id) {
+    if (isIdObject(node)) {
       this.originalObjects.delete(node.id);
     }
 
-    for (const key in node) {
-      if (typeof node[key] === "object") {
-        this.removeIndexedState(node[key]);
+    const record = node as Record<string, unknown>;
+    for (const key in record) {
+      if (typeof record[key] === "object") {
+        this.removeIndexedState(record[key]);
       }
     }
   }
 
-  private collectLiveState(node: any, objects: Map<string, object>, arrays: Set<object>) {
+  private collectLiveState(node: unknown, objects: Map<string, object>, arrays: Set<object>) {
     if (!node || typeof node !== "object") return;
 
     if (Array.isArray(node)) {
@@ -609,13 +625,14 @@ export class ChangeTracker<T extends object> {
 
     // Only dirty IDs need a live object for reconciliation. Do not build a
     // second index of every unchanged rule during a baseline update.
-    if (node.id && this.dirtyObjectProps.has(node.id)) {
+    if (isIdObject(node) && this.dirtyObjectProps.has(node.id)) {
       objects.set(node.id, node);
     }
 
-    for (const key in node) {
-      if (typeof node[key] === "object") {
-        this.collectLiveState(node[key], objects, arrays);
+    const record = node as Record<string, unknown>;
+    for (const key in record) {
+      if (typeof record[key] === "object") {
+        this.collectLiveState(record[key], objects, arrays);
       }
     }
   }
@@ -643,17 +660,18 @@ export class ChangeTracker<T extends object> {
         continue;
       }
 
-      this.checkArrayStructure(array);
+      if (Array.isArray(array)) this.checkArrayStructure(array);
     }
   }
 
-  private traverse(node: any, map: Map<string, any>) {
+  private traverse(node: unknown, map: Map<string, IdObject>) {
     if (Array.isArray(node)) {
       for (const child of node) this.traverse(child, map);
     } else if (node && typeof node === "object") {
-      if (node.id) map.set(node.id, node);
-      for (const key in node) {
-        const child = node[key];
+      if (isIdObject(node)) map.set(node.id, node);
+      const record = node as Record<string, unknown>;
+      for (const key in record) {
+        const child = record[key];
         if (typeof child === "object") this.traverse(child, map);
       }
     }
@@ -666,7 +684,7 @@ export class ChangeTracker<T extends object> {
 
   /** Read-only scans use the store revision instead of tracking every cell. */
   get rawData(): Readonly<T> {
-    this.publication;
+    void this.publication;
     return this.state;
   }
 
@@ -675,7 +693,7 @@ export class ChangeTracker<T extends object> {
   }
 
   get hasArrayChanges() {
-    this.version;
+    void this.version;
     return this.dirtyArrays.size > 0;
   }
 
@@ -741,7 +759,8 @@ export class ChangeTracker<T extends object> {
           const byId = new Map(current.map((item) => [item.id, item]));
           const next = desired.map((item) => {
             const existing = byId.get(item.id);
-            return existing ?? structuredClone(this.originalObjects.get(item.id) ?? item);
+            const restored = this.originalObjects.get(item.id);
+            return existing ?? structuredClone(isIdObject(restored) ? restored : item);
           });
           for (let index = 0; index < next.length; index++) current[index] = next[index];
           current.length = next.length;
@@ -772,9 +791,11 @@ export class ChangeTracker<T extends object> {
     const incoming = this.idObjects(structuredClone(newData));
     const target = this.idObjects(this.state);
     const current = new Map(target.map((item) => [item.id, item]));
-    const next = incoming.map(
-      (item) => current.get(item.id) ?? structuredClone(this.originalObjects.get(item.id) ?? item),
-    );
+    const next = incoming.map((item) => {
+      const existing = current.get(item.id);
+      const restored = this.originalObjects.get(item.id);
+      return existing ?? structuredClone(isIdObject(restored) ? restored : item);
+    });
     for (let index = 0; index < next.length; index++) target[index] = next[index];
     target.length = next.length;
     for (let index = 0; index < incoming.length; index++) {
@@ -836,18 +857,18 @@ export class ChangeTracker<T extends object> {
     this.publish();
   }
 
-  get changes() {
+  get changes(): { added: IdObject[]; deleted: IdObject[]; mutated: IdObject[] } {
     if (!this.isDirty) {
       return { added: [], deleted: [], mutated: [] };
     }
 
     const _ = this.version;
-    const currentMap = new Map<string, any>();
+    const currentMap = new Map<string, IdObject>();
     this.traverse(this.state, currentMap);
 
-    const added: any[] = [];
-    const deleted: any[] = [];
-    const mutated: any[] = [];
+    const added: IdObject[] = [];
+    const deleted: IdObject[] = [];
+    const mutated: IdObject[] = [];
 
     for (const [id, node] of currentMap) {
       if (!this.originalObjects.has(id)) {
@@ -859,11 +880,15 @@ export class ChangeTracker<T extends object> {
 
     for (const [id, original] of this.originalObjects) {
       if (!currentMap.has(id)) {
-        deleted.push(original);
+        deleted.push(original as IdObject);
       }
     }
 
-    return $state.snapshot({ added, deleted, mutated });
+    return $state.snapshot({ added, deleted, mutated }) as {
+      added: IdObject[];
+      deleted: IdObject[];
+      mutated: IdObject[];
+    };
   }
 
   reset(newData: T) {
@@ -874,7 +899,7 @@ export class ChangeTracker<T extends object> {
       this.state.length = 0;
       for (const item of detached) this.state.push(item);
     } else {
-      const s = this.state as any;
+      const s = this.state as Record<string, unknown>;
       Object.keys(s).forEach((k) => delete s[k]);
       Object.assign(s, detached);
     }
@@ -884,9 +909,9 @@ export class ChangeTracker<T extends object> {
     this.publish();
   }
 
-  acknowledgeUpdate(object: any, persistedFields?: Record<string, any>) {
-    if (!object || !object.id) return;
-    const target = this.reverseProxyCache.get(object) || object;
+  acknowledgeUpdate(object: unknown, persistedFields?: Record<string, unknown>) {
+    if (!isIdObject(object)) return;
+    const target = (this.reverseProxyCache.get(object) ?? object) as IdObject;
     const originalSnapshot = this.originalObjects.get(object.id);
     const fieldEntries = Object.entries(persistedFields ?? {});
 
@@ -904,7 +929,9 @@ export class ChangeTracker<T extends object> {
       return;
     }
 
-    const nextOriginalSnapshot = structuredClone(originalSnapshot ?? { id: object.id });
+    const nextOriginalSnapshot: Record<string, unknown> = structuredClone(
+      originalSnapshot ?? { id: object.id },
+    );
 
     for (const [field, value] of fieldEntries) {
       const previousValue = target[field];
@@ -917,7 +944,7 @@ export class ChangeTracker<T extends object> {
       target[field] = structuredClone(value);
     }
 
-    const snapshot = $state.snapshot(target);
+    const snapshot = $state.snapshot(target) as Record<string, unknown>;
 
     nextOriginalSnapshot.id = snapshot.id;
 
@@ -937,13 +964,13 @@ export class ChangeTracker<T extends object> {
     this.publish();
   }
 
-  acknowledgeNewItem(array: any[], item: any, position: "start" | "end" = "end") {
-    const targetArray = this.reverseProxyCache.get(array) || array;
-    if (!this.originalArrays.has(targetArray)) return;
-    if (!item || !item.id) return;
+  acknowledgeNewItem(array: unknown[], item: unknown, position: "start" | "end" = "end") {
+    const targetArray = (this.reverseProxyCache.get(array) ?? array) as unknown[];
+    const originalIds = this.originalArrays.get(targetArray);
+    if (!originalIds) return;
+    if (!isIdObject(item)) return;
 
-    const originalIds = this.originalArrays.get(targetArray)!;
-    const snapshot = $state.snapshot(item);
+    const snapshot = $state.snapshot(item) as Record<string, unknown>;
     const targetItem =
       (Array.isArray(targetArray)
         ? targetArray.find((entry: unknown) => isIdObject(entry) && entry.id === item.id)
@@ -966,11 +993,10 @@ export class ChangeTracker<T extends object> {
     this.notify();
   }
 
-  acknowledgeDelete(array: any[], itemId: string) {
-    const targetArray = this.reverseProxyCache.get(array) || array;
-    if (!this.originalArrays.has(targetArray)) return;
-
-    const originalIds = this.originalArrays.get(targetArray)!;
+  acknowledgeDelete(array: unknown[], itemId: string) {
+    const targetArray = (this.reverseProxyCache.get(array) ?? array) as unknown[];
+    const originalIds = this.originalArrays.get(targetArray);
+    if (!originalIds) return;
 
     const index = originalIds.indexOf(itemId);
     if (index !== -1) {
@@ -982,11 +1008,7 @@ export class ChangeTracker<T extends object> {
     }
 
     if (this.originalObjects.has(itemId)) {
-      const originalSnapshot = this.originalObjects.get(itemId);
-      this.clearDirtyStateFor(originalSnapshot);
-    }
-
-    if (this.originalObjects.has(itemId)) {
+      this.clearDirtyStateFor(this.originalObjects.get(itemId));
       this.originalObjects.delete(itemId);
     }
 
@@ -994,7 +1016,7 @@ export class ChangeTracker<T extends object> {
     this.notify();
   }
 
-  private clearDirtyStateFor(node: any) {
+  private clearDirtyStateFor(node: unknown) {
     if (!node || typeof node !== "object") return;
 
     if (Array.isArray(node)) {
@@ -1003,12 +1025,13 @@ export class ChangeTracker<T extends object> {
         this.clearDirtyStateFor(item);
       }
     } else {
-      if (node.id) {
+      if (isIdObject(node)) {
         this.dirtyObjectProps.delete(node.id);
       }
-      for (const key in node) {
-        if (typeof node[key] === "object") {
-          this.clearDirtyStateFor(node[key]);
+      const record = node as Record<string, unknown>;
+      for (const key in record) {
+        if (typeof record[key] === "object") {
+          this.clearDirtyStateFor(record[key]);
         }
       }
     }

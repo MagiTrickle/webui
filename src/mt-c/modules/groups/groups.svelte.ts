@@ -186,7 +186,7 @@ export class GroupsStore {
       });
 
       $effect(() => {
-        this.dataRevision;
+        void this.dataRevision;
         if (typeof window === "undefined") return;
         const timer = setTimeout(() => {
           if (this.#validatedRevision !== this.dataRevision) void this.#checkRulesValidityAsync();

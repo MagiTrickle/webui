@@ -31,6 +31,7 @@ API_URL=http://192.168.1.1:6969 bun run dev:frontend:mtc
 
 ```sh
 bun run check
+bun run lint
 bun run test:unit
 bun x --bun --no-install playwright install chromium
 bun run test:e2e

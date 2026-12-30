@@ -36,7 +36,7 @@ function isEventFromHandle(
 
 export function draggable<S, T>(node: HTMLElement, options: DraggableOptions<S, T>) {
   const id = ++idCounter;
-  const log = (...a: any[]) => options?.debug && console.debug(`[dnd:draggable#${id}]`, ...a);
+  const log = (...a: unknown[]) => options?.debug && console.debug(`[dnd:draggable#${id}]`, ...a);
 
   node.draggable = true;
 
@@ -78,13 +78,13 @@ export function draggable<S, T>(node: HTMLElement, options: DraggableOptions<S, 
   function attachDrop() {
     if (dropListening) return;
     dropListening = true;
-    window.addEventListener("drop", handleDragEnd as any);
+    window.addEventListener("drop", handleDragEnd);
   }
 
   function detachDrop() {
     if (!dropListening) return;
     dropListening = false;
-    window.removeEventListener("drop", handleDragEnd as any);
+    window.removeEventListener("drop", handleDragEnd);
   }
 
   function preventSelect(e: Event) {
@@ -95,7 +95,9 @@ export function draggable<S, T>(node: HTMLElement, options: DraggableOptions<S, 
     if (blockersOn) return;
     blockersOn = true;
     window.addEventListener("selectstart", preventSelect, true);
-    const style = document.documentElement.style as any;
+    const style = document.documentElement.style as CSSStyleDeclaration & {
+      webkitUserSelect?: string;
+    };
     savedUserSelect = style.userSelect ?? "";
     savedWebkitUserSelect = style.webkitUserSelect ?? "";
     style.userSelect = "none";
@@ -106,7 +108,9 @@ export function draggable<S, T>(node: HTMLElement, options: DraggableOptions<S, 
     if (!blockersOn) return;
     blockersOn = false;
     window.removeEventListener("selectstart", preventSelect, true);
-    const style = document.documentElement.style as any;
+    const style = document.documentElement.style as CSSStyleDeclaration & {
+      webkitUserSelect?: string;
+    };
     style.userSelect = savedUserSelect;
     style.webkitUserSelect = savedWebkitUserSelect;
   }
