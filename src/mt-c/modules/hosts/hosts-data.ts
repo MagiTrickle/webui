@@ -552,7 +552,7 @@ function detectHostRuleType(value: string): HostRuleType | undefined {
 }
 
 function addressLike(value: string) {
-  return /^\d+(?:\.\d+)+(?:[:/].*)?$/.test(value) || /^[\[a-f\d]*:/i.test(value);
+  return /^\d+(?:\.\d+)+(?:[:/].*)?$/.test(value) || /^[[a-f\d]*:/i.test(value);
 }
 
 function parseHostImportLine(content: string, type: HostRuleListType): ImportedHostRule[] {

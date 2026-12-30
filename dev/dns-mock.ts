@@ -143,7 +143,7 @@ export function registerMockDnsRoutes(app: Hono, groups: () => Group[]) {
       let finish!: () => void;
       const done = new Promise<void>((resolve) => (finish = resolve));
       let ready = false;
-      let restart = false;
+      let restart: boolean;
       const emit = (event: string, data: unknown) => {
         if (!ready) {
           restart = true;

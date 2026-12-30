@@ -2,19 +2,19 @@ import { dnd_state } from "./dnd.svelte";
 
 type Effect = "none" | "copy" | "link" | "move";
 
-export type DroppableOptions<T> = {
+export type DroppableOptions<T, S = T> = {
   data: T;
   scope: string;
-  canDrop?: (source: any, target: T) => boolean;
+  canDrop?: (source: S, target: T) => boolean;
   dropEffect?: Effect;
-  onDrop?: (source: any, target: T) => void;
+  onDrop?: (source: S, target: T) => void;
   debug?: boolean;
 };
 
 // одна активная подсветка на scope
 let CURRENT: { node: HTMLElement | null; scope: string | null } = { node: null, scope: null };
 
-export function droppable<T>(node: HTMLElement, options: DroppableOptions<T>) {
+export function droppable<T, S = T>(node: HTMLElement, options: DroppableOptions<T, S>) {
   node.setAttribute("data-droppable", options.scope);
 
   let enterCount = 0;
@@ -24,7 +24,7 @@ export function droppable<T>(node: HTMLElement, options: DroppableOptions<T>) {
   function validateAndDecorate(e: DragEvent) {
     if (!active()) return false;
 
-    const valid = options?.canDrop ? !!options.canDrop(dnd_state.source, options.data) : true;
+    const valid = options?.canDrop ? !!options.canDrop(dnd_state.source as S, options.data) : true;
 
     dnd_state.target = options.data;
     dnd_state.valid_droppable = valid;
@@ -85,7 +85,7 @@ export function droppable<T>(node: HTMLElement, options: DroppableOptions<T>) {
     if (valid && options?.onDrop) {
       // fire custom drop handler immediately so consumers can react before dragend
       try {
-        options.onDrop(dnd_state.source, options.data);
+        options.onDrop(dnd_state.source as S, options.data);
       } finally {
         dnd_state.valid_droppable = false;
       }
@@ -103,7 +103,7 @@ export function droppable<T>(node: HTMLElement, options: DroppableOptions<T>) {
   node.addEventListener("drop", onDrop);
 
   return {
-    update(new_options: DroppableOptions<T>) {
+    update(new_options: DroppableOptions<T, S>) {
       options = new_options;
       node.setAttribute("data-droppable", options.scope);
     },

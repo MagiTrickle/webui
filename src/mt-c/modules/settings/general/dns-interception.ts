@@ -4,8 +4,7 @@ export const MAX_DNS_EXCLUSIONS = 128;
 
 /** Numeric source addresses only: iptables must never resolve an exclusion. */
 export function isDnsSource(value: string): boolean {
-  if (!value || value.length > 49 || value !== value.trim() || /[\s%\[\]]/.test(value))
-    return false;
+  if (!value || value.length > 49 || value !== value.trim() || /[\s%[\]]/.test(value)) return false;
   const parts = value.split("/");
   if (parts.length > 2) return false;
   const address = parts[0];

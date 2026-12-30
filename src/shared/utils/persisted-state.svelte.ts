@@ -7,7 +7,7 @@ export function persistedState<T>(key: string, defaults: T) {
     } catch {}
   }
 
-  let state = $state(value);
+  const state = $state(value);
   $effect.root(() => {
     $effect(() => localStorage.setItem(key, JSON.stringify(state)));
   });

@@ -666,7 +666,7 @@ export class ChangeTracker<T extends object> {
 
   /** Read-only scans use the store revision instead of tracking every cell. */
   get rawData(): Readonly<T> {
-    this.publication;
+    void this.publication;
     return this.state;
   }
 
@@ -675,7 +675,7 @@ export class ChangeTracker<T extends object> {
   }
 
   get hasArrayChanges() {
-    this.version;
+    void this.version;
     return this.dirtyArrays.size > 0;
   }
 

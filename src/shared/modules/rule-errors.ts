@@ -27,7 +27,7 @@ export function ruleErrors<R extends Rule>(
   return {
     items() {
       const panel = store.tracker.rawData[panelIndex];
-      store.dataRevision;
+      void store.dataRevision;
       // The open menu follows revisions without subscribing to every field.
       return untrack(() => {
         const items: InvalidRule[] = [];

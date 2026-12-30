@@ -99,15 +99,15 @@ test("real tracker reactivity isolates a field from sibling fields and collectio
   const counts = { first: 0, second: 0, rules: 0, membership: 0, dirty: 0 };
   const dispose = effect_root(() => {
     render_effect(() => {
-      tracker.data[0].name;
+      void tracker.data[0].name;
       counts.first++;
     });
     render_effect(() => {
-      tracker.data[1].name;
+      void tracker.data[1].name;
       counts.second++;
     });
     render_effect(() => {
-      tracker.data[0].rules[0].rule;
+      void tracker.data[0].rules[0].rule;
       counts.rules++;
     });
     render_effect(() => {
@@ -115,7 +115,7 @@ test("real tracker reactivity isolates a field from sibling fields and collectio
       counts.membership++;
     });
     render_effect(() => {
-      tracker.isDirty;
+      void tracker.isDirty;
       counts.dirty++;
     });
   });
@@ -181,7 +181,7 @@ test("bulk preparation publishes one complete collection and keeps tracker rever
   const tracker = new ChangeTracker(fixture());
   const array = tracker.data[0].rules;
   const original = array[0];
-  let lengths: number[] = [];
+  const lengths: number[] = [];
   const dispose = effect_root(() => {
     render_effect(() => {
       lengths.push(tracker.data[0].rules.length);

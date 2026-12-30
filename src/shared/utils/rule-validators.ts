@@ -11,7 +11,7 @@ export function isValidNamespace(pattern: string): boolean {
 }
 
 export function isValidSubnet(pattern: string): boolean {
-  let matches = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(pattern);
+  const matches = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(pattern);
   return !(
     !matches ||
     parseInt(matches[1]) > 255 ||

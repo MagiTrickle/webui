@@ -60,7 +60,7 @@ export class SubscriptionsStore {
   #rulesValidCache = new WeakMap<SubscriptionRule[], boolean>();
 
   hasInvalidRules(index: number) {
-    this.dataRevision;
+    void this.dataRevision;
     const rules = this.tracker.rawData[index].rules;
     let valid = this.#rulesValidCache.get(rules);
     if (valid === undefined) {
