@@ -306,6 +306,7 @@ proxy. Пакетная вставка сохраняет исходный ма�
 ```sh
 bun install --frozen-lockfile
 bun run check
+bun run lint
 bun run build
 bun run format:check
 bun run test:unit
@@ -314,7 +315,9 @@ bun run test:e2e:mtc profiles.spec.ts
 
 По умолчанию сборка и E2E выбирают MagiTrickle. Браузер: `bun x --bun --no-install playwright install chromium`.
 `format:check` охватывает `src`, `tests`, `dev`; корневые файлы проверяй отдельно,
-например `bun fmt --check AGENTS.md`. Наличие CI-gate проверяй в workflow.
+например `bun fmt --check AGENTS.md`. `bun run lint` проверяет JS/TS и `.svelte.ts`
+по `[lint]` в `bunfig.toml` (шаблоны `.svelte` проверяет `bun run check`); намеренное
+чтение реактивного поля ради подписки записывай через `void`. Наличие CI-gate проверяй в workflow.
 
 Сценарии Keenetic помечай тегом `@entware_kn` в параметрах `test` или `test.describe`.
 `bun run test:e2e:mtc:kn` выбирает их, `bun run test:e2e:mtc` исключает.

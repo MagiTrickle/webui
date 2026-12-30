@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./
       - run: bun run format:check
+      - run: bun run lint
       - run: bun run check
       - run: bun run test:unit
 
