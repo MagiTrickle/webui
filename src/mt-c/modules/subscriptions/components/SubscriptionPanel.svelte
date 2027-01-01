@@ -9,6 +9,7 @@
 
   import RuleList from "../../../../shared/components/layout/RuleList.svelte";
   import { t } from "../../../../shared/data/locale.svelte";
+  import SearchHighlight from "../../../../shared/modules/groups/SearchHighlight.svelte";
   import SubscriptionFrame from "../../../../shared/modules/subscriptions/SubscriptionFrame.svelte";
   import SubscriptionRuleRow from "../../../../shared/modules/subscriptions/SubscriptionRuleRow.svelte";
   import RouteSelect from "../../../components/ui/RouteSelect.svelte";
@@ -57,6 +58,8 @@
 </script>
 
 {#if subscription}
+  {@const indices = store.search.indices(subscription)}
+  {@const highlight = indices ? store.search.query : undefined}
   <SubscriptionFrame
     {subscription}
     {subscription_index}
@@ -64,6 +67,7 @@
     {dragScope}
     {intervalOptions}
     {isFetchInterface}
+    highlight={indices === null ? store.search.query : undefined}
     errors={store.invalidRulePanels.has(subscription.id)
       ? ruleErrors(store, subscription_index, subscriptionRulePattern)
       : undefined}
@@ -86,7 +90,7 @@
         kind="subscription"
         {active}
         rules={subscription.rules}
-        indices={store.search.indices(subscription)}
+        {indices}
         leading={ruleAddress ? { label: t("IP address") } : undefined}
       >
         {#snippet children(rule, originalIndex, index)}
@@ -94,7 +98,13 @@
             {@const value = ruleAddress?.(rule)}
             <div class="subscription-rule-address">
               <div class="label">{t("IP address")}</div>
-              <span class="host-rule-address" title={value}>{value}</span>
+              <span class="host-rule-address" title={value}>
+                {#if highlight && value}
+                  <SearchHighlight {value} query={highlight} inline />
+                {:else}
+                  {value}
+                {/if}
+              </span>
             </div>
           {/snippet}
           {#snippet typeCell()}{@render ruleTypeCell?.(rule)}{/snippet}
@@ -104,6 +114,7 @@
             focused={store.focus.highlighted === rule.id}
             pattern={subscriptionRulePattern(rule.rule, rule.type)}
             invalid={!store.isRuleValid(subscription.id, rule)}
+            {highlight}
             onTypeChange={handleTypeChange}
             leading={ruleAddress ? address : undefined}
             typeCell={ruleTypeCell ? typeCell : undefined}

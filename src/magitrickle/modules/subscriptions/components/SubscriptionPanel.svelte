@@ -25,10 +25,13 @@
 </script>
 
 {#if subscription}
+  {@const indices = store.search.indices(subscription)}
+  {@const highlight = indices ? store.search.query : undefined}
   <SubscriptionFrame
     {subscription}
     {subscription_index}
     {store}
+    highlight={indices === null ? store.search.query : undefined}
     errors={store.hasInvalidRules(subscription_index)
       ? ruleErrors(store, subscription_index)
       : undefined}
@@ -37,18 +40,14 @@
       <InterfaceSelect bind:interface={subscription.interface} class="subscription-interface" />
     {/snippet}
 
-    <RuleList
-      panelId={subscription.id}
-      kind="subscription"
-      rules={subscription.rules}
-      indices={store.search.indices(subscription)}
-    >
+    <RuleList panelId={subscription.id} kind="subscription" rules={subscription.rules} {indices}>
       {#snippet children(rule, originalIndex, i)}
         <SubscriptionRuleRow
           {rule}
           subscriptionId={subscription.id}
           focused={store.focus.highlighted === rule.id}
           invalid={!isValidRule(rule)}
+          {highlight}
           onTypeChange={() => store.invalidateRulesValidity(subscription_index)}
           rule_index={originalIndex}
           {subscription_index}

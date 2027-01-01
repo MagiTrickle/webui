@@ -144,4 +144,39 @@ test.describe("Subscriptions", () => {
     await expect(page.locator("#save-subscriptions")).toHaveClass(/inactive/);
     await expect(page.locator(".subscription-rule")).toContainText("synced.example.com");
   });
+
+  test("highlights matched text in subscription header and rule pattern", async ({ page }) => {
+    const sub = makeSubscription("a1b2c3d4", "https://services.should.be.blocked.co", "Zeta List");
+    sub.rules = [
+      { enable: true, id: "11111111", rule: "first.example.com", type: "domain" },
+      { enable: true, id: "22222222", rule: "mock.rule.8kfxjp.com", type: "domain" },
+    ];
+    await setupSubscriptions(page, [sub]);
+
+    const panel = page.locator(".subscription-panel").first();
+    const search = page.locator(".subscription-controls-search input:visible").first();
+    await panel.locator("[data-collapsible-trigger]").click();
+
+    await search.fill("zeta");
+    await expect(
+      panel.locator(".subscription-name-field .search-highlight-overlay mark"),
+    ).toHaveText("Zeta");
+    await expect(panel.locator(".subscription-rule mark")).toHaveCount(0);
+
+    await search.fill("blocked");
+    await expect(
+      panel.locator(".subscription-url-field .search-highlight-overlay mark"),
+    ).toHaveText("blocked");
+    await expect(panel.locator(".subscription-rule mark")).toHaveCount(0);
+
+    await search.fill("mock.rule.8kfxjp");
+    await expect(panel.locator(".subscription-rule")).toHaveCount(1);
+    await expect(panel.locator(".subscription-rule .pattern-value mark")).toHaveText(
+      "mock.rule.8kfxjp",
+    );
+    await expect(panel.locator(".subscription-header mark")).toHaveCount(0);
+
+    await search.fill("");
+    await expect(panel.locator("mark")).toHaveCount(0);
+  });
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
-  type Props = { value: string; query: string; heading?: boolean };
-  let { value, query, heading = false }: Props = $props();
+  type Props = { value: string; query: string; heading?: boolean; inline?: boolean };
+  let { value, query, heading = false, inline = false }: Props = $props();
   const parts = $derived.by(() => {
     const text = value.toLowerCase();
     const spans: string[] = [];
@@ -13,8 +13,16 @@
   });
 </script>
 
-{#if parts}
-  <div
+{#if inline}
+  {#if parts}
+    {#each parts as part, i}
+      {#if i % 2}<mark>{part}</mark>{:else}{part}{/if}
+    {/each}
+  {:else}
+    {value}
+  {/if}
+{:else if parts}
+  <span
     class="search-highlight-overlay"
     class:group-name-search-overlay={heading}
     aria-hidden="true"
@@ -22,7 +30,7 @@
     {#each parts as part, i}
       {#if i % 2}<mark>{part}</mark>{:else}{part}{/if}
     {/each}
-  </div>
+  </span>
 {/if}
 
 <style>

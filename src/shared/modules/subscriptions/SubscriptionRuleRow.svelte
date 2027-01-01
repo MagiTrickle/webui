@@ -16,6 +16,7 @@
     subscription_index: number;
     subscriptionId: string;
     pattern?: string;
+    highlight?: string;
     invalid: boolean;
     focused?: boolean;
     onTypeChange: () => void;
@@ -30,6 +31,7 @@
     subscription_index,
     subscriptionId,
     pattern,
+    highlight,
     invalid,
     focused,
     onTypeChange,
@@ -58,7 +60,7 @@
     {@render leading?.()}
     <div class="subscription-rule-pattern pattern">
       <div class="label">{t("Pattern")}</div>
-      <RulePattern pattern={pattern ?? rule.rule} {invalid} />
+      <RulePattern pattern={pattern ?? rule.rule} {invalid} {highlight} />
     </div>
     <div class="subscription-rule-type type">
       <div class="label">{t("Type")}</div>

@@ -3,22 +3,30 @@
 
   import AlertIndicator from "../components/ui/AlertIndicator.svelte";
   import { t } from "../data/locale.svelte";
+  import SearchHighlight from "./groups/SearchHighlight.svelte";
 
   type Props = {
     invalid: boolean;
     duplicate?: boolean;
     pattern?: string;
+    highlight?: string;
     children?: Snippet;
   };
 
-  let { invalid, duplicate, pattern, children }: Props = $props();
+  let { invalid, duplicate, pattern, highlight, children }: Props = $props();
 </script>
 
 <div class="pattern-field">
   {#if children}
     {@render children()}
   {:else}
-    <div class="subscription-rule-value pattern-value" class:invalid>{pattern}</div>
+    <div class="subscription-rule-value pattern-value" class:invalid>
+      {#if highlight}
+        <SearchHighlight value={pattern ?? ""} query={highlight} inline />
+      {:else}
+        {pattern}
+      {/if}
+    </div>
   {/if}
   <AlertIndicator
     reserveSpace

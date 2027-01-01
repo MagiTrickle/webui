@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import { t } from "../../data/locale.svelte";
+  import SearchHighlight from "../groups/SearchHighlight.svelte";
   import RuleMenu from "../RuleMenu.svelte";
   import FetchInterfaceSelect from "./FetchInterfaceSelect.svelte";
   import IntervalSelect, { type Interval } from "./IntervalSelect.svelte";
@@ -31,13 +32,21 @@
       fetchInterface?: string;
     };
     urlError?: string | null;
+    highlight?: string;
     errors?: RuleErrors;
     normalize: () => void;
     intervalOptions?: Interval[];
     isFetchInterface?: (id: string) => boolean;
   };
-  let { subscription, urlError, errors, normalize, intervalOptions, isFetchInterface }: Props =
-    $props();
+  let {
+    subscription,
+    urlError,
+    highlight,
+    errors,
+    normalize,
+    intervalOptions,
+    isFetchInterface,
+  }: Props = $props();
   let url = $state<HTMLInputElement>();
   const invalidReason = $derived(
     [urlError && t(urlError), errors && t("Invalid rules")].filter(Boolean).join(" · "),
@@ -51,29 +60,35 @@
 </script>
 
 <div class="subscription-info">
-  <input
-    type="text"
-    placeholder={t("subscription name...")}
-    class="subscription-name"
-    aria-invalid={!subscription.name.trim()}
-    bind:value={subscription.name}
-  />
+  <div class="subscription-name-field">
+    <input
+      type="text"
+      placeholder={t("subscription name...")}
+      class="subscription-name"
+      aria-invalid={!subscription.name.trim()}
+      bind:value={subscription.name}
+    />
+    {#if highlight}<SearchHighlight value={subscription.name} query={highlight} />{/if}
+  </div>
   <div class="subscription-url">
     <label class="url-line" for={`subscription-url-${subscription.id}`}>
       <span class="icon-wrap"><Link size={14} /></span>
-      <input
-        id={`subscription-url-${subscription.id}`}
-        type="url"
-        bind:this={url}
-        class="subscription-url-input"
-        class:invalid={Boolean(urlError)}
-        aria-invalid={Boolean(urlError)}
-        bind:value={subscription.url}
-        placeholder="https://example.com/list.txt"
-        aria-label={t("URL")}
-        title={subscription.url}
-        onblur={normalize}
-      />
+      <span class="subscription-url-field">
+        <input
+          id={`subscription-url-${subscription.id}`}
+          type="url"
+          bind:this={url}
+          class="subscription-url-input"
+          class:invalid={Boolean(urlError)}
+          aria-invalid={Boolean(urlError)}
+          bind:value={subscription.url}
+          placeholder="https://example.com/list.txt"
+          aria-label={t("URL")}
+          title={subscription.url}
+          onblur={normalize}
+        />
+        {#if highlight}<SearchHighlight value={subscription.url} query={highlight} />{/if}
+      </span>
     </label>
     <span class="update-line">
       <span class="icon-wrap"><CloudSync size={14} /></span>
@@ -149,7 +164,21 @@
     overflow: hidden;
   }
 
+  .subscription-url-field {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .subscription-url-field :global(.search-highlight-overlay) {
+    font: inherit;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+
   .subscription-url-input {
+    display: block;
     min-width: 0;
     width: 100%;
     border: none;
@@ -183,6 +212,15 @@
     display: flex;
     align-items: center;
     opacity: 0.7;
+  }
+
+  .subscription-name-field {
+    position: relative;
+    min-width: 0;
+  }
+
+  .subscription-name-field :global(.search-highlight-overlay) {
+    font: 600 1.3rem var(--font);
   }
 
   .subscription-name {
