@@ -9,6 +9,9 @@ export type UpdateConfig = {
   publishedAtOnly?: boolean;
   pagedReleases?: boolean;
   autoReload?: boolean;
+  installTimeoutMs?: number;
+  reconnectTimeoutMs?: number;
+  reconnectNotice?: string;
 };
 
 export function releaseApi(repo: string) {
