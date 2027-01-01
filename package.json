@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:mt": "WEBUI_TARGET=magitrickle vite build --bypass-lock",
     "build:mt:kn": "WEBUI_TARGET=magitrickle-keenetic vite build --bypass-lock",
+    "build:demo": "WEBUI_TARGET=magitrickle-keenetic WEBUI_DEMO=true vite build --bypass-lock",
     "build:mtc": "WEBUI_TARGET=mt-c vite build --bypass-lock",
     "build:mtc:kn": "WEBUI_TARGET=mt-c-keenetic vite build --bypass-lock",
     "build:all": "bun run --parallel --no-exit-on-error build:mt build:mt:kn && bun run --parallel --no-exit-on-error build:mtc build:mtc:kn",

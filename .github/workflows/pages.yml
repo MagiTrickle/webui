@@ -1,0 +1,39 @@
+name: Demo Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build demo
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+      - run: bun run build:demo
+      - run: make set-version OUT_DIR="dist/demo" PKG_VERSION_DISPLAY="demo" PKG_VERSION_PRERELEASE=1
+      - run: touch dist/demo/.nojekyll
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/demo
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,3 +1,5 @@
+import "#magitrickle/demo";
+
 import "./translations";
 
 import { mount } from "svelte";

@@ -9,8 +9,13 @@ import { keenetic, product, target } from "./webui.config.ts";
 
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const isGo = product === "magitrickle";
+const demo = isGo && (process.env.WEBUI_DEMO === "1" || process.env.WEBUI_DEMO === "true");
+const base = demo ? "./" : "/";
 const other = isGo ? "mt-c" : "magitrickle";
 const forbidden = [`src/${other}/`, `static/${other}/`];
+if (!demo) {
+  forbidden.push("src/magitrickle/demo.ts", "dev/");
+}
 if (!keenetic) {
   forbidden.push(
     "src/mt-c/modules/settings/keenetic/",
@@ -81,6 +86,7 @@ function checkBundle(dir: string) {
 }
 
 export default defineConfig(({ command, isPreview }) => ({
+  base,
   server:
     command === "serve" && !isPreview
       ? {
@@ -114,6 +120,7 @@ export default defineConfig(({ command, isPreview }) => ({
           ? "src/magitrickle/modules/keenetic/index.ts"
           : "src/magitrickle/components/platform.empty.ts",
       ),
+      "#magitrickle/demo": root(demo ? "src/magitrickle/demo.ts" : "src/magitrickle/demo.empty.ts"),
     },
   },
   worker: { plugins: () => [boundaries()] },
@@ -131,13 +138,17 @@ export default defineConfig(({ command, isPreview }) => ({
       transformIndexHtml: {
         order: "pre",
         handler(html) {
+          const resolveAsset = (path: string) =>
+            base === "/" ? path : `${base}${path.replace(/^\/+/, "")}`;
           const { src, type, sizes } = manifest.icons[0];
-          const icon = `<link rel="icon" type="${type}" sizes="${sizes}" href="${src}">`;
+          const iconHref = resolveAsset(src);
+          const icon = `<link rel="icon" type="${type}" sizes="${sizes}" href="${iconHref}">`;
           return html
             .replace(
               "__ICONS__",
-              isGo ? icon + `<link rel="apple-touch-icon" href="${src}">` : icon,
+              isGo ? icon + `<link rel="apple-touch-icon" href="${iconHref}">` : icon,
             )
+            .replace('href="/manifest.json"', `href="${resolveAsset("/manifest.json")}"`)
             .replace("__APP_TITLE__", manifest.name)
             .replace("/src/entry.ts", `/src/${product}/main.ts`);
         },
@@ -161,7 +172,7 @@ export default defineConfig(({ command, isPreview }) => ({
     ViteMinifyPlugin(),
   ],
   build: {
-    outDir: `dist/${target}`,
+    outDir: demo ? "dist/demo" : `dist/${target}`,
     modulePreload: { polyfill: false },
     cssTarget: "firefox115",
     emptyOutDir: true,

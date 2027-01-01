@@ -9,7 +9,8 @@
     "noEmit": true,
     "paths": {
       "#platform/settings": ["./src/mt-c/modules/settings/keenetic/PolicyPanel.svelte"],
-      "#magitrickle/keenetic": ["./src/magitrickle/modules/keenetic/index.ts"]
+      "#magitrickle/keenetic": ["./src/magitrickle/modules/keenetic/index.ts"],
+      "#magitrickle/demo": ["./src/magitrickle/demo.empty.ts"]
     },
     "types": ["vite/client", "node"]
   },
