@@ -204,3 +204,42 @@ for (const auth of [false, true]) {
     }
   });
 }
+
+test("first visit follows system locale (ru or fallback to en) until overridden", async ({
+  browser,
+  baseURL,
+}) => {
+  const ruContext = await browser.newContext({ baseURL, locale: "ru-RU" });
+  try {
+    const page = await ruContext.newPage();
+    await mockHeader(page);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(
+      page.getByRole("navigation").getByRole("tab", { name: "Маршрутизация", exact: true }),
+    ).toBeVisible();
+
+    await page.locator(".locale button").click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(
+      page.getByRole("navigation").getByRole("tab", { name: "Routing", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await ruContext.close();
+  }
+
+  const deContext = await browser.newContext({ baseURL, locale: "de-DE" });
+  try {
+    const page = await deContext.newPage();
+    await mockHeader(page);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(
+      page.getByRole("navigation").getByRole("tab", { name: "Routing", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await deContext.close();
+  }
+});

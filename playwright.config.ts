@@ -17,6 +17,7 @@ export default defineConfig({
   outputDir: `node_modules/.playwright-results/${target}`,
   use: {
     baseURL: "http://localhost:5173",
+    locale: "en-US",
     trace: "off",
     screenshot: "off",
     video: "off",
