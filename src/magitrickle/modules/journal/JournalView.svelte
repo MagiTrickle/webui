@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createClientNames } from "#magitrickle/keenetic";
   import { onDestroy, untrack } from "svelte";
 
   import Button from "../../../shared/components/ui/Button.svelte";
@@ -20,6 +21,7 @@
 
   const section = settingsSection();
   const store = new JournalStore();
+  const clientNames = createClientNames();
   const controls = new RecordingControls((_, result) => store.applyChange(result));
   const recording = $derived(store.recording === true);
   let filter = $state<MatchFilter>("all");
@@ -34,7 +36,14 @@
     const wanted = active && pageVisible && !controls.busy;
     untrack(() => store.setWanted(wanted));
   });
-  onDestroy(() => store.destroy());
+  $effect(() => {
+    const isActive = active;
+    untrack(() => clientNames?.setActive(isActive));
+  });
+  onDestroy(() => {
+    store.destroy();
+    clientNames?.destroy();
+  });
 
   function showNew() {
     if (store.paused) store.togglePaused();
@@ -77,7 +86,9 @@
   <JournalPanel
     {active}
     queries={store.entries}
-    matches={(row, text, added) => entryMatchesQuery(row, text, filter, added)}
+    clientNames={clientNames?.names}
+    matches={(row, text, added) =>
+      entryMatchesQuery(row, text, filter, added, clientNames?.names.get(row.client))}
     searchLabel={t("Domain, client, IP or group...")}
     {recording}
     dropped={store.dropped}

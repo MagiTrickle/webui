@@ -209,17 +209,17 @@ test("manual updates survive creation, sync and changes to the saved schedule", 
   expect(state.syncs).toHaveLength(1);
   await expect(interval).toHaveText("вручную");
 
-  for (const [i, option] of ["час", "вручную"].entries()) {
+  for (const [i, option] of ["неделю", "вручную"].entries()) {
     await select.click();
     await page.getByRole("option", { name: option, exact: true }).click();
     const save = page.locator("#save-subscriptions");
     await expect(save).not.toHaveClass(/inactive/);
     await save.click();
     await expect(save).toHaveClass(/inactive/);
-    expect(state.saves[i][0]).toMatchObject({ interval: i === 0 ? 3600 : 0, enable: true });
+    expect(state.saves[i][0]).toMatchObject({ interval: i === 0 ? 604800 : 0, enable: true });
     await page.reload();
     await openSubscriptions(page);
-    await expect(interval).toHaveText(i === 0 ? /Раз в\s*час/ : "вручную");
+    await expect(interval).toHaveText(i === 0 ? /Раз в\s*неделю/ : "вручную");
   }
   expect(state.syncs).toHaveLength(1);
 });

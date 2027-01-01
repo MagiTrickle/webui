@@ -367,7 +367,14 @@
       <div class="dns-toolbar">
         <SearchField class="dns-search" label={searchLabel} {placeholder} bind:value={search} />
         <div class="filters">
-          <Select bounded options={deviceOptions} bind:selected={device} ariaLabel={t("Device")} />
+          <Select
+            bounded
+            compact
+            truncate
+            options={deviceOptions}
+            bind:selected={device}
+            ariaLabel={t("Device")}
+          />
           {@render matchFilter?.()}
         </div>
         <div class="dns-actions">
@@ -580,7 +587,15 @@
                   <dt>{t("Domain")}</dt>
                   <dd>{row.domain}</dd>
                   <dt>{t("Client")}</dt>
-                  <dd>{row.endpoint || row.client || "—"} · {row.protocol.toUpperCase()}</dd>
+                  <dd>
+                    {[
+                      clientNames?.get(row.client),
+                      row.endpoint || row.client || "—",
+                      row.protocol.toUpperCase(),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
                   <dt>{t("Type")}</dt>
                   <dd class="query-types">
                     {#each row.queries ?? [row] as item (item.id)}
@@ -688,11 +703,16 @@
     font-size: var(--text-small);
   }
 
+  :global(.dns-panel) {
+    --client-column: 9.5rem;
+  }
   .filters {
     display: flex;
+    align-items: center;
     min-width: 0;
     gap: var(--space-2);
     max-width: 45%;
+    --select-label-max: var(--client-column);
   }
   .filters :global(.select-wrap) {
     min-width: 0;
@@ -762,7 +782,7 @@
     width: var(--time-column);
   }
   .client-column {
-    width: 9.5rem;
+    width: var(--client-column);
   }
   .result-column {
     width: clamp(8rem, 16vw, 10rem);

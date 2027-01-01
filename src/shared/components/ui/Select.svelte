@@ -21,6 +21,7 @@
     class?: string;
     compact?: boolean;
     bounded?: boolean;
+    truncate?: boolean;
     missing?: boolean;
     missingLabel?: string;
     [key: string]: any;
@@ -42,6 +43,7 @@
     class: className = "",
     compact = false,
     bounded = false,
+    truncate = false,
     missing = false,
     missingLabel,
     ...rest
@@ -69,7 +71,13 @@
   );
 </script>
 
-<div class={["select-wrap", className]} class:missing={missing_selection} class:bounded {...rest}>
+<div
+  class={["select-wrap", className]}
+  class:missing={missing_selection}
+  class:bounded
+  class:truncate
+  {...rest}
+>
   <Select.Root
     type="single"
     {onValueChange}
@@ -93,7 +101,9 @@
         {/if}
         <div class="selected" class:has-descriptions={hasDescriptions}>
           <div class="selected-text">
-            <div class="selected-value">{selected_label}</div>
+            <div class="selected-value" title={truncate ? selected_label : undefined}>
+              {selected_label}
+            </div>
             {#if selected_description && !compact}
               <div class="selected-description">{selected_description}</div>
             {/if}
@@ -113,7 +123,9 @@
         align="start"
         sideOffset={4}
         aria-label={ariaLabel}
-        class={bounded ? "bounded-select-content" : undefined}
+        class={[bounded && "bounded-select-content", truncate && "truncate-select-content"]
+          .filter(Boolean)
+          .join(" ") || undefined}
       >
         {#each optionGroups as group}
           <Select.Group>
@@ -125,9 +137,15 @@
                 {#snippet children({ selected })}
                   <div class="option">
                     <div class="option-text">
-                      <span class="option-label">{option.label}</span>
+                      <span class="option-label" title={truncate ? option.label : undefined}
+                        >{option.label}</span
+                      >
                       {#if option.description}
-                        <span class="option-description">{option.description}</span>
+                        <span
+                          class="option-description"
+                          title={truncate ? option.description : undefined}
+                          >{option.description}</span
+                        >
                       {/if}
                     </div>
                     <div class="option-check">
@@ -192,6 +210,32 @@
     flex-shrink: 0;
   }
 
+  .truncate .selected-text {
+    max-width: var(--select-label-max, 9.5rem);
+  }
+
+  :global(.truncate-select-content) {
+    max-width: min(22rem, calc(100vw - 1rem));
+  }
+  :global(.truncate-select-content) .option-text {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  :global(.truncate-select-content) .option-label,
+  :global(.truncate-select-content) .option-description {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :global(.truncate-select-content) .option-label {
+    min-width: 0;
+    max-width: var(--select-label-max, 9.5rem);
+  }
+  :global(.truncate-select-content) .option-description {
+    flex-shrink: 0;
+    max-width: 10rem;
+  }
+
   :global([data-select-root]) {
     width: max-content;
   }
@@ -233,9 +277,33 @@
     max-height: min(12rem, var(--bits-select-content-available-height));
     overflow-y: auto;
     overscroll-behavior: contain;
+    --scrollbar-thumb: var(--bg-light-extra);
+    --scrollbar-track: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     width: max-content;
     min-width: var(--bits-select-anchor-width);
     z-index: 10;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    :global([data-select-content]) {
+      scrollbar-width: auto;
+    }
+
+    :global([data-select-content]::-webkit-scrollbar) {
+      width: 6px;
+      height: 6px;
+    }
+
+    :global([data-select-content]::-webkit-scrollbar-thumb) {
+      background: var(--scrollbar-thumb);
+      border-radius: 0.5rem;
+    }
+
+    :global([data-select-content]::-webkit-scrollbar-track) {
+      background: var(--scrollbar-track);
+    }
   }
 
   :global([data-select-item]) {

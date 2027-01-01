@@ -65,7 +65,7 @@ function checkBundle(dir: string) {
     : ["MagiTrickle WebUI", "/dns/journal"];
   if (!keenetic) {
     if (isGo) markers.push("Keenetic");
-    markers.push("/keenetic/policy", "keenetic-policy-enabled");
+    markers.push("/keenetic/policy", "/keenetic/clients", "keenetic-policy-enabled");
   }
   for (const marker of markers) {
     if (output.includes(marker)) throw new Error(`${target} contains ${marker}`);
@@ -111,8 +111,8 @@ export default defineConfig(({ command, isPreview }) => ({
       ),
       "#magitrickle/keenetic": root(
         keenetic && isGo
-          ? "src/magitrickle/modules/keenetic/KeeneticPolicyView.svelte"
-          : "src/magitrickle/components/PlatformEmpty.svelte",
+          ? "src/magitrickle/modules/keenetic/index.ts"
+          : "src/magitrickle/components/platform.empty.ts",
       ),
     },
   },

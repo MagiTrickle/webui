@@ -22,7 +22,9 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
     ],
     writes: 0,
     listReads: 0,
+    clientsReads: 0,
     settingsReads: 0,
+    clients: { "192.168.10.37": "Vaultwarden" } as Record<string, string>,
     tokenConfigured: false,
     tokenValue: "",
     listFailure: false,
@@ -79,6 +81,14 @@ async function mockBackend(page: Page, initial?: Partial<Settings>) {
       await route.fulfill({
         status: state.listFailure ? 502 : 200,
         json: state.listFailure ? { error: "RCI is unavailable" } : { policies: state.policies },
+      });
+      return;
+    }
+    if (path === "/keenetic/clients") {
+      state.clientsReads++;
+      await route.fulfill({
+        status: state.listFailure ? 502 : 200,
+        json: state.listFailure ? { error: "RCI is unavailable" } : { clients: state.clients },
       });
       return;
     }
@@ -142,6 +152,7 @@ test("generic Settings opens DNS queries without loading Keenetic policies", asy
   await expect(page.getByRole("region", { name: "DNS queries" })).toBeVisible();
   expect(state.settingsReads).toBe(0);
   expect(state.listReads).toBe(0);
+  expect(state.clientsReads).toBe(0);
 });
 
 test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
@@ -391,5 +402,69 @@ test.describe("Keenetic policy settings", { tag: "@entware_kn" }, () => {
     await saveButton.click();
     await expect.poll(() => state.tokenConfigured).toBe(false);
     await expect(removeButton).toHaveCount(0);
+  });
+
+  test("resolves client IPs to Keenetic names in the DNS journal", async ({ page }) => {
+    const longName = "iPhone 17".repeat(8);
+    const state = await mockBackend(page);
+    state.clients["192.168.10.88"] = longName;
+    await page.route("**/system/dns/capture", (route) =>
+      route.fulfill({
+        json: {
+          enabled: true,
+          capacity: 50000,
+          count: 3,
+          memory_limit: 1048576,
+          memory_used: 1048576,
+          dropped: 0,
+        },
+      }),
+    );
+    await page.route("**/dns/journal", (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+        body:
+          `event: hello\ndata: ${JSON.stringify({ enabled: true, capacity: 50000, size: 50000, count: 3, memory_limit: 1048576, memory_used: 1048576, dropped: 0, resumed: false })}\n\n` +
+          `id: kn01:1\nevent: entry\ndata: ${JSON.stringify({ id: 1, retained_from: 1, memory_used: 1048576, time: Date.UTC(2026, 11, 2, 12, 0, 1), client: "192.168.10.37:53124", network: "udp", name: "vault.example.org", type: "A", rcode: "NOERROR", answers: [], matches: [] })}\n\n` +
+          `id: kn01:2\nevent: entry\ndata: ${JSON.stringify({ id: 2, retained_from: 1, memory_used: 1048576, time: Date.UTC(2026, 11, 2, 12, 0, 2), client: "192.168.10.99:53125", network: "udp", name: "other.example.org", type: "A", rcode: "NOERROR", answers: [], matches: [] })}\n\n` +
+          `id: kn01:3\nevent: entry\ndata: ${JSON.stringify({ id: 3, retained_from: 1, memory_used: 1048576, time: Date.UTC(2026, 11, 2, 12, 0, 3), client: "192.168.10.88:53126", network: "udp", name: "long.example.org", type: "A", rcode: "NOERROR", answers: [], matches: [] })}\n\n`,
+      }),
+    );
+
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    expect(state.clientsReads).toBe(0);
+
+    await page.getByRole("tab", { name: "DNS queries", exact: true }).click();
+    await expect.poll(() => state.clientsReads).toBe(1);
+
+    const vaultRow = page.locator(".journal-page .entry").filter({ hasText: "vault.example.org" });
+    await expect(vaultRow.locator(".client-name")).toHaveText("Vaultwarden");
+    await expect(vaultRow.locator(".client-address")).toHaveText("192.168.10.37");
+    await vaultRow.click();
+    await expect(page.locator(".journal-page .details dd").nth(1)).toHaveText(
+      "Vaultwarden · 192.168.10.37:53124 · UDP",
+    );
+
+    const otherRow = page.locator(".journal-page .entry").filter({ hasText: "other.example.org" });
+    await expect(otherRow.locator(".client-name")).toHaveText("192.168.10.99");
+
+    await page.locator('.journal-page [data-select-trigger][aria-label="Device"]').click();
+    const longOption = page.getByRole("option", {
+      name: new RegExp(`${longName}.*192\\.168\\.10\\.88`),
+    });
+    const shortOption = page.getByRole("option", { name: /Vaultwarden.*192\.168\.10\.37/ });
+    await expect(longOption).toBeVisible();
+    const longBox = await longOption.boundingBox();
+    const shortBox = await shortOption.boundingBox();
+    if (!longBox || !shortBox) throw new Error("Device dropdown options are hidden");
+    expect(longBox.height).toBeLessThanOrEqual(shortBox.height + 2);
+    await expect(longOption.locator(".option-label")).toHaveAttribute("title", longName);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("searchbox").fill("vaultwarden");
+    await expect(page.locator(".journal-page .entry")).toHaveCount(1);
+    await expect(vaultRow).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import { deepStrictEqual, strictEqual } from "node:assert";
+import { deepStrictEqual, strictEqual, throws } from "node:assert";
 
 import { clientHost } from "../../../src/magitrickle/modules/journal/format";
 import { SSEParser } from "../../../src/magitrickle/modules/journal/sse";
@@ -9,6 +9,13 @@ import {
   matchesJournalRule,
   patternFor,
 } from "../../../src/shared/modules/journal/suggestions";
+import { installSvelteRunesMocks } from "../../mocks/setup-svelte-runes";
+
+installSvelteRunesMocks();
+const { entryMatchesQuery } =
+  await import("../../../src/magitrickle/modules/journal/journal.svelte");
+const { parseKeeneticClients } =
+  await import("../../../src/magitrickle/modules/keenetic/clients.svelte");
 
 describe("SSE parser", () => {
   it("parses events split across chunks", () => {
@@ -78,5 +85,45 @@ describe("Journal client address", () => {
     strictEqual(clientHost("[fe80::1]:53"), "fe80::1");
     strictEqual(clientHost("fe80::1"), "fe80::1");
     strictEqual(clientHost(""), "");
+  });
+
+  it("matches queries by resolved client name", () => {
+    const entry = {
+      id: 1,
+      time: 1,
+      client: "192.168.10.37:53124",
+      network: "udp",
+      name: "example.org",
+      type: "A",
+      rcode: "NOERROR",
+      answers: [],
+      matches: [],
+    };
+    const record = {
+      id: 1,
+      time_ms: 1,
+      domain: entry.name,
+      qtype: 1,
+      protocol: entry.network,
+      client: "192.168.10.37",
+      endpoint: entry.client,
+      entry,
+    };
+    strictEqual(entryMatchesQuery(record, "vault", "all", undefined, "Vaultwarden"), true);
+    strictEqual(entryMatchesQuery(record, "vault", "all", undefined, undefined), false);
+  });
+
+  it("validates Keenetic client name payloads", () => {
+    const parsed = parseKeeneticClients({
+      clients: {
+        "192.168.10.37": "  Vaultwarden  ",
+        "192.168.10.38": "bad\nname",
+        "192.168.10.39": "x".repeat(129),
+        "": "EmptyIP",
+      },
+    });
+    deepStrictEqual([...parsed.entries()], [["192.168.10.37", "Vaultwarden"]]);
+    throws(() => parseKeeneticClients(null));
+    throws(() => parseKeeneticClients({ clients: [] }));
   });
 });

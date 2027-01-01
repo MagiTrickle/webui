@@ -376,7 +376,15 @@ function keeneticPolicyStatus() {
   return { settings: { ...keeneticPolicy }, runtime: { state: "ready" } };
 }
 
+const KEENETIC_CLIENTS: Record<string, string> = {
+  "192.168.1.10": "Workstation",
+  "192.168.1.11": "Vaultwarden",
+  "192.168.1.12": "Phone",
+  "192.168.1.15": "Living Room TV",
+};
+
 app.get(`${API_BASE}/keenetic/policies`, (c) => c.json({ policies: KEENETIC_POLICIES }));
+app.get(`${API_BASE}/keenetic/clients`, (c) => c.json({ clients: KEENETIC_CLIENTS }));
 app.get(`${API_BASE}/keenetic/policy`, (c) => c.json(keeneticPolicyStatus()));
 app.put(`${API_BASE}/keenetic/policy`, async (c) => {
   const body = await c.req.json();

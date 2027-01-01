@@ -25,6 +25,7 @@ export function entryMatchesQuery(
   query: string,
   filter: MatchFilter,
   added?: JournalAddition,
+  clientName?: string,
 ) {
   const matched = !!entry.matches.length || !!added;
   if (filter === "matched" && !matched) return false;
@@ -37,6 +38,7 @@ export function entryMatchesQuery(
     return true;
   if (entry.name.toLowerCase().includes(query)) return true;
   if (entry.client.toLowerCase().includes(query)) return true;
+  if (clientName?.toLowerCase().includes(query)) return true;
   if (entry.answers.some((answer) => answer.value.toLowerCase().includes(query))) return true;
   return entry.matches.some(
     (match) => match.name.toLowerCase().includes(query) || match.rule.toLowerCase().includes(query),
